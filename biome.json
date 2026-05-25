@@ -18,7 +18,8 @@
       "!**/test-results",
       "!**/.turbo",
       "!**/public/*.svg",
-      "!**/next-env.d.ts"
+      "!**/next-env.d.ts",
+      "!**/drizzle"
     ]
   },
   "formatter": {

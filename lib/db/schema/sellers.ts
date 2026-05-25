@@ -1,0 +1,109 @@
+/**
+ * sellers — seller business profile + trust/performance rollups.
+ *
+ * Developer Build Spec §14.2.
+ *
+ * One row per seller user_id. tier is derived (lib/seller/tier.ts, P2.C032)
+ * but persisted for fast reads. The rollup metrics (trust_score, rates,
+ * totals) are recomputed by jobs (P4) and on relevant events. onboarded_by
+ * is set when a field rep onboards the seller on her behalf (§7.2).
+ */
+
+import { relations } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
+import {
+  businessTypeEnum,
+  onboardingMethodEnum,
+  primaryId,
+  sellerTierEnum,
+  timestamps,
+} from "./_shared";
+import { bankAccounts } from "./bank-accounts";
+import { users } from "./users";
+
+export const sellers = pgTable(
+  "sellers",
+  {
+    id: primaryId(),
+    userId: uuid("user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: "cascade" }),
+    businessName: text("business_name"),
+    businessType: businessTypeEnum("business_type"),
+    tier: sellerTierEnum("tier").notNull().default("new"),
+
+    // Identity / compliance documents
+    gstNumber: text("gst_number"),
+    iecCode: text("iec_code"),
+    panNumber: text("pan_number"),
+    aadhaarVerified: boolean("aadhaar_verified").notNull().default(false),
+    gstVerified: boolean("gst_verified").notNull().default(false),
+    iecVerified: boolean("iec_verified").notNull().default(false),
+
+    bankAccountId: uuid("bank_account_id").references(() => bankAccounts.id, {
+      onDelete: "set null",
+    }),
+
+    // Location
+    city: text("city"),
+    state: text("state"),
+    pincode: text("pincode"),
+
+    // Catalogue positioning
+    categoryPrimary: text("category_primary"),
+    categorySecondary: text("category_secondary").array(),
+    languagesSpoken: text("languages_spoken").array(),
+
+    // Onboarding provenance
+    onboardingMethod: onboardingMethodEnum("onboarding_method").notNull().default("web_self"),
+    onboardedByUserId: uuid("onboarded_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+
+    storyPublished: boolean("story_published").notNull().default(false),
+
+    // Rollup metrics (recomputed by jobs/events)
+    trustScore: integer("trust_score"), // 0–100
+    onTimeDeliveryRate: doublePrecision("on_time_delivery_rate"),
+    refundRate: doublePrecision("refund_rate"),
+    avgRating: doublePrecision("avg_rating"),
+    totalOrders: integer("total_orders").notNull().default(0),
+    totalGmvInr: bigint("total_gmv_inr", { mode: "number" }).notNull().default(0),
+
+    ...timestamps,
+  },
+  (t) => [
+    index("sellers_tier_idx").on(t.tier),
+    index("sellers_category_idx").on(t.categoryPrimary),
+    index("sellers_state_idx").on(t.state),
+  ],
+);
+
+export const sellersRelations = relations(sellers, ({ one }) => ({
+  user: one(users, {
+    fields: [sellers.userId],
+    references: [users.id],
+  }),
+  bankAccount: one(bankAccounts, {
+    fields: [sellers.bankAccountId],
+    references: [bankAccounts.id],
+  }),
+  onboardedBy: one(users, {
+    fields: [sellers.onboardedByUserId],
+    references: [users.id],
+    relationName: "onboarded_by",
+  }),
+}));
+
+export type Seller = typeof sellers.$inferSelect;
+export type NewSeller = typeof sellers.$inferInsert;

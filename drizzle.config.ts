@@ -17,6 +17,9 @@ export default defineConfig({
   dialect: "postgresql",
   dbCredentials: { url },
   casing: "snake_case",
+  // Only manage the public schema. Supabase owns auth/storage/etc — we
+  // reference auth.users for FKs but must never create/drop that schema.
+  schemaFilter: ["public"],
   verbose: true,
   strict: true,
 });

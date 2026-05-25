@@ -1,0 +1,73 @@
+/**
+ * Shared schema primitives — column helpers, enums, and the auth.users
+ * reference. Imported by every table module.
+ *
+ * Conventions (per Developer Build Spec §14):
+ *   • Every table has id (uuid), created_at, updated_at, deleted_at (soft).
+ *   • snake_case column names (drizzle casing handles JS camelCase ↔ snake).
+ *   • Timestamps are timestamptz; we store UTC and format on display.
+ */
+
+import { sql } from "drizzle-orm";
+import { pgEnum, timestamp, uuid } from "drizzle-orm/pg-core";
+
+// ---------------------------------------------------------------------------
+// Supabase auth linkage
+// ---------------------------------------------------------------------------
+// Supabase manages auth.users. We deliberately do NOT model an ORM-level FK to
+// it: Drizzle's migration engine would try to CREATE the auth schema/table,
+// colliding with Supabase's managed one. Instead, public.users.id is set equal
+// to the auth uid in the signup Server Action (P1.C036/C042).
+//
+// The DB-level FK + ON DELETE CASCADE (so removing an auth user purges the
+// profile) is a real hardening win — tracked as a hand-written trigger/
+// constraint migration in the security-hardening chunk (P4.C081), kept out of
+// Drizzle's snapshot to avoid diff drift. See BACKLOG.md.
+
+// ---------------------------------------------------------------------------
+// Shared column groups
+// ---------------------------------------------------------------------------
+
+/** created_at / updated_at / deleted_at — spread into every table. */
+export const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+};
+
+/** Standard primary key for tables that don't link to auth.users. */
+export function primaryId() {
+  return uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+}
+
+// ---------------------------------------------------------------------------
+// Enums (Postgres native enums)
+// ---------------------------------------------------------------------------
+
+export const userTypeEnum = pgEnum("user_type", [
+  "buyer",
+  "seller",
+  "b2b_buyer",
+  "admin",
+  "support",
+  "field_rep",
+]);
+
+export const businessTypeEnum = pgEnum("business_type", [
+  "individual",
+  "proprietorship",
+  "partnership",
+  "llp",
+  "pvt_ltd",
+]);
+
+export const sellerTierEnum = pgEnum("seller_tier", ["new", "verified", "trade"]);
+
+export const onboardingMethodEnum = pgEnum("onboarding_method", [
+  "web_self",
+  "field_rep",
+  "whatsapp",
+]);
