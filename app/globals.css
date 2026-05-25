@@ -13,6 +13,7 @@
  * --------------------------------------------------------------------------- */
 
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* ===========================================================================
  * @theme — design tokens become Tailwind utilities + CSS variables
