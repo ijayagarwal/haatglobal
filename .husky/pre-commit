@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# Run formatter + linter on staged files; run typecheck on whole repo.
+# Husky 9+ no longer requires the husky.sh sourcing line.
+
+npx lint-staged
