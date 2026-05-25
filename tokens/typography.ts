@@ -23,11 +23,13 @@
 // Font family stacks (matches CSS variable names exported by next/font)
 // ---------------------------------------------------------------------------
 
+// The variables --font-fraunces, --font-inter, --font-mono are defined in
+// app/globals.css @theme. next/font emits --font-*-loaded; globals.css aliases
+// those into the bare names so Tailwind utilities like `font-fraunces` resolve.
 export const fontFamily = {
-  fraunces: "var(--font-fraunces), Fraunces, Georgia, ui-serif, serif",
-  inter:
-    "var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif",
-  mono: 'var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  fraunces: "var(--font-fraunces)",
+  inter: "var(--font-inter)",
+  mono: "var(--font-mono)",
 } as const;
 
 export type FontFamily = keyof typeof fontFamily;

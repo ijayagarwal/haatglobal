@@ -8,9 +8,10 @@ import "./globals.css";
  * Variable axes available via `variable: "--font-fraunces"`.
  */
 const fraunces = Fraunces({
-  variable: "--font-fraunces",
+  // emitted as --font-fraunces-loaded; globals.css @theme aliases it to --font-fraunces
+  variable: "--font-fraunces-loaded",
   subsets: ["latin"],
-  weight: ["300", "400", "500"],
+  weight: "variable", // full variable font (covers 300-900); we use 300-500 by class
   axes: ["opsz", "SOFT"],
   display: "swap",
 });
@@ -19,7 +20,7 @@ const fraunces = Fraunces({
  * Inter — sans-serif. Body, UI, structured data, dashboards.
  */
 const inter = Inter({
-  variable: "--font-inter",
+  variable: "--font-inter-loaded",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
@@ -29,7 +30,7 @@ const inter = Inter({
  * JetBrains Mono — code, IDs, HS codes, UTR refs, technical metadata.
  */
 const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono",
+  variable: "--font-mono-loaded",
   subsets: ["latin"],
   weight: ["400", "500"],
   display: "swap",

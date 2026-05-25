@@ -1,26 +1,221 @@
+/* ---------------------------------------------------------------------------
+ * haat / globals.css
+ *
+ * Tailwind 4 entry point + design tokens.
+ *
+ * Tokens defined here are mirrored in TypeScript under tokens/*.ts. Both are
+ * single sources of truth: the CSS lets us use tokens as utility classes
+ * (`bg-bone`, `text-ink`, `rounded-button`); the TS gives us typed access for
+ * inline styles, motion, and component props.
+ *
+ * No dark mode at MVP. No prefers-color-scheme switching. The bone canvas is
+ * the canvas. Editorial restraint per Design System v2.
+ * --------------------------------------------------------------------------- */
+
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ===========================================================================
+ * @theme — design tokens become Tailwind utilities + CSS variables
+ * ===========================================================================
+ * Naming conventions per Tailwind 4:
+ *   --color-*    → bg-*, text-*, border-*, ring-*, decoration-*, divide-*
+ *   --font-*     → font-* (font-family)
+ *   --text-*     → text-* (font-size + optional line-height)
+ *   --radius-*   → rounded-*
+ *   --shadow-*   → shadow-*
+ *   --ease-*     → ease-*
+ *   --animate-*  → animate-*
+ * =========================================================================== */
+
+@theme {
+  /* ---------- Colours ---------- (Design System v2 §05) */
+
+  /* Neutrals — the canvas */
+  --color-bone: #f5f1ea;
+  --color-bone-d: #eeeae0;
+  --color-paper: #ffffff;
+  --color-mist: #d4cfc4;
+  --color-stone: #7a7268;
+  --color-ink: #14110c;
+  --color-ink-soft: #2a2620;
+
+  /* Brand depth */
+  --color-indigo: #2a3d5c;
+  --color-indigo-d: #1b2940;
+  --color-indigo-l: #e8ecf2;
+
+  /* Warm accents (sparing) */
+  --color-madder: #8b4a3c;
+  --color-madder-l: #f5e8e4;
+  --color-clay: #b07355;
+  --color-clay-l: #f4e7de;
+
+  /* RESERVED — GI Tag stamps only */
+  --color-brass: #a88b5c;
+  --color-brass-l: #f2ead8;
+
+  /* Functional */
+  --color-sage: #6b7a5e;
+  --color-sage-l: #ecefe6;
+  --color-amber: #b87a1a;
+  --color-amber-l: #f7e9cc;
+  --color-brick: #a8423a;
+  --color-brick-l: #f5e0de;
+
+  /* ---------- Fonts ---------- (Design System v2 §06) */
+
+  /* Variables injected by next/font in app/layout.tsx */
+  --font-fraunces:
+    var(--font-fraunces-loaded), Fraunces, Georgia, "Times New Roman", ui-serif, serif;
+  --font-inter:
+    var(--font-inter-loaded), Inter, -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono:
+    var(--font-mono-loaded), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+
+  /* Aliases for `font-sans` and `font-serif` Tailwind defaults */
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-fraunces);
+
+  /* ---------- Font sizes ---------- (Design System v2 §06 type scale) */
+  /* size / line-height / letter-spacing */
+
+  --text-hero: 88px;
+  --text-hero--line-height: 0.95;
+  --text-hero--letter-spacing: -3px;
+
+  --text-h1: 46px;
+  --text-h1--line-height: 1.1;
+  --text-h1--letter-spacing: -1px;
+
+  --text-h2: 34px;
+  --text-h2--line-height: 1.2;
+  --text-h2--letter-spacing: -0.5px;
+
+  --text-h3: 24px;
+  --text-h3--line-height: 1.3;
+  --text-h3--letter-spacing: -0.3px;
+
+  --text-h4: 17px;
+  --text-h4--line-height: 1.3;
+  --text-h4--letter-spacing: -0.1px;
+
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 1.7;
+
+  --text-body: 16px;
+  --text-body--line-height: 1.65;
+
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.6;
+
+  --text-caption: 13px;
+  --text-caption--line-height: 1.5;
+
+  --text-label: 11px;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 2px;
+
+  --text-price: 44px;
+  --text-price--line-height: 1;
+  --text-price--letter-spacing: -1px;
+
+  /* ---------- Border radius ---------- (Design System v2 §07) */
+
+  --radius-xs: 2px; /* GI Tag stamps */
+  --radius-button: 3px; /* the haat default button radius */
+  --radius-input: 4px; /* form fields */
+  --radius-card: 6px; /* cards, modals, sheets */
+  --radius-xl: 8px; /* editorial blocks */
+  --radius-pill: 9999px; /* badges, chips, tier pills */
+
+  /* ---------- Motion ---------- (Design System v2 §13) */
+
+  /* Easing */
+  --ease-signature: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Animation durations are exposed as CSS vars but Tailwind 4's animate-*
+     utilities expect full @keyframes definitions. We just expose vars to be
+     consumed by component-level transition: properties. */
+  --duration-instant: 0ms;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-medium: 300ms;
+  --duration-slow: 400ms;
+  --duration-slower: 600ms;
+  --duration-hero: 800ms;
+
+  /* ---------- Container width (editorial restraint) ---------- */
+
+  --container-content: 1080px; /* article / editorial max */
+  --container-wide: 1280px; /* dashboards, B2B forms */
+  --container-page: 1440px; /* full marketing pages */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* ===========================================================================
+ * Base styles
+ * =========================================================================== */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    /* Improve text rendering on Mac/Windows */
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    /* Defaults — most pages override via utilities, but we set a sane base */
+    font-family: var(--font-inter);
+    background-color: var(--color-bone);
+    color: var(--color-ink);
+    font-feature-settings: "ss01", "cv02";
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Headings inherit Fraunces. Concrete sizes come from text-* utilities. */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-fraunces);
+    font-weight: 400;
+    letter-spacing: -0.5px;
+  }
+
+  /* Focus ring — Design System §07 (madder, 2px, with 2px offset) */
+  :focus-visible {
+    outline: 2px solid var(--color-madder);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /* Respect prefers-reduced-motion across the whole app.
+   * !important is required: this MUST win over any inline / library
+   * animation when the user has requested reduced motion. This is the
+   * pattern recommended by web.dev and used by major design systems. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: accessibility override */
+      animation-duration: 0.001ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: accessibility override */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: accessibility override */
+      transition-duration: 0.001ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: accessibility override */
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Selection — quiet, not loud */
+  ::selection {
+    background-color: var(--color-madder-l);
+    color: var(--color-ink);
+  }
 }
