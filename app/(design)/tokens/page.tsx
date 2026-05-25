@@ -6,6 +6,11 @@
  * (P6.C001 admin gating). For now it's open at /tokens.
  */
 
+import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
+import { GITagStamp } from "@/components/brand/GITagStamp";
+import { PriceBlock } from "@/components/brand/PriceBlock";
+import { TierBadge } from "@/components/brand/TierBadge";
+import { Button } from "@/components/ui/Button";
 import { palette } from "@/tokens/colors";
 import { duration, easing } from "@/tokens/motion";
 import { radius } from "@/tokens/radius";
@@ -334,36 +339,24 @@ export default function TokensPage() {
             A quick mock to verify everything renders together correctly.
           </p>
 
+          {/* Dogfoods the real brand atoms — the ONLY sanctioned brass usage is
+              inside <GITagStamp />, not inline here. */}
           <div className="bg-paper border-mist rounded-card border p-8">
             <div className="mb-4 flex items-baseline gap-3">
               <span className="text-label text-stone uppercase">Priya Devi · Srinagar</span>
-              <span className="border-sage bg-sage-l text-sage rounded-pill border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.3px]">
-                ✓ haat verified
-              </span>
+              <TierBadge tier="verified" />
             </div>
             <h3 className="font-serif text-h3 mb-3">
               Hand-painted papier-mâché ornament — Chinar Leaf
             </h3>
             <div className="mb-4 flex items-center gap-3">
-              <span className="border-brass bg-brass-l text-brass rounded-xs border-[1.5px] px-3 py-1 text-[11px] font-semibold uppercase tracking-[1.5px]">
-                ◆ GI certified
-              </span>
-              <span className="border-mist bg-paper text-stone rounded-pill border px-3 py-1 text-[12px]">
-                Export ready · <span className="text-sage font-semibold">88/100</span>
-              </span>
+              <GITagStamp region="Kashmir Papier-mâché" />
+              <ExportReadinessScore score={88} />
             </div>
-            <p className="font-serif text-[44px] font-medium leading-none tracking-[-1px]">
-              $32.00
-            </p>
-            <p className="bg-sage-l text-sage mt-3 inline-block rounded-pill px-3 py-1 text-[11px] font-semibold tracking-[0.5px]">
-              ✓ Shipping &amp; duties included — no surprises
-            </p>
-            <button
-              type="button"
-              className="bg-ink text-paper rounded-button mt-6 block w-full py-3.5 text-[15px] font-medium transition-colors hover:bg-ink-soft"
-            >
+            <PriceBlock formattedPrice="$32.00" />
+            <Button variant="primary-ink" fullWidth className="mt-6">
               Bring this home
-            </button>
+            </Button>
           </div>
         </section>
       </div>
