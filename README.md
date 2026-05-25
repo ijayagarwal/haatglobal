@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# haat
 
-## Getting Started
+> India's marketplace, to the world.
 
-First, run the development server:
+A premium global e-commerce platform that enables verified Indian sellers to reach buyers in 75+ countries — handling language, compliance, payments, and logistics so makers can focus on their craft.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**Status:** under active build — Phase 1 (Foundations).
+**Audience:** internal engineering only. See `docs/` and `CLAUDE.md` for working context.
+
+---
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js 16 (App Router) + React 19 + TypeScript strict |
+| Styling | Tailwind CSS 4 (CSS-first `@theme inline` config) |
+| Database | Supabase Postgres + pgvector + Storage + Auth |
+| ORM | Drizzle |
+| AI | Anthropic Claude (provider-abstracted in `lib/ai/`) |
+| Validation | Zod |
+| Formatter / Linter | Biome 2 (replaces ESLint + Prettier) |
+| Tests | Vitest + Playwright |
+| Deploy (later) | Vercel + Supabase |
+
+See [`docs/adr/`](./docs/adr/) for architecture decisions with rationale.
+
+---
+
+## Prerequisites
+
+- **Node.js 22+** (`.nvmrc` pins major). On Windows, install via [nvm-windows](https://github.com/coreybutler/nvm-windows) or use the official installer.
+- npm 11+
+- Git
+
+## Local setup
+
+```sh
+git clone <repo-url> haat
+cd haat
+npm install            # also installs git hooks via the prepare script
+cp .env.example .env.local   # (created in P1.C026; fill keys)
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server on port 3000 (Turbopack) |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | Biome check (no writes) |
+| `npm run lint:fix` | Biome check with auto-fix |
+| `npm run format` | Biome format (write) |
+| `npm run check` | Biome + tsc (the pre-commit gate) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project conventions
 
-## Learn More
+- **Conventional Commits**: `feat(scope): ...`, `fix(scope): ...`, `chore(scope): ...`. Chunk-tagged commits use the chunk id: `feat(p1.c042): ...`.
+- **Pre-commit hook**: Husky + lint-staged runs Biome on staged files and project-wide `tsc --noEmit` if any TS file is staged.
+- **i18n**: every user-visible string flows through `lib/i18n/t.ts`. No hard-coded English.
+- **CSS logical properties** (`ms-*` / `me-*` / `ps-*` / `pe-*`) — never `ml`/`mr`. Future RTL support is a flag flip.
+- **Branding**: see `docs/brand.md` and the Design System v2 companion. India lives in colour names (madder, brass, indigo, sage) — not in saturation.
 
-To learn more about Next.js, take a look at the following resources:
+## License
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Proprietary — confidential, internal use only.

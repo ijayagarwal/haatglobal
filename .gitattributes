@@ -1,0 +1,40 @@
+# haat / .gitattributes
+# Normalize line endings to LF in the repo; allow Windows checkout to use CRLF
+# in working copy where the OS expects it. Suppresses Git's noisy CRLF warnings.
+
+* text=auto eol=lf
+
+# Force LF for shell scripts / config files where line endings matter
+*.sh         text eol=lf
+*.bash       text eol=lf
+.husky/*     text eol=lf
+*.yml        text eol=lf
+*.yaml       text eol=lf
+*.json       text eol=lf
+*.jsonc      text eol=lf
+*.toml       text eol=lf
+*.css        text eol=lf
+*.ts         text eol=lf
+*.tsx        text eol=lf
+*.js         text eol=lf
+*.jsx        text eol=lf
+*.mjs        text eol=lf
+*.mts        text eol=lf
+*.md         text eol=lf
+
+# Treat lockfiles as text but mark as generated (collapse diffs)
+package-lock.json linguist-generated=true
+pnpm-lock.yaml    linguist-generated=true
+yarn.lock         linguist-generated=true
+
+# Binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.avif binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
+*.pdf  binary
