@@ -15,6 +15,10 @@
     "format": "biome format --write .",
     "guard:brass": "node scripts/check-brass.mjs",
     "check": "biome check . && tsc --noEmit && node scripts/check-brass.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
     "prepare": "husky"
   },
   "dependencies": {
@@ -41,6 +45,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "17.4.2",
     "drizzle-kit": "0.31.10",
     "husky": "9.1.7",
     "lint-staged": "17.0.5",
