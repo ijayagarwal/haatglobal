@@ -1,0 +1,161 @@
+"use server";
+
+/**
+ * Auth Server Actions.
+ *
+ * Baseline brute-force protection comes from Supabase Auth's own rate limits
+ * on signUp/signInWithPassword/OTP. An app-level limiter (Redis-backed) lands
+ * in P4.C082; until then we rely on Supabase + the middleware guard.
+ *
+ * Profile rows (public.users) are written via Drizzle (server-side, trusted)
+ * so they exist regardless of email-confirmation state.
+ */
+
+import { redirect } from "next/navigation";
+import { env } from "@/lib/env";
+import { type AuthActionState, buyerSignupSchema, loginSchema, magicLinkSchema } from "./schemas";
+import { ensureProfile } from "./session";
+import { createSupabaseServerClient } from "./supabase-server";
+
+function zodToFieldErrors(error: { issues: { path: PropertyKey[]; message: string }[] }) {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+  }
+  return fieldErrors;
+}
+
+const callbackUrl = `${env.NEXT_PUBLIC_APP_URL}/auth/callback`;
+
+// ---------------------------------------------------------------------------
+// Buyer signup (email + password)
+// ---------------------------------------------------------------------------
+
+export async function signUpBuyer(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const parsed = buyerSignupSchema.safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+    marketingOptIn: formData.get("marketingOptIn") === "on",
+  });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: zodToFieldErrors(parsed.error) };
+  }
+
+  const { name, email, password } = parsed.data;
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { name }, emailRedirectTo: callbackUrl },
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+  if (!data.user) {
+    return { ok: false, message: "Could not create your account. Try again." };
+  }
+
+  await ensureProfile(data.user, { type: "buyer", name });
+
+  // Email confirmation OFF → session present → straight in.
+  if (data.session) {
+    redirect("/");
+  }
+
+  // Confirmation ON → no session yet.
+  return {
+    ok: true,
+    message: "Check your email to confirm your account, then sign in.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Login (email + password)
+// ---------------------------------------------------------------------------
+
+export async function loginWithPassword(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const parsed = loginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: zodToFieldErrors(parsed.error) };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
+
+  if (error) {
+    // Don't leak whether the email exists — generic message.
+    return { ok: false, message: "Email or password is incorrect." };
+  }
+  if (data.user) {
+    await ensureProfile(data.user);
+  }
+
+  const next = (formData.get("next") as string | null) ?? "/";
+  redirect(next.startsWith("/") ? next : "/");
+}
+
+// ---------------------------------------------------------------------------
+// Magic link (passwordless)
+// ---------------------------------------------------------------------------
+
+export async function loginWithMagicLink(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const parsed = magicLinkSchema.safeParse({ email: formData.get("email") });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: zodToFieldErrors(parsed.error) };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email: parsed.data.email,
+    options: { emailRedirectTo: callbackUrl },
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+  return { ok: true, message: "Check your email for a sign-in link." };
+}
+
+// ---------------------------------------------------------------------------
+// Google OAuth (returns the provider URL to redirect to)
+// ---------------------------------------------------------------------------
+
+export async function signInWithGoogle(next = "/"): Promise<AuthActionState> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${callbackUrl}?next=${encodeURIComponent(next)}`,
+    },
+  });
+  if (error || !data.url) {
+    return { ok: false, message: "Could not start Google sign-in." };
+  }
+  redirect(data.url);
+}
+
+// ---------------------------------------------------------------------------
+// Sign out
+// ---------------------------------------------------------------------------
+
+export async function signOut(): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut();
+  redirect("/");
+}

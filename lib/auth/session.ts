@@ -1,0 +1,88 @@
+import "server-only";
+
+/**
+ * Session + RBAC helpers for server code.
+ *
+ * getUser()      → Supabase auth user or null (revalidated via getUser, not
+ *                  getSession — see Supabase SSR guidance).
+ * getProfile()   → the public.users row (our app profile) or null.
+ * requireUser()  → profile or redirect to /login?next=…
+ * requireRole()  → profile or redirect (to login if anon, / if wrong role).
+ * ensureProfile()→ idempotent upsert of the public.users row from an auth
+ *                  user; the safety net so a profile always exists post-auth.
+ */
+
+import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db/client";
+import { type User, users } from "@/lib/db/schema";
+import { createSupabaseServerClient } from "./supabase-server";
+
+export type UserType = User["type"];
+
+/** The authenticated Supabase user, or null. Revalidates the token. */
+export async function getUser(): Promise<SupabaseAuthUser | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+}
+
+/** The app profile row for the current user, or null if not authed. */
+export async function getProfile(): Promise<User | null> {
+  const authUser = await getUser();
+  if (!authUser) return null;
+  const rows = await db.select().from(users).where(eq(users.id, authUser.id)).limit(1);
+  return rows[0] ?? null;
+}
+
+/** Require an authenticated profile; redirect to login (with return path) if not. */
+export async function requireUser(nextPath = "/"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  return profile;
+}
+
+/**
+ * Require a specific user type. Redirects anonymous users to login; redirects
+ * authenticated-but-wrong-type users to the home page (no privilege leak).
+ */
+export async function requireRole(role: UserType | UserType[], nextPath = "/"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  const allowed = Array.isArray(role) ? role : [role];
+  if (!allowed.includes(profile.type)) {
+    redirect("/");
+  }
+  return profile;
+}
+
+/**
+ * Idempotently ensure a public.users row exists for an auth user. Called after
+ * signup and on the auth callback so the profile always exists even if a prior
+ * step failed. Does not downgrade an existing type.
+ */
+export async function ensureProfile(
+  authUser: SupabaseAuthUser,
+  defaults?: { type?: UserType; name?: string },
+): Promise<void> {
+  const metaName =
+    (authUser.user_metadata?.name as string | undefined) ??
+    (authUser.user_metadata?.full_name as string | undefined);
+
+  await db
+    .insert(users)
+    .values({
+      id: authUser.id,
+      type: defaults?.type ?? "buyer",
+      email: authUser.email ?? null,
+      name: defaults?.name ?? metaName ?? null,
+    })
+    .onConflictDoNothing({ target: users.id });
+}
