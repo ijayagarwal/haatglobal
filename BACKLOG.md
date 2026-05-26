@@ -18,6 +18,18 @@ should be picked up. Not bugs — conscious "later, on purpose" decisions.
   (5432) connection. Switch `DATABASE_URL` to the Transaction Pooler (6543,
   `?pgbouncer=true`) for serverless/Vercel. `prepare:false` already set. → deploy
 
+## Observability
+- [ ] **Activate @sentry/nextjs** — install the SDK + add a real init in
+  `lib/observability/capture.ts` (one-file swap; all call sites already use
+  captureException()). Wrap next.config with withSentryConfig for source-map
+  upload. Needs `SENTRY_DSN` + `SENTRY_AUTH_TOKEN`. → deploy / **P4.C086**
+- [ ] **Pino logger** — swap the console sink in `lib/log.ts` for Pino +
+  pino-pretty (dev). Interface stays the same. Add request-id correlation via
+  AsyncLocalStorage in middleware. Edge-runtime callers stay on console. →
+  **P4.C086**
+- [ ] **Mixpanel events** — instrument the spec §18 funnel (signup, list,
+  buy, refund, RFQ) once the corresponding flows exist. → **P4.C088**
+
 ## Performance
 - [ ] **Editorial homepage is dynamic, not static** — the nav/footer resolve
   currency from cookies (`cookies()` → dynamic render), so `/`, `/b2b`, `/brand`

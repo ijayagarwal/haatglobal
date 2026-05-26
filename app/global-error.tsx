@@ -6,6 +6,7 @@
  */
 
 import { useEffect } from "react";
+import { captureException } from "@/lib/observability/capture";
 
 export default function GlobalError({
   error,
@@ -15,7 +16,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error); // last-resort reporting; Sentry wires in P1.C091
+    captureException(error, { boundary: "global", digest: error.digest });
   }, [error]);
 
   return (

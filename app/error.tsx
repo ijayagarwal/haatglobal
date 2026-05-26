@@ -2,11 +2,14 @@
 
 /**
  * Route error boundary — Design System §12 voice. Plain English, never
- * technical, never blames the user. Logs to the console (Sentry in P1.C091).
+ * technical, never blames the user. Reports through the observability seam
+ * (lib/observability/capture) — currently structured-logs, swaps to Sentry
+ * by changing one file once DSN is configured.
  */
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/Button";
+import { captureException } from "@/lib/observability/capture";
 
 export default function RouteError({
   error,
@@ -16,7 +19,7 @@ export default function RouteError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error); // Sentry transport wires in P1.C091
+    captureException(error, { boundary: "route", digest: error.digest });
   }, [error]);
 
   return (

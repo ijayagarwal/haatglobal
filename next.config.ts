@@ -1,7 +1,46 @@
 import type { NextConfig } from "next";
 
+/**
+ * Security headers — Developer Build Spec §16.1.
+ *
+ * HSTS · Frame-Options · nosniff · Referrer-Policy · Permissions-Policy.
+ * Strict CSP with nonces is deferred to the Phase-6 security hardening pass
+ * (P6.C056) — getting it right with Next 16 hydration + Tailwind + Supabase +
+ * Anthropic needs nonce middleware; rushed CSP that breaks rendering is worse
+ * than no CSP. Tracked in BACKLOG.
+ */
+const securityHeaders = [
+  // HSTS — force HTTPS for one year, include subdomains. Harmless on http dev.
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=31536000; includeSubDomains",
+  },
+  // Clickjacking — haat is never embedded in another origin.
+  { key: "X-Frame-Options", value: "DENY" },
+  // MIME sniffing.
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  // Don't leak full URLs cross-origin.
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Deny sensitive APIs we don't use yet; payment lights up in P4 with self.
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()",
+  },
+  // Speed up DNS for outbound (fonts, Supabase, payment providers).
+  { key: "X-DNS-Prefetch-Control", value: "on" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }];
+  },
+  // Larger image uploads land in Phase 2 (seller product photos). The 1 MB
+  // default suffices for the forms shipped today.
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "2mb",
+    },
+  },
 };
 
 export default nextConfig;
