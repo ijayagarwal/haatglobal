@@ -1,0 +1,146 @@
+"use client";
+
+/**
+ * BuyerNav — the editorial storefront header.
+ *
+ * Design System v2 §07: logo · Categories · Stories · Collections · Business ·
+ * search · currency · account · cart. Sticky, 64px, bone background, ink text.
+ * A hairline border fades in on scroll (no shadow). Mobile collapses the
+ * primary links into a slide-down menu.
+ *
+ * Cart count wires to the cart store in P1.C083; currency picker is the stub
+ * replaced in P1.C061.
+ */
+
+import { List, MagnifyingGlass, ShoppingBagOpen, User, X } from "@phosphor-icons/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Wordmark } from "@/components/brand/Wordmark";
+import { cn } from "@/lib/utils";
+
+const LINKS = [
+  { href: "/c", label: "Categories" },
+  { href: "/stories", label: "Stories" },
+  { href: "/collections", label: "Collections" },
+  { href: "/b2b", label: "Business" },
+];
+
+export function BuyerNav() {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Close the mobile menu on navigation.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close on path change
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  return (
+    <header
+      className={cn(
+        "bg-bone sticky top-0 z-40 transition-colors duration-200",
+        scrolled ? "border-mist border-b" : "border-b border-transparent",
+      )}
+    >
+      <nav className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6 md:px-8">
+        {/* Left: mobile menu toggle + wordmark */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="text-ink -ms-1 p-1 md:hidden"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? <X size={22} /> : <List size={22} />}
+          </button>
+          <Link href="/" aria-label="haat home">
+            <Wordmark variant="full" size={26} />
+          </Link>
+        </div>
+
+        {/* Center: primary links (desktop) */}
+        <ul className="hidden items-center gap-8 md:flex">
+          {LINKS.map((link) => {
+            const active = pathname.startsWith(link.href) && link.href !== "/";
+            return (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className={cn(
+                    "text-body-sm transition-colors",
+                    active ? "text-ink" : "text-stone hover:text-ink",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Right: utilities */}
+        <div className="flex items-center gap-1">
+          <Link
+            href="/search"
+            aria-label="Search"
+            className="text-ink hover:bg-bone-d rounded-input p-2"
+          >
+            <MagnifyingGlass size={20} />
+          </Link>
+          <button
+            type="button"
+            aria-label="Currency"
+            disabled
+            className="text-stone hover:text-ink rounded-input px-2 py-1 text-[13px] font-medium"
+          >
+            USD · $
+          </button>
+          <Link
+            href="/account"
+            aria-label="Account"
+            className="text-ink hover:bg-bone-d rounded-input p-2"
+          >
+            <User size={20} />
+          </Link>
+          <Link
+            href="/cart"
+            aria-label="Cart"
+            className="text-ink hover:bg-bone-d rounded-input relative p-2"
+          >
+            <ShoppingBagOpen size={20} />
+            {/* count badge wires up in P1.C083 */}
+          </Link>
+        </div>
+      </nav>
+
+      {/* Mobile slide-down menu */}
+      {menuOpen && (
+        <div className="border-mist bg-bone border-t md:hidden">
+          <ul className="mx-auto flex max-w-[1280px] flex-col px-6 py-2">
+            {LINKS.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="text-body text-ink block py-3"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </header>
+  );
+}
