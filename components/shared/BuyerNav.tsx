@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -26,7 +27,7 @@ const LINKS = [
   { href: "/b2b", label: "Business" },
 ];
 
-export function BuyerNav() {
+export function BuyerNav({ currency = "USD" }: { currency?: string }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
@@ -97,14 +98,7 @@ export function BuyerNav() {
           >
             <MagnifyingGlass size={20} />
           </Link>
-          <button
-            type="button"
-            aria-label="Currency"
-            disabled
-            className="text-stone hover:text-ink rounded-input px-2 py-1 text-[13px] font-medium"
-          >
-            USD · $
-          </button>
+          <CurrencyPicker current={currency} />
           <Link
             href="/account"
             aria-label="Account"

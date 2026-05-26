@@ -16,7 +16,10 @@
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
+import { LanguagePicker } from "@/components/shared/LanguagePicker";
 import { t } from "@/lib/i18n/t";
+import { resolveCurrency } from "@/lib/preferences/currency";
 
 // i18n-pending: footer strings will move to lib/i18n/bundles/en.ts in P1.C046
 
@@ -117,39 +120,11 @@ function Newsletter() {
 }
 
 // ---------------------------------------------------------------------------
-// Currency & language picker stubs — replaced in P1.C061/C062
-// ---------------------------------------------------------------------------
-
-function LocalePickersStub() {
-  return (
-    <div className="flex items-center gap-3 text-[13px]">
-      {/* P1.C061 will replace with <CurrencyPicker /> */}
-      <button
-        type="button"
-        className="border-mist hover:border-stone text-stone rounded-pill border px-3 py-1.5"
-        aria-label="Change currency"
-        disabled
-      >
-        USD · $
-      </button>
-      {/* P1.C062 will replace with <LanguagePicker /> */}
-      <button
-        type="button"
-        className="border-mist hover:border-stone text-stone rounded-pill border px-3 py-1.5"
-        aria-label="Change language"
-        disabled
-      >
-        English
-      </button>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Footer
 // ---------------------------------------------------------------------------
 
-export function Footer({ className, ...rest }: ComponentPropsWithoutRef<"footer">) {
+export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"footer">) {
+  const currency = await resolveCurrency();
   return (
     <footer className={`bg-bone-d border-mist mt-24 border-t ${className ?? ""}`} {...rest}>
       <div className="mx-auto max-w-[1280px] px-6 py-16 md:px-16 md:py-24">
@@ -196,7 +171,10 @@ export function Footer({ className, ...rest }: ComponentPropsWithoutRef<"footer"
           <p className="text-caption text-stone">
             © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
           </p>
-          <LocalePickersStub />
+          <div className="flex items-center gap-4">
+            <CurrencyPicker current={currency} />
+            <LanguagePicker />
+          </div>
         </div>
       </div>
     </footer>
