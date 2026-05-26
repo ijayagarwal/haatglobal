@@ -15,6 +15,13 @@
       "when": 1779760133205,
       "tag": "0001_cooing_shinobi_shaw",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1779762141974,
+      "tag": "0002_large_karnak",
+      "breakpoints": true
     }
   ]
 }

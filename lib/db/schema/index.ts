@@ -12,6 +12,7 @@
 export * from "./_shared";
 export * from "./audit-logs";
 export * from "./bank-accounts";
+export * from "./carts";
 export * from "./mailing-list";
 export * from "./sellers";
 export * from "./users";

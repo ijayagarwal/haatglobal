@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { CartHydrator } from "@/components/cart/CartHydrator";
 import { Toaster } from "@/components/ui/Toaster";
 import { fontVariables } from "@/lib/fonts";
 import "./globals.css";
@@ -48,6 +49,7 @@ export default function RootLayout({
     <html lang="en" className={`${fontVariables} h-full antialiased`}>
       <body className="bg-bone text-ink font-sans flex min-h-full flex-col">
         {children}
+        <CartHydrator />
         <Toaster />
       </body>
     </html>

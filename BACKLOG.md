@@ -31,6 +31,10 @@ should be picked up. Not bugs — conscious "later, on purpose" decisions.
   test scaffold lands. → **P1.C086-C090**
 - [ ] **env negative-path unit test** — assert `lib/env.ts` throws on missing/
   malformed vars (positive path proven via /api/v1/health). → **P1.C086**
+- [ ] **Authed seller dashboard render E2E** — C080 verified the auth *gate*
+  (anon→login) + build, not the rendered greeting/tiles with a real seller
+  session (Supabase session cookies are fiddly to hand-craft for curl). Cover
+  with Playwright signing a seller in. → **P1.C089 / P2.C097**
 
 ## Deferred features (per spec §6 + user direction)
 - [ ] **AI image processing** — background removal, quality scoring, reverse-image

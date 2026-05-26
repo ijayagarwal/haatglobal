@@ -12,11 +12,12 @@
  * replaced in P1.C061.
  */
 
-import { List, MagnifyingGlass, ShoppingBagOpen, User, X } from "@phosphor-icons/react";
+import { List, MagnifyingGlass, User, X } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { CartButton } from "@/components/cart/CartButton";
 import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
 import { cn } from "@/lib/utils";
 
@@ -106,14 +107,7 @@ export function BuyerNav({ currency = "USD" }: { currency?: string }) {
           >
             <User size={20} />
           </Link>
-          <Link
-            href="/cart"
-            aria-label="Cart"
-            className="text-ink hover:bg-bone-d rounded-input relative p-2"
-          >
-            <ShoppingBagOpen size={20} />
-            {/* count badge wires up in P1.C083 */}
-          </Link>
+          <CartButton />
         </div>
       </nav>
 

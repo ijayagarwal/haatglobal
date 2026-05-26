@@ -1,0 +1,93 @@
+"use client";
+
+/**
+ * Cart store — client-side, localStorage-persisted (Zustand).
+ *
+ * Holds line references (product + variant + quantity); full product details
+ * are fetched at render time so the cart always reflects live price/stock.
+ * Server-side sync to the cart_items table (merge on login) lands in Phase 3
+ * (P3.C041-045); the table exists now (P1.C082).
+ *
+ * Hydration: persist uses skipHydration so SSR renders an empty cart and the
+ * client rehydrates after mount — preventing hydration mismatch on the nav
+ * count badge. Call useCartHydration() once near the root.
+ */
+
+import { useEffect } from "react";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type CartItem = {
+  productId: string;
+  variantId?: string;
+  quantity: number;
+  /** Seller the item belongs to — drives multi-seller grouping in Phase 3. */
+  sellerId?: string;
+  addedAt: number;
+};
+
+type CartState = {
+  items: CartItem[];
+  /** Bumps each time an item is added — drives the badge pulse animation. */
+  lastAddedAt: number | null;
+  add: (item: Omit<CartItem, "addedAt" | "quantity"> & { quantity?: number }) => void;
+  remove: (productId: string, variantId?: string) => void;
+  setQuantity: (productId: string, quantity: number, variantId?: string) => void;
+  clear: () => void;
+};
+
+function sameLine(a: CartItem, productId: string, variantId?: string) {
+  return a.productId === productId && a.variantId === variantId;
+}
+
+export const useCart = create<CartState>()(
+  persist(
+    (set) => ({
+      items: [],
+      lastAddedAt: null,
+      add: (input) =>
+        set((state) => {
+          const qty = input.quantity ?? 1;
+          const existing = state.items.find((i) => sameLine(i, input.productId, input.variantId));
+          const items = existing
+            ? state.items.map((i) =>
+                sameLine(i, input.productId, input.variantId)
+                  ? { ...i, quantity: i.quantity + qty }
+                  : i,
+              )
+            : [...state.items, { ...input, quantity: qty, addedAt: Date.now() }];
+          return { items, lastAddedAt: Date.now() };
+        }),
+      remove: (productId, variantId) =>
+        set((state) => ({
+          items: state.items.filter((i) => !sameLine(i, productId, variantId)),
+        })),
+      setQuantity: (productId, quantity, variantId) =>
+        set((state) => ({
+          items:
+            quantity <= 0
+              ? state.items.filter((i) => !sameLine(i, productId, variantId))
+              : state.items.map((i) =>
+                  sameLine(i, productId, variantId) ? { ...i, quantity } : i,
+                ),
+        })),
+      clear: () => set({ items: [], lastAddedAt: null }),
+    }),
+    { name: "haat-cart", skipHydration: true },
+  ),
+);
+
+/** Total item count (sum of quantities). Use in the nav badge. */
+export function useCartCount(): number {
+  return useCart((s) => s.items.reduce((n, i) => n + i.quantity, 0));
+}
+
+/**
+ * Rehydrate the persisted cart on mount. Mount once (root layout / a client
+ * boundary). Without this, skipHydration leaves the store empty.
+ */
+export function useCartHydration() {
+  useEffect(() => {
+    useCart.persist.rehydrate();
+  }, []);
+}
