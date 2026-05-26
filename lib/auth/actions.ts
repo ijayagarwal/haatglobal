@@ -12,6 +12,7 @@
  */
 
 import { redirect } from "next/navigation";
+import { sendWelcomeBuyerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 import { type AuthActionState, buyerSignupSchema, loginSchema, magicLinkSchema } from "./schemas";
 import { ensureProfile } from "./session";
@@ -63,6 +64,8 @@ export async function signUpBuyer(
   }
 
   await ensureProfile(data.user, { type: "buyer", name });
+  // Welcome email (never throws). Moves to a background queue in P4.C029.
+  await sendWelcomeBuyerEmail(email, name);
 
   // Email confirmation OFF → session present → straight in.
   if (data.session) {

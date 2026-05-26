@@ -13,6 +13,7 @@ import { redirect } from "next/navigation";
 import type { AuthActionState } from "@/lib/auth/schemas";
 import { ensureProfile } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/auth/supabase-server";
+import { sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 import { ensureSellerSetup } from "./onboarding";
 import { sellerAccountSchema } from "./schemas";
@@ -54,6 +55,7 @@ export async function registerSeller(
 
   await ensureProfile(data.user, { type: "seller" });
   await ensureSellerSetup(data.user.id);
+  await sendWelcomeSellerEmail(email);
 
   if (data.session) {
     redirect("/seller/signup/business");

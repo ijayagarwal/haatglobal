@@ -87,3 +87,6 @@ Desktop.ini
 logs/
 *.log
 *.local
+
+# Email previews (dev provider output)
+.email-previews/
