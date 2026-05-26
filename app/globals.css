@@ -220,3 +220,11 @@
     color: var(--color-ink);
   }
 }
+
+/* Skeleton shimmer (Skeleton.tsx). Disabled under prefers-reduced-motion by
+   the global override in the base layer above. */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
