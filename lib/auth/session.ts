@@ -64,6 +64,22 @@ export async function requireRole(role: UserType | UserType[], nextPath = "/"): 
 }
 
 /**
+ * Require a seller. Anonymous → login; a non-seller (e.g. a buyer) → the seller
+ * signup flow (so they can become one) rather than bounced home. Returns the
+ * seller profile.
+ */
+export async function requireSeller(nextPath = "/seller"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  if (profile.type !== "seller") {
+    redirect("/seller/signup");
+  }
+  return profile;
+}
+
+/**
  * Idempotently ensure a public.users row exists for an auth user. Called after
  * signup and on the auth callback so the profile always exists even if a prior
  * step failed. Does not downgrade an existing type.

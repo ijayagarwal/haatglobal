@@ -1,5 +1,5 @@
 import { SellerNav } from "@/components/shared/SellerNav";
-import { requireRole } from "@/lib/auth/session";
+import { requireSeller } from "@/lib/auth/session";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
 
 /**
@@ -10,7 +10,7 @@ import { getSellerByUserId } from "@/lib/seller/onboarding";
  * Bottom padding leaves room for the mobile tab bar (SellerNav).
  */
 export default async function SellerDashboardLayout({ children }: { children: React.ReactNode }) {
-  const profile = await requireRole("seller", "/seller");
+  const profile = await requireSeller("/seller");
   const seller = await getSellerByUserId(profile.id);
   const showRfqs = seller?.tier === "trade";
 
