@@ -16,6 +16,7 @@
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { t } from "@/lib/i18n/t";
 
 // i18n-pending: footer strings will move to lib/i18n/bundles/en.ts in P1.C046
 
@@ -92,7 +93,7 @@ function Newsletter() {
       aria-label="Newsletter signup"
     >
       <label htmlFor="footer-newsletter-email" className="text-body-sm text-stone">
-        Receive the haat journal — a quiet edit every other Sunday. No promotions.
+        {t("footer.newsletterPrompt")}
       </label>
       <div className="flex gap-2">
         <input
@@ -108,7 +109,7 @@ function Newsletter() {
           type="submit"
           className="bg-ink text-paper rounded-button hover:bg-ink-soft px-4 py-2 text-[14px] font-medium"
         >
-          Subscribe
+          {t("footer.subscribe")}
         </button>
       </div>
     </form>
@@ -193,8 +194,7 @@ export function Footer({ className, ...rest }: ComponentPropsWithoutRef<"footer"
         {/* Base band — pickers + copyright */}
         <div className="border-mist flex flex-col gap-6 border-t pt-8 md:flex-row md:items-center md:justify-between">
           <p className="text-caption text-stone">
-            © {new Date().getFullYear()} haat · Every product made in India. Shipping worldwide,
-            with care.
+            © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
           </p>
           <LocalePickersStub />
         </div>
