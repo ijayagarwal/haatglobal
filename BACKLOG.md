@@ -18,6 +18,14 @@ should be picked up. Not bugs — conscious "later, on purpose" decisions.
   (5432) connection. Switch `DATABASE_URL` to the Transaction Pooler (6543,
   `?pgbouncer=true`) for serverless/Vercel. `prepare:false` already set. → deploy
 
+## Performance
+- [ ] **Editorial homepage is dynamic, not static** — the nav/footer resolve
+  currency from cookies (`cookies()` → dynamic render), so `/`, `/b2b`, `/brand`
+  render per-request. Fine for MVP (product/cart pages are dynamic anyway for
+  per-buyer pricing). Optimise the *editorial* pages later via Partial
+  Prerendering (static shell + dynamic currency holes) OR read the footer
+  picker's value client-side. → **P6.C021-025** (perf budgets)
+
 ## Testing
 - [ ] **axe-core automated a11y** in CI — manual a11y review stands in until the
   test scaffold lands. → **P1.C086-C090**
