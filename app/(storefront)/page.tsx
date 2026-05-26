@@ -1,30 +1,28 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/Button";
+import { ArtisanStrip } from "@/components/buyer/home/ArtisanStrip";
+import { CategoryPortals } from "@/components/buyer/home/CategoryPortals";
+import { Hero } from "@/components/buyer/home/Hero";
+import { WhyHaat } from "@/components/buyer/home/WhyHaat";
 
 /**
- * Buyer home — placeholder. The full editorial homepage (hero collection,
- * category portals, artisan strip, GI Treasures, Just landed) lands in
- * P1.C071-C075 / Design System §09 B-01.
+ * Buyer editorial home — Design System v2 §09 B-01.
+ *
+ * Phase 1 builds the editorial structure: hero, category portals, why-haat,
+ * artisan strip. The data-driven sections (GI Treasures, Just landed,
+ * Continue browsing) wire to seeded products in Phase 3 (P3.C076-080).
  */
 export default function HomePage() {
   return (
-    <main className="mx-auto flex max-w-[1080px] flex-col items-start px-6 py-24 md:px-8">
-      <p className="text-label text-stone mb-4 uppercase">India's marketplace, to the world</p>
-      <h1 className="font-serif text-hero max-w-3xl leading-[0.95] tracking-[-3px]">
-        Stories woven by hand.
-      </h1>
-      <p className="text-body-lg text-stone mt-6 max-w-xl">
-        Authentic, made-in-India products — one honest price, shipped worldwide. Every seller
-        verified, every story real.
-      </p>
-      <div className="mt-8 flex gap-3">
-        <Button asChild>
-          <Link href="/c">Explore the marketplace</Link>
-        </Button>
-        <Button asChild variant="secondary">
-          <Link href="/sell">Sell on haat</Link>
-        </Button>
-      </div>
-    </main>
+    <>
+      <Hero
+        eyebrow="This week's collection"
+        title="Stories woven by hand."
+        subtitle="A collection of handwoven silks from looms that have made them for 400 years."
+        ctaLabel="Explore the collection"
+        ctaHref="/collections"
+      />
+      <CategoryPortals />
+      <WhyHaat />
+      <ArtisanStrip />
+    </>
   );
 }

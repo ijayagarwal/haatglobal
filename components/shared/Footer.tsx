@@ -18,6 +18,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
 import { LanguagePicker } from "@/components/shared/LanguagePicker";
+import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
 
@@ -84,42 +85,6 @@ const linkGroups: LinkGroup[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Newsletter — stub form; Server Action lands in P3.C074
-// ---------------------------------------------------------------------------
-
-function Newsletter() {
-  return (
-    <form
-      action="/api/v1/newsletter"
-      method="post"
-      className="flex w-full max-w-[420px] flex-col gap-3"
-      aria-label="Newsletter signup"
-    >
-      <label htmlFor="footer-newsletter-email" className="text-body-sm text-stone">
-        {t("footer.newsletterPrompt")}
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="footer-newsletter-email"
-          type="email"
-          name="email"
-          required
-          placeholder="your@email.com"
-          autoComplete="email"
-          className="border-ink bg-paper text-ink placeholder:text-stone focus:border-madder rounded-input flex-1 border-b px-0 py-2 text-base outline-none"
-        />
-        <button
-          type="submit"
-          className="bg-ink text-paper rounded-button hover:bg-ink-soft px-4 py-2 text-[14px] font-medium"
-        >
-          {t("footer.subscribe")}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Footer
 // ---------------------------------------------------------------------------
 
@@ -140,7 +105,7 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
               price all-inclusive, every story honest.
             </p>
           </div>
-          <Newsletter />
+          <NewsletterForm />
         </div>
 
         {/* Link grid */}
