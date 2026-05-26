@@ -4,8 +4,8 @@
 
 A premium global e-commerce platform that enables verified Indian sellers to reach buyers in 75+ countries — handling language, compliance, payments, and logistics so makers can focus on their craft.
 
-**Status:** under active build — Phase 1 (Foundations).
-**Audience:** internal engineering only. See `docs/` and `CLAUDE.md` for working context.
+**Status:** Phase 1 (Foundations) complete — see `docs/adr/ADR-PHASE-1-EXIT.md`. Tagged `v0.1-phase1`.
+**Audience:** internal engineering only. See `docs/`, `AGENTS.md`, and `CLAUDE.md` for working context.
 
 ---
 
@@ -13,35 +13,42 @@ A premium global e-commerce platform that enables verified Indian sellers to rea
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 16 (App Router) + React 19 + TypeScript strict |
-| Styling | Tailwind CSS 4 (CSS-first `@theme inline` config) |
-| Database | Supabase Postgres + pgvector + Storage + Auth |
+| Framework | Next.js **16.2** (App Router · Turbopack) + React **19.2** + TypeScript strict |
+| Styling | Tailwind CSS **4** (CSS-first `@theme` config in `app/globals.css`) |
+| Database | Supabase Postgres + Auth + Storage (Mumbai · `ap-south-1`) |
 | ORM | Drizzle |
 | AI | Anthropic Claude (provider-abstracted in `lib/ai/`) |
 | Validation | Zod |
 | Formatter / Linter | Biome 2 (replaces ESLint + Prettier) |
-| Tests | Vitest + Playwright |
+| Tests | Vitest (unit) + Playwright (E2E) |
+| Email | Resend + React Email (provider-abstracted; dev writes to `.email-previews/`) |
+| Auth + session | `@supabase/ssr` (getAll/setAll cookie API) refreshed in `proxy.ts` |
 | Deploy (later) | Vercel + Supabase |
 
-See [`docs/adr/`](./docs/adr/) for architecture decisions with rationale.
+See [`docs/adr/`](./docs/adr/) for architecture decisions with full rationale.
 
 ---
 
 ## Prerequisites
 
-- **Node.js 22+** (`.nvmrc` pins major). On Windows, install via [nvm-windows](https://github.com/coreybutler/nvm-windows) or use the official installer.
+- **Node.js 22+** (`.nvmrc` pins major). On Windows, install via [nvm-windows](https://github.com/coreybutler/nvm-windows) or the official installer.
 - npm 11+
 - Git
+- A Supabase project (Mumbai region recommended)
+- An Anthropic API key
 
 ## Local setup
 
 ```sh
 git clone <repo-url> haat
 cd haat
-npm install            # also installs git hooks via the prepare script
-cp .env.example .env.local   # (created in P1.C026; fill keys)
-npm run dev            # http://localhost:3000
+npm install                       # also installs the git pre-commit hook
+cp .env.example .env.local        # then fill the [NOW] block with real values
+npm run db:migrate                # applies all Drizzle migrations
+npm run dev                       # http://localhost:3000
 ```
+
+Full walkthrough: [`docs/runbooks/local-dev.md`](./docs/runbooks/local-dev.md).
 
 ## Scripts
 
@@ -51,18 +58,41 @@ npm run dev            # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | Biome check (no writes) |
-| `npm run lint:fix` | Biome check with auto-fix |
+| `npm run lint` / `lint:fix` | Biome check (write) |
 | `npm run format` | Biome format (write) |
-| `npm run check` | Biome + tsc (the pre-commit gate) |
+| `npm run check` | **The pre-commit gate**: biome + tsc + brass-guard |
+| `npm run check:i18n` | Advisory scan of hardcoded JSX strings |
+| `npm run guard:brass` | Enforce `brass` colour usage only in `GITagStamp` |
+| `npm run test` / `test:unit` | Vitest run |
+| `npm run test:watch` | Vitest watch |
+| `npm run test:e2e` | Playwright (auto-starts dev) |
+| `npm run db:generate` | Generate a Drizzle migration from schema changes |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:push` | Push schema directly (dev only — prefer migrate) |
+| `npm run db:studio` | Drizzle Studio (browse the DB) |
 
 ## Project conventions
 
-- **Conventional Commits**: `feat(scope): ...`, `fix(scope): ...`, `chore(scope): ...`. Chunk-tagged commits use the chunk id: `feat(p1.c042): ...`.
-- **Pre-commit hook**: Husky + lint-staged runs Biome on staged files and project-wide `tsc --noEmit` if any TS file is staged.
-- **i18n**: every user-visible string flows through `lib/i18n/t.ts`. No hard-coded English.
+- **Conventional Commits, chunk-tagged**: `feat(p1.c042): ...`, `fix(...)`, `chore(p1.c020-ckpt): ...`. One commit per chunk; every 5th chunk is a checkpoint commit that verifies the prior four.
+- **Pre-commit hook (Husky + lint-staged)**: Biome auto-fix on staged files + project-wide `tsc --noEmit` if any TS/TSX is staged. Failures auto-revert the commit.
+- **Brass guard** (`scripts/check-brass.mjs`): the `brass` colour palette is reserved for `<GITagStamp />` only. The script enforces it across the codebase and runs in `npm run check`.
+- **i18n**: every new user-visible string goes through `lib/i18n/t.ts`. Existing strings migrate incrementally (advisory scan: `npm run check:i18n`).
 - **CSS logical properties** (`ms-*` / `me-*` / `ps-*` / `pe-*`) — never `ml`/`mr`. Future RTL support is a flag flip.
-- **Branding**: see `docs/brand.md` and the Design System v2 companion. India lives in colour names (madder, brass, indigo, sage) — not in saturation.
+- **Branding**: see the Design System v2 doc. India lives in colour *names* (madder, brass, indigo, sage) — never in saturation. The wordmark is ink-only.
+- **Server boundaries**: any module that must not be imported client-side opens with `import "server-only"`.
+- **Mocked integrations live behind interfaces**: payment, logistics, KYC are mocked at MVP; swapping to real is a one-file change.
+
+## Surfaces
+
+| URL | Surface | Nav |
+|---|---|---|
+| `/` | Buyer storefront | BuyerNav + Footer |
+| `/cart`, `/account` | Buyer | BuyerNav + Footer |
+| `/seller` and `/seller/{listings,orders,payouts,analytics,settings}` | Seller dashboard | SellerNav (mobile bottom tab bar) |
+| `/seller/signup/{account,business,identity,gst,bank}` | Seller onboarding | Progress strip + checklist rail |
+| `/b2b` | Business / procurement | B2BNav (indigo strip) + Footer |
+| `/signup`, `/login`, `/account` | Auth | Centred shell |
+| `/tokens`, `/brand`, `/components`, `/states` | Internal design showcases | Bare |
 
 ## License
 
