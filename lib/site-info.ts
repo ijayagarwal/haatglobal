@@ -1,0 +1,50 @@
+/**
+ * Single source of truth for company + contact details surfaced anywhere
+ * user-facing (footer, legal, about, contact, OG, email frames, sitemap).
+ *
+ * When the brand registers a different domain, or when contact details
+ * change, this is the only file to edit. Pages and emails read from here.
+ *
+ * `brandName` (haat) is the trade name customers see. `legalName` (Ganges)
+ * is the contracting party in Terms / Privacy. Both intentionally separate
+ * so we can ship draft legal stubs without overloading the brand voice.
+ */
+
+export const siteInfo = {
+  brandName: "haat",
+  legalName: "Ganges",
+  legalNameLong: "Ganges (a sole proprietorship, India)",
+
+  domain: "ganges.world",
+  url: "https://www.ganges.world",
+
+  email: "jay@ganges.world",
+  emailFromHeader: "haat <jay@ganges.world>",
+  phone: "+91 95096 12425",
+  phoneTel: "+919509612425",
+
+  address: {
+    line1: "Near Pink Square Mall",
+    city: "Jaipur",
+    state: "Rajasthan",
+    country: "India",
+    full: "Near Pink Square Mall, Jaipur, Rajasthan, India",
+  },
+
+  founder: {
+    name: "Jay Agarwal",
+    role: "Founder",
+  },
+
+  // Used on /legal pages — the "last updated" stamp visible to readers and
+  // also the date shown in the draft banner. Bump when copy changes.
+  legalDraftedOn: "2026-05-29",
+
+  social: {
+    // Empty for MVP — footer will hide these. Add handles when claimed.
+    instagram: null as string | null,
+    linkedin: null as string | null,
+  },
+} as const;
+
+export type SiteInfo = typeof siteInfo;

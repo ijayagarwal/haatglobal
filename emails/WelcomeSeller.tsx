@@ -1,4 +1,5 @@
 import { Button, Heading, Section, Text } from "@react-email/components";
+import { siteInfo } from "@/lib/site-info";
 import { EmailLayout, emailStyles } from "./components/EmailLayout";
 
 export type WelcomeSellerProps = {
@@ -8,7 +9,7 @@ export type WelcomeSellerProps = {
 
 export function WelcomeSeller({
   name,
-  continueUrl = "https://haat.shop/seller/signup/business",
+  continueUrl = `${siteInfo.url}/seller/signup/business`,
 }: WelcomeSellerProps) {
   const greeting = name ? `Welcome to haat, ${name}.` : "Welcome to haat.";
   return (

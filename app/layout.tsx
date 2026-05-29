@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { CartHydrator } from "@/components/cart/CartHydrator";
 import { Toaster } from "@/components/ui/Toaster";
 import { fontVariables } from "@/lib/fonts";
+import { siteInfo } from "@/lib/site-info";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,10 +13,10 @@ export const metadata: Metadata = {
   description:
     "A premium global marketplace for products made in India. Every seller verified, every price all-inclusive, every story honest.",
   applicationName: "haat",
-  authors: [{ name: "haat" }],
-  creator: "haat",
-  publisher: "haat",
-  metadataBase: new URL("https://haat.shop"),
+  authors: [{ name: siteInfo.brandName }],
+  creator: siteInfo.brandName,
+  publisher: siteInfo.legalName,
+  metadataBase: new URL(siteInfo.url),
   openGraph: {
     type: "website",
     siteName: "haat",

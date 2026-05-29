@@ -81,6 +81,14 @@ struck through are done.
 - [x] ~~**Local-dev runbook**~~ — done in P1.C098 (`docs/runbooks/local-dev.md`)
 - [ ] **API reference** — generate OpenAPI from Zod schemas for public REST
   endpoints. → **P6.C068**
+- [ ] **Legal pages — counsel review** — Terms, Privacy, Returns, Cookies
+  shipped as drafts in **P1.5.C002** with a banner. Counsel review + final
+  copy still required before any public launch. → **P6.C051**
+- [ ] **`/sell/{tiers,compliance,resources}` deep pages** — `/sell` landing
+  shipped as part of **P1.5.C004**; the deeper resource pages stay deferred
+  until real tier/commission/compliance content exists. → **P5.C076-080**
+- [ ] **`/help` corpus + AI-assist + tickets** — `/help` stub shipped in
+  **P1.5.C004**. Articles + Claude assist + tickets land in Phase 5. → **P5.C081-085**
 
 ## Done in Phase 1 (kept for the audit trail)
 - Tooling (Next 16, Biome, Husky), design tokens → Tailwind 4, brand atoms +

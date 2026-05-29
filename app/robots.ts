@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { siteInfo } from "@/lib/site-info";
 
 /**
  * /robots.txt — emitted from this file by Next.js.
@@ -15,6 +16,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/admin", "/field-rep", "/api", "/tokens", "/_design"],
       },
     ],
-    sitemap: "https://haat.shop/sitemap.xml",
+    sitemap: `${siteInfo.url}/sitemap.xml`,
   };
 }

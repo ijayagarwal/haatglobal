@@ -37,7 +37,7 @@ const serverSchema = z.object({
 
   // Optional-in-dev
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("haat <hello@haat.shop>"),
+  EMAIL_FROM: z.string().default("haat <jay@ganges.world>"),
   ENCRYPTION_KEY: z.string().optional(),
 
   // App URL

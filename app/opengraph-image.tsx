@@ -7,6 +7,7 @@
  */
 
 import { ImageResponse } from "next/og";
+import { siteInfo } from "@/lib/site-info";
 
 export const runtime = "edge";
 export const alt = "haat — India's marketplace, to the world.";
@@ -65,7 +66,7 @@ export default function OpengraphImage() {
           fontFamily: "ui-monospace, monospace",
         }}
       >
-        haat.shop
+        {siteInfo.domain}
       </div>
     </div>,
     { ...size },

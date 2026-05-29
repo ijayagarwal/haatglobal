@@ -1,4 +1,5 @@
 import { Button, Heading, Text } from "@react-email/components";
+import { siteInfo } from "@/lib/site-info";
 import { EmailLayout, emailStyles } from "./components/EmailLayout";
 
 export type WelcomeBuyerProps = {
@@ -6,7 +7,7 @@ export type WelcomeBuyerProps = {
   shopUrl?: string;
 };
 
-export function WelcomeBuyer({ name, shopUrl = "https://haat.shop" }: WelcomeBuyerProps) {
+export function WelcomeBuyer({ name, shopUrl = siteInfo.url }: WelcomeBuyerProps) {
   const greeting = name ? `Welcome, ${name}.` : "Welcome to haat.";
   return (
     <EmailLayout preview="Welcome to haat — India's marketplace, to the world.">

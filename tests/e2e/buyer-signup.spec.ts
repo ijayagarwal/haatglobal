@@ -11,7 +11,7 @@ test.describe("buyer signup", () => {
   test("shows a validation error for a weak password (no account created)", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Name").fill("Test Buyer");
-    await page.getByLabel("Email").fill(`pw.test.${Date.now()}@haat.shop`);
+    await page.getByLabel("Email").fill(`pw.test.${Date.now()}@ganges.world`);
     await page.getByLabel("Password").fill("short");
     await page.getByRole("button", { name: "Create account" }).click();
     // Zod rejects (min length) before any Supabase call — no user created.

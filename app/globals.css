@@ -228,3 +228,65 @@
     transform: translateX(100%);
   }
 }
+
+/* Editorial long-form prose (used under /legal, /about). Narrow column,
+   serif headings, generous rhythm. Not the buyer storefront density. */
+.legal-prose {
+  color: var(--color-ink);
+  font-size: 16px;
+  line-height: 1.75;
+}
+.legal-prose h1 {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  margin: 0 0 8px;
+}
+.legal-prose .lede {
+  color: var(--color-stone);
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-style: italic;
+  font-size: 18px;
+  margin: 0 0 32px;
+}
+.legal-prose h2 {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: -0.3px;
+  margin: 40px 0 12px;
+  color: var(--color-ink);
+}
+.legal-prose h3 {
+  font-weight: 600;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--color-stone);
+  margin: 28px 0 8px;
+}
+.legal-prose p {
+  margin: 0 0 16px;
+}
+.legal-prose ul,
+.legal-prose ol {
+  margin: 0 0 16px;
+  padding-inline-start: 24px;
+}
+.legal-prose li {
+  margin: 0 0 8px;
+}
+.legal-prose a {
+  color: var(--color-madder);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-prose a:hover {
+  color: var(--color-ink);
+}
+.legal-prose strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}

@@ -20,6 +20,7 @@ import {
   Text,
 } from "@react-email/components";
 import type { ReactNode } from "react";
+import { siteInfo } from "@/lib/site-info";
 
 const BONE = "#F5F1EA";
 const PAPER = "#FFFFFF";
@@ -79,8 +80,8 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
               India's marketplace, to the world.
             </Text>
             <Text style={{ fontSize: "12px", color: STONE, margin: 0 }}>
-              <Link href="https://haat.shop" style={{ color: MADDER, textDecoration: "none" }}>
-                haat.shop
+              <Link href={siteInfo.url} style={{ color: MADDER, textDecoration: "none" }}>
+                {siteInfo.domain}
               </Link>
               {"  ·  Every product made in India."}
             </Text>
