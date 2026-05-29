@@ -1,5 +1,9 @@
-import { StepPlaceholder } from "@/components/seller/StepPlaceholder";
+import { asc, eq } from "drizzle-orm";
+import { SellerBusinessForm } from "@/components/seller/SellerBusinessForm";
 import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db/client";
+import { categories, sellers } from "@/lib/db/schema";
+import { saveBusinessBasics } from "@/lib/seller/actions";
 import { ensureSellerSetup } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Business basics" };
@@ -10,12 +14,30 @@ export default async function BusinessStepPage() {
   const profile = await requireUser("/seller/signup/business");
   await ensureSellerSetup(profile.id);
 
+  const [seller, categoryRows] = await Promise.all([
+    db.select().from(sellers).where(eq(sellers.userId, profile.id)).limit(1),
+    db
+      .select({ slug: categories.slug, nameEn: categories.nameEn })
+      .from(categories)
+      .where(eq(categories.active, true))
+      .orderBy(asc(categories.position)),
+  ]);
+
+  const current = seller[0];
+
   return (
-    <StepPlaceholder
-      title="Tell us about your business"
-      description="Business name, type, location, category, and the languages you speak. (Full form in Phase 2 — P2.C011.)"
-      backHref="/seller/signup/account"
-      nextHref="/seller/signup/identity"
+    <SellerBusinessForm
+      categories={categoryRows}
+      defaults={{
+        businessName: current?.businessName,
+        businessType: current?.businessType,
+        city: current?.city,
+        state: current?.state,
+        pincode: current?.pincode,
+        categoryPrimary: current?.categoryPrimary,
+        languagesSpoken: current?.languagesSpoken,
+      }}
+      action={saveBusinessBasics}
     />
   );
 }
