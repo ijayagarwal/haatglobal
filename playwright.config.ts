@@ -16,8 +16,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: 60_000,
+  // 10s wasn't enough for first-hit Turbopack compiles on Windows when a
+  // route hasn't been warmed by an earlier test (e.g., /b2b after /).
+  // 30s gives slow-filesystem boxes headroom; faster machines finish earlier.
+  expect: { timeout: 30_000 },
   use: {
     baseURL: "http://localhost:3000",
     trace: "on-first-retry",
