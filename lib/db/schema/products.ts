@@ -1,0 +1,111 @@
+/**
+ * products — the catalogue. (Spec §14.3)
+ *
+ * One row per listing. Variants (`product_variants`) and media (`product_media`)
+ * sit in sibling tables; this row carries everything category/search/pricing.
+ *
+ * Pricing: `basePriceInr` is stored in paise (integer) — never floats for
+ * money. Buyer-facing prices in foreign currency come from the landed-cost
+ * calculator (P3.C031), not from this column directly.
+ *
+ * Translations: English is the source of truth in dedicated columns; other
+ * locales live in `titleTranslations`/`descriptionTranslations` jsonb keyed by
+ * ISO code. This avoids per-locale columns and lets Phase 1.5+ add Hindi,
+ * Arabic, etc. without schema migration.
+ *
+ * Embeddings: `searchEmbedding` and `imageEmbedding` are pgvector columns —
+ * filled by the embeddings job (P2.C076-080). Until that lands, columns are
+ * NULL and search falls back to slug/title matching.
+ */
+
+import { relations } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  vector,
+} from "drizzle-orm/pg-core";
+import { primaryId, productStatusEnum, timestamps } from "./_shared";
+import { categories } from "./categories";
+import { sellers } from "./sellers";
+
+export const products = pgTable(
+  "products",
+  {
+    id: primaryId(),
+    sellerId: uuid("seller_id")
+      .notNull()
+      .references(() => sellers.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+
+    status: productStatusEnum("status").notNull().default("draft"),
+    slug: text("slug").unique(),
+
+    // Copy
+    titleEn: text("title_en").notNull(),
+    titleTranslations: jsonb("title_translations").$type<Record<string, string>>(),
+    descriptionEn: text("description_en"),
+    descriptionTranslations: jsonb("description_translations").$type<Record<string, string>>(),
+
+    // Customs + logistics
+    hsCode: text("hs_code"),
+    weightG: integer("weight_g"),
+    lengthCm: integer("length_cm"),
+    widthCm: integer("width_cm"),
+    heightCm: integer("height_cm"),
+    shipToCountryCodes: text("ship_to_country_codes").array(),
+
+    // Pricing — stored in paise (INR × 100) as integer. Buyer-currency prices
+    // are computed by the landed-cost calculator at request time (P3.C031).
+    basePriceInr: bigint("base_price_inr", { mode: "number" }),
+
+    // Trust + certification
+    giTagCertified: boolean("gi_tag_certified").notNull().default(false),
+    giTagRegion: text("gi_tag_region"),
+    certifications: jsonb("certifications").$type<Array<{ kind: string; ref?: string }>>(),
+    exportReadinessScore: integer("export_readiness_score"),
+
+    // Moderation
+    restrictedGoodsFlag: boolean("restricted_goods_flag").notNull().default(false),
+    flaggedReasons: jsonb("flagged_reasons").$type<string[]>(),
+
+    // Engagement
+    viewCount: integer("view_count").notNull().default(0),
+    orderCount: integer("order_count").notNull().default(0),
+
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+
+    // Search / similarity (filled by P2.C076-080 jobs)
+    searchEmbedding: vector("search_embedding", { dimensions: 1536 }),
+    imageEmbedding: vector("image_embedding", { dimensions: 512 }),
+
+    ...timestamps,
+  },
+  (t) => [
+    index("products_seller_idx").on(t.sellerId),
+    index("products_category_idx").on(t.categoryId),
+    index("products_status_idx").on(t.status),
+    index("products_published_at_idx").on(t.publishedAt),
+    index("products_gi_idx").on(t.giTagCertified),
+  ],
+);
+
+export const productsRelations = relations(products, ({ one }) => ({
+  seller: one(sellers, {
+    fields: [products.sellerId],
+    references: [sellers.id],
+  }),
+  category: one(categories, {
+    fields: [products.categoryId],
+    references: [categories.id],
+  }),
+}));
+
+export type Product = typeof products.$inferSelect;
+export type NewProduct = typeof products.$inferInsert;

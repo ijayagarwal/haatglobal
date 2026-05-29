@@ -71,3 +71,12 @@ export const onboardingMethodEnum = pgEnum("onboarding_method", [
   "field_rep",
   "whatsapp",
 ]);
+
+export const productStatusEnum = pgEnum("product_status", [
+  "draft",
+  "review",
+  "published",
+  "archived",
+]);
+
+export const mediaTypeEnum = pgEnum("media_type", ["image", "video"]);

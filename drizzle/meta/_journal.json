@@ -22,6 +22,13 @@
       "when": 1779762141974,
       "tag": "0002_large_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1780066480528,
+      "tag": "0003_stiff_zombie",
+      "breakpoints": true
     }
   ]
 }
