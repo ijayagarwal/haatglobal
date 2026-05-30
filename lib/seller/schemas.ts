@@ -54,6 +54,31 @@ export const iecVerifySchema = z.object({
 export type IecVerifyInput = z.infer<typeof iecVerifySchema>;
 
 // ---------------------------------------------------------------------------
+// Step 5 — Bank account (penny-drop)
+// ---------------------------------------------------------------------------
+
+// IFSC: 4 letters + '0' + 6 alphanumerics. Mirrors the CHECK constraint on
+// bank_accounts.
+export const ifscSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC is 4 letters + 0 + 6 alphanumerics");
+
+// Indian bank account numbers range 9–18 digits depending on the bank.
+export const bankAccountNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9]{9,18}$/, "Account number is 9 to 18 digits");
+
+export const bankAccountSchema = z.object({
+  ifsc: ifscSchema,
+  accountNumber: bankAccountNumberSchema,
+  accountHolderName: z.string().trim().min(2, "Account holder name is required").max(120),
+});
+export type BankAccountInput = z.infer<typeof bankAccountSchema>;
+
+// ---------------------------------------------------------------------------
 // Step 2 — Business basics
 // ---------------------------------------------------------------------------
 

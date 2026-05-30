@@ -17,8 +17,9 @@ import { redirect } from "next/navigation";
 import type { AuthActionState } from "@/lib/auth/schemas";
 import { ensureProfile, requireUser } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/auth/supabase-server";
+import { encryptField, mask4 } from "@/lib/crypto";
 import { db } from "@/lib/db/client";
-import { sellers, users } from "@/lib/db/schema";
+import { bankAccounts, sellers, users } from "@/lib/db/schema";
 import { sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 import { kyc } from "@/lib/integrations/kyc";
@@ -27,6 +28,7 @@ import { ensureSellerSetup } from "./onboarding";
 import {
   aadhaarInitSchema,
   aadhaarVerifySchema,
+  bankAccountSchema,
   gstVerifySchema,
   iecVerifySchema,
   panVerifySchema,
@@ -409,5 +411,91 @@ export async function verifyIecCode(
     ok: true,
     verified: true,
     holderName: result.data.holderName,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Step 5 — Bank account (penny-drop, encrypt-at-rest)
+// ---------------------------------------------------------------------------
+
+/**
+ * Match mode the form surfaces:
+ *   "exact"    → green sage card, ready to continue
+ *   "fuzzy"    → green sage card with a note ("we accepted the close match")
+ *   "mismatch" → brick error showing the bank-side name + retry prompt
+ */
+export type BankActionState = {
+  ok: boolean;
+  verified?: boolean;
+  matchMode?: "exact" | "fuzzy";
+  matchedName?: string;
+  maskedAccount?: string;
+  ifsc?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+export async function verifyBankAccount(
+  _prev: BankActionState,
+  formData: FormData,
+): Promise<BankActionState> {
+  const profile = await requireUser("/seller/signup/bank");
+  const parsed = bankAccountSchema.safeParse({
+    ifsc: formData.get("ifsc"),
+    accountNumber: formData.get("accountNumber"),
+    accountHolderName: formData.get("accountHolderName"),
+  });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const { ifsc, accountNumber, accountHolderName } = parsed.data;
+
+  const result = await kyc.bank.pennyDrop({ ifsc, accountNumber, accountHolderName });
+  if (!result.ok) {
+    // Field-level error when the bank reports a different name so the seller
+    // can fix the holder name field and retry; otherwise a form-level message.
+    if (result.code === "ACCOUNT_NAME_MISMATCH") {
+      return {
+        ok: false,
+        fieldErrors: { accountHolderName: result.message },
+      };
+    }
+    return { ok: false, message: result.message };
+  }
+
+  // Encrypt the account number; only the last 4 digits are kept in clear for
+  // display. The plaintext never appears in HTML, logs, or another DB column.
+  const accountNumberEncrypted = encryptField(accountNumber);
+  const accountNumberLast4 = accountNumber.slice(-4);
+
+  // Insert the bank_accounts row, then link from sellers. Per spec we keep one
+  // active payout account per seller — replacing an existing row is a manual
+  // support task (changing bank details mid-flight wants a deliberate journey).
+  const [inserted] = await db
+    .insert(bankAccounts)
+    .values({
+      userId: profile.id,
+      accountHolderName,
+      ifsc,
+      accountNumberEncrypted,
+      accountNumberLast4,
+      verified: true,
+      verifiedName: result.data.matchedName,
+    })
+    .returning({ id: bankAccounts.id });
+
+  await db
+    .update(sellers)
+    .set({ bankAccountId: inserted.id })
+    .where(eq(sellers.userId, profile.id));
+
+  return {
+    ok: true,
+    verified: true,
+    matchMode: result.data.mode,
+    matchedName: result.data.matchedName,
+    maskedAccount: mask4(accountNumber),
+    ifsc,
   };
 }
