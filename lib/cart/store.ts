@@ -23,6 +23,18 @@ export type CartItem = {
   quantity: number;
   /** Seller the item belongs to — drives multi-seller grouping in Phase 3. */
   sellerId?: string;
+  /**
+   * Display snapshot — title/photo/price/slug at the moment of add. The cart
+   * drawer reads these so it can render instantly without a server fetch;
+   * the full /cart page (P3.C041) re-reads from the DB for live price + stock.
+   * Optional so old persisted carts (Phase-1 callers) don't crash.
+   */
+  displayTitle?: string;
+  displayPhotoUrl?: string;
+  displayPriceInr?: number;
+  displaySlug?: string;
+  /** Variant label snapshot (e.g. "Maroon · M"); shown beside the title. */
+  displayVariantLabel?: string;
   addedAt: number;
 };
 
@@ -30,10 +42,14 @@ type CartState = {
   items: CartItem[];
   /** Bumps each time an item is added — drives the badge pulse animation. */
   lastAddedAt: number | null;
+  /** Drawer visibility — auto-opened on add, closed by the user. */
+  drawerOpen: boolean;
   add: (item: Omit<CartItem, "addedAt" | "quantity"> & { quantity?: number }) => void;
   remove: (productId: string, variantId?: string) => void;
   setQuantity: (productId: string, quantity: number, variantId?: string) => void;
   clear: () => void;
+  openDrawer: () => void;
+  closeDrawer: () => void;
 };
 
 function sameLine(a: CartItem, productId: string, variantId?: string) {
@@ -45,6 +61,7 @@ export const useCart = create<CartState>()(
     (set) => ({
       items: [],
       lastAddedAt: null,
+      drawerOpen: false,
       add: (input) =>
         set((state) => {
           const qty = input.quantity ?? 1;
@@ -52,11 +69,13 @@ export const useCart = create<CartState>()(
           const items = existing
             ? state.items.map((i) =>
                 sameLine(i, input.productId, input.variantId)
-                  ? { ...i, quantity: i.quantity + qty }
+                  ? // Keep the latest display snapshot — the seller may have
+                    // updated the hero/title/price since first add.
+                    { ...i, ...input, quantity: i.quantity + qty }
                   : i,
               )
             : [...state.items, { ...input, quantity: qty, addedAt: Date.now() }];
-          return { items, lastAddedAt: Date.now() };
+          return { items, lastAddedAt: Date.now(), drawerOpen: true };
         }),
       remove: (productId, variantId) =>
         set((state) => ({
@@ -71,7 +90,9 @@ export const useCart = create<CartState>()(
                   sameLine(i, productId, variantId) ? { ...i, quantity } : i,
                 ),
         })),
-      clear: () => set({ items: [], lastAddedAt: null }),
+      clear: () => set({ items: [], lastAddedAt: null, drawerOpen: false }),
+      openDrawer: () => set({ drawerOpen: true }),
+      closeDrawer: () => set({ drawerOpen: false }),
     }),
     { name: "haat-cart", skipHydration: true },
   ),

@@ -7,7 +7,6 @@
  */
 
 import { ShoppingBagOpen } from "@phosphor-icons/react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useCart, useCartCount } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
@@ -15,6 +14,7 @@ import { cn } from "@/lib/utils";
 export function CartButton() {
   const count = useCartCount();
   const lastAddedAt = useCart((s) => s.lastAddedAt);
+  const openDrawer = useCart((s) => s.openDrawer);
   const [pulse, setPulse] = useState(false);
   const prev = useRef<number | null>(null);
 
@@ -28,9 +28,10 @@ export function CartButton() {
   }, [lastAddedAt]);
 
   return (
-    <Link
-      href="/cart"
-      aria-label={count > 0 ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart"}
+    <button
+      type="button"
+      onClick={openDrawer}
+      aria-label={count > 0 ? `Open cart, ${count} ${count === 1 ? "item" : "items"}` : "Open cart"}
       className="text-ink hover:bg-bone-d rounded-input relative p-2"
     >
       <ShoppingBagOpen size={20} />
@@ -44,6 +45,6 @@ export function CartButton() {
           {count > 99 ? "99+" : count}
         </span>
       )}
-    </Link>
+    </button>
   );
 }

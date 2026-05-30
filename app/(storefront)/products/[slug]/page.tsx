@@ -12,8 +12,17 @@ import { DeliveryReturns } from "@/components/buyer/product/DeliveryReturns";
 import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
+import type { VariantOption } from "@/components/buyer/product/VariantSelector";
 import { db } from "@/lib/db/client";
-import { categories, productMedia, products, sellerStories, sellers, users } from "@/lib/db/schema";
+import {
+  categories,
+  productMedia,
+  products,
+  productVariants,
+  sellerStories,
+  sellers,
+  users,
+} from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 import { siteInfo } from "@/lib/site-info";
@@ -72,6 +81,22 @@ async function loadProduct(slug: string) {
   return row;
 }
 
+async function loadVariants(productId: string): Promise<VariantOption[]> {
+  const rows = await db
+    .select({
+      id: productVariants.id,
+      label: productVariants.label,
+      attributes: productVariants.attributes,
+      priceDeltaInr: productVariants.priceDeltaInr,
+      stock: productVariants.stock,
+      available: productVariants.available,
+    })
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId))
+    .orderBy(asc(productVariants.position));
+  return rows;
+}
+
 async function loadPhotos(productId: string) {
   const rows = await db
     .select({
@@ -126,9 +151,10 @@ export default async function PublicProductPage({ params }: { params: Params }) 
   if (!row) notFound();
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
-  const photos = await loadPhotos(product.id);
+  const [photos, variants] = await Promise.all([loadPhotos(product.id), loadVariants(product.id)]);
   const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
+  const primaryPhotoUrl = photos[0]?.url ?? null;
 
   const formattedInr = formatCurrency(product.basePriceInr ?? 0, "INR", {
     hideDecimals: true,
@@ -207,11 +233,17 @@ export default async function PublicProductPage({ params }: { params: Params }) 
 
           <PriceBlock formattedPrice={formattedInr} size="lg" inclusive />
 
-          <div className="mt-8">
+          <div id="buy-actions" className="mt-8">
             <BuyActions
-              productId={product.id}
-              sellerId={product.sellerId}
-              productTitle={product.titleEn}
+              snapshot={{
+                productId: product.id,
+                sellerId: product.sellerId,
+                productTitle: product.titleEn,
+                productSlug: product.slug ?? "",
+                basePriceInr: product.basePriceInr,
+                primaryPhotoUrl,
+              }}
+              variants={variants}
             />
           </div>
 
@@ -233,7 +265,11 @@ export default async function PublicProductPage({ params }: { params: Params }) 
         productId={product.id}
         sellerId={product.sellerId}
         productTitle={product.titleEn}
+        productSlug={product.slug ?? ""}
+        basePriceInr={product.basePriceInr}
+        primaryPhotoUrl={primaryPhotoUrl}
         formattedPrice={formattedInr}
+        hasVariants={variants.length > 0}
       />
     </article>
   );

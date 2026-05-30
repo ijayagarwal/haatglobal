@@ -4,6 +4,15 @@ Items deliberately deferred during the build, with the chunk/phase where they
 should be picked up. Not bugs — conscious "later, on purpose" decisions. Items
 struck through are done.
 
+## Schema housekeeping
+- [ ] **`cart_items_line_idx` partial unique index** — current full unique on
+  `(cart_id, product_id, variant_id)` doesn't fire when `variant_id` is NULL
+  (Postgres treats multiple NULLs as distinct). `lib/cart/actions.ts` works
+  around this with explicit find-then-upsert. Replace with a partial unique
+  index (two indices — `WHERE variant_id IS NULL` + `WHERE variant_id IS NOT
+  NULL`) so we can switch to `ON CONFLICT DO UPDATE`. → **P3.C041** (when the
+  full /cart-page + login-merge path lands)
+
 ## Security / data integrity
 - [ ] **auth.users FK + ON DELETE CASCADE** — `public.users.id` currently has no
   ORM-level FK to `auth.users` (Drizzle would try to manage the auth schema).

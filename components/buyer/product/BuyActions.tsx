@@ -4,44 +4,95 @@
  * <BuyActions /> — Design System v2 §09 B-02 primary purchase row.
  *
  * Two buttons stacked on mobile, side-by-side on sm+:
- *   • Primary  — "Bring this home" (verb-first, brand voice). Adds the
- *                product to the Zustand cart store; toasts the brand-voice
- *                confirmation; pulses the nav cart badge.
+ *   • Primary  — "Bring this home". When the product has variants the
+ *                button is disabled until a fully-resolved variant is
+ *                selected; when the resolved variant is sold-out it
+ *                renders "Sold out" instead.
  *   • Secondary — "Save for later" (placeholder; wishlist flow lands in
  *                P3.C026-030). For now it shows a toast explaining that
  *                wishlists are next — honest stub, no fake save.
  *
- * Variant + quantity stepper (Spec §B-02) land in P3.C011-015. Until then,
- * "Bring this home" adds quantity 1, no variant. The cart store already
- * keys lines by (productId, variantId?), so layering variants in later is
- * additive — existing carts won't collide.
+ * On click the client cart store is updated optimistically (snappy UX) AND
+ * the server action `addToCart` runs in parallel. The server action validates
+ * stock + mirrors the line into the signed-in buyer's server cart. On a
+ * hard failure ("no longer available", "out of stock") the client add is
+ * rolled back and the buyer sees a brand-voice toast.
  *
  * Why a client component? cart store is Zustand → client-only. The page
  * itself stays server-rendered; this slice opts in.
  */
 
 import { Heart, ShoppingBagOpen } from "@phosphor-icons/react";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import {
+  resolveVariant,
+  type VariantOption,
+  VariantSelector,
+} from "@/components/buyer/product/VariantSelector";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
+import { addToCart } from "@/lib/cart/actions";
 import { useCart } from "@/lib/cart/store";
 
-export function BuyActions({
-  productId,
-  sellerId,
-  productTitle,
-}: {
+type Snapshot = {
   productId: string;
   sellerId: string;
   productTitle: string;
+  productSlug: string;
+  basePriceInr: number | null;
+  primaryPhotoUrl: string | null;
+};
+
+export function BuyActions({
+  snapshot,
+  variants,
+}: {
+  snapshot: Snapshot;
+  variants: VariantOption[];
 }) {
   const add = useCart((s) => s.add);
+  const remove = useCart((s) => s.remove);
+  const [selected, setSelected] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
 
+  const hasVariants = variants.length > 0;
+  const resolved = hasVariants ? resolveVariant(variants, selected) : null;
+  const variantSoldOut = resolved !== null && (!resolved.available || resolved.stock <= 0);
+  // Disabled while the variant picker isn't fully answered or while the
+  // resolved variant is unfulfillable.
+  const buyDisabled = hasVariants && (resolved === null || variantSoldOut);
+
+  const effectivePriceInr =
+    snapshot.basePriceInr !== null && resolved?.priceDeltaInr
+      ? snapshot.basePriceInr + resolved.priceDeltaInr
+      : snapshot.basePriceInr;
+
   function onBuy() {
-    startTransition(() => {
-      add({ productId, sellerId });
-      toast.success(`"${productTitle}" added to your cart.`);
+    if (buyDisabled) return;
+    const variantId = resolved?.id;
+    add({
+      productId: snapshot.productId,
+      sellerId: snapshot.sellerId,
+      variantId,
+      displayTitle: snapshot.productTitle,
+      displayPhotoUrl: snapshot.primaryPhotoUrl ?? undefined,
+      displayPriceInr: effectivePriceInr ?? undefined,
+      displaySlug: snapshot.productSlug,
+      displayVariantLabel: resolved?.label ?? undefined,
+    });
+    startTransition(async () => {
+      const result = await addToCart({
+        productId: snapshot.productId,
+        variantId,
+        quantity: 1,
+      });
+      if (!result.ok) {
+        // Roll the optimistic line back so the cart count + drawer stay
+        // honest. The drawer that auto-opened from `add()` will reflect
+        // the rollback on its next render.
+        remove(snapshot.productId, variantId);
+        toast.error(messageForReason(result.reason, snapshot.productTitle));
+      }
     });
   }
 
@@ -49,27 +100,55 @@ export function BuyActions({
     toast("Wishlist arrives soon — for now, hold the link.");
   }
 
+  const primaryLabel = variantSoldOut
+    ? "Sold out"
+    : hasVariants && resolved === null
+      ? "Pick a variant"
+      : "Bring this home";
+
   return (
-    <div className="flex flex-col gap-3 sm:flex-row">
-      <Button
-        variant="primary-ink"
-        size="lg"
-        onClick={onBuy}
-        disabled={isPending}
-        className="flex-1"
-      >
-        <ShoppingBagOpen size={20} weight="light" />
-        Bring this home
-      </Button>
-      <Button
-        variant="secondary"
-        size="lg"
-        onClick={onSave}
-        aria-label={`Save ${productTitle} for later`}
-      >
-        <Heart size={20} weight="light" />
-        Save
-      </Button>
+    <div className="flex flex-col gap-5">
+      {hasVariants && (
+        <VariantSelector variants={variants} selected={selected} onChange={setSelected} />
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button
+          variant="primary-ink"
+          size="lg"
+          onClick={onBuy}
+          disabled={buyDisabled || isPending}
+          className="flex-1"
+        >
+          <ShoppingBagOpen size={20} weight="light" />
+          {primaryLabel}
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
+          onClick={onSave}
+          aria-label={`Save ${snapshot.productTitle} for later`}
+        >
+          <Heart size={20} weight="light" />
+          Save
+        </Button>
+      </div>
     </div>
   );
+}
+
+function messageForReason(
+  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant",
+  title: string,
+): string {
+  switch (reason) {
+    case "invalid":
+      return `Couldn't add "${title}" — something looked off. Try again.`;
+    case "unavailable":
+      return `"${title}" is no longer available.`;
+    case "out_of_stock":
+      return `"${title}" just sold out. We'll show you when it's back.`;
+    case "needs_variant":
+      return `Pick a variant before bringing "${title}" home.`;
+  }
 }
