@@ -96,6 +96,22 @@ export async function requireFieldRep(nextPath = "/field-rep"): Promise<User> {
 }
 
 /**
+ * Require an admin. Anonymous → login; any other role → home (no privilege
+ * leak by way of an informative redirect). Admin operates the review queue
+ * + ops surfaces under /admin.
+ */
+export async function requireAdmin(nextPath = "/admin"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  if (profile.type !== "admin") {
+    redirect("/");
+  }
+  return profile;
+}
+
+/**
  * Idempotently ensure a public.users row exists for an auth user. Called after
  * signup and on the auth callback so the profile always exists even if a prior
  * step failed. Does not downgrade an existing type.

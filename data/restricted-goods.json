@@ -1,0 +1,85 @@
+{
+  "categories": [
+    {
+      "id": "ivory",
+      "label": "Ivory & ivory-like materials",
+      "keywords": ["ivory", "elephant tusk", "elephant ivory", "mammoth ivory", "fossil ivory"],
+      "reason": "Ivory and ivory-like materials are prohibited under CITES, regardless of age claim or provenance."
+    },
+    {
+      "id": "wildlife",
+      "label": "Wildlife products from protected species",
+      "keywords": [
+        "taxidermy",
+        "tiger skin",
+        "leopard skin",
+        "snake skin",
+        "crocodile skin",
+        "alligator skin",
+        "rhino horn",
+        "tortoise shell",
+        "tortoise-shell jewellery",
+        "shahtoosh",
+        "peacock feather",
+        "owl feather"
+      ],
+      "reason": "Wildlife products and animal parts from CITES-protected species are prohibited from export through haat."
+    },
+    {
+      "id": "weapons",
+      "label": "Weapons & ammunition",
+      "keywords": [
+        "firearm",
+        "handgun",
+        "shotgun",
+        "rifle",
+        "pistol",
+        "revolver",
+        "ammunition",
+        "live round",
+        "ceremonial sword",
+        "kukri knife",
+        "katar dagger"
+      ],
+      "reason": "Functional or replica firearms, weapons of war, and ammunition cannot be exported through haat."
+    },
+    {
+      "id": "narcotics",
+      "label": "Narcotics & controlled substances",
+      "keywords": [
+        "cannabis",
+        "marijuana",
+        "hashish",
+        "opium",
+        "cocaine",
+        "heroin",
+        "methamphetamine",
+        "ketamine",
+        "drug paraphernalia",
+        "bong",
+        "rolling papers"
+      ],
+      "reason": "Narcotics, controlled substances, and drug paraphernalia are prohibited under Indian and destination-country law."
+    },
+    {
+      "id": "antiques",
+      "label": "Antiques (need ASI certification)",
+      "keywords": [
+        "antique",
+        "antiquity",
+        "pre-colonial",
+        "pre-independence artefact",
+        "100 year old",
+        "150 year old",
+        "centuries old"
+      ],
+      "reason": "Items >100 years old require an export certificate from the Archaeological Survey of India before they can ship."
+    },
+    {
+      "id": "human-remains",
+      "label": "Human remains",
+      "keywords": ["human bone", "human hair extension", "skull jewellery"],
+      "reason": "Human remains and human-derived materials are prohibited."
+    }
+  ]
+}

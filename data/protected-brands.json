@@ -1,0 +1,40 @@
+{
+  "brands": [
+    {
+      "name": "Louis Vuitton",
+      "aliases": ["LV monogram", "louis-vuitton"]
+    },
+    { "name": "Gucci" },
+    { "name": "Chanel" },
+    { "name": "Prada" },
+    { "name": "Hermès", "aliases": ["Hermes", "Birkin", "Kelly bag"] },
+    { "name": "Dior" },
+    { "name": "Fendi" },
+    { "name": "Versace" },
+    { "name": "Burberry" },
+    { "name": "Balenciaga" },
+    { "name": "Saint Laurent", "aliases": ["YSL"] },
+    { "name": "Rolex" },
+    { "name": "Cartier" },
+    { "name": "Tiffany & Co" },
+    { "name": "Bulgari", "aliases": ["Bvlgari"] },
+    { "name": "Omega" },
+    { "name": "Audemars Piguet" },
+    { "name": "Patek Philippe" },
+    { "name": "Nike" },
+    { "name": "Adidas" },
+    { "name": "Puma" },
+    { "name": "Under Armour" },
+    { "name": "Apple" },
+    { "name": "iPhone" },
+    { "name": "AirPods" },
+    { "name": "Samsung Galaxy" },
+    { "name": "PlayStation" },
+    { "name": "Xbox" },
+    { "name": "Nintendo" },
+    { "name": "Disney" },
+    { "name": "Marvel" },
+    { "name": "Star Wars" },
+    { "name": "Harry Potter" }
+  ]
+}

@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { Wordmark } from "@/components/brand/Wordmark";
+import { requireAdmin } from "@/lib/auth/session";
+
+/**
+ * /admin shell — hard-gated to type=admin at the layout level.
+ *
+ * Ops/admin surface, visually distinct from buyer + seller. Ink top bar
+ * mirrors the field-rep treatment so the "you're acting on behalf of the
+ * platform" framing is consistent. Full ops queues + delegation + audit
+ * tools land in Phase 6 (P6.C001-010); this layout just gates everything.
+ */
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const admin = await requireAdmin();
+  return (
+    <div className="bg-bone text-ink flex min-h-screen flex-col">
+      <header className="bg-ink text-paper border-paper/10 border-b">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 md:px-8">
+          <Link href="/admin" className="flex items-center gap-3">
+            <Wordmark variant="full" size={24} className="text-paper" />
+            <span className="text-caption text-paper/70 uppercase tracking-[2px]">Admin</span>
+          </Link>
+          <span className="text-caption text-paper/70 font-mono">
+            {admin.name ?? admin.email ?? "Admin"}
+          </span>
+        </div>
+        <nav className="mx-auto max-w-5xl px-6 pb-3 md:px-8">
+          <Link
+            href="/admin/listings/review"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Listings — review queue
+          </Link>
+        </nav>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10 md:px-8">{children}</main>
+
+      <footer className="border-mist border-t">
+        <div className="mx-auto max-w-5xl px-6 py-5 md:px-8">
+          <p className="text-caption text-stone">
+            Every action you take here is audit-logged with your id, IP, and the product you're
+            reviewing.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

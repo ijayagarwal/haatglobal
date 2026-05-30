@@ -26,7 +26,9 @@ import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { products, sellers } from "@/lib/db/schema";
+import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
+import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
 import { recordProductEvent } from "./audit";
 import { saveListingEditsSchema } from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
@@ -153,6 +155,36 @@ export async function publishListing(
 
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
+
+  // Deterministic keyword scans on the current edits — catch anything the
+  // seller may have introduced after the AI's own restricted-goods flag was
+  // set. If a hit lands, persist the state and route to admin review.
+  const restricted = scanRestrictedGoods({
+    titleEn: parsed.data.titleEn,
+    descriptionEn: parsed.data.descriptionEn,
+  });
+  const counterfeit = scanCounterfeit({
+    titleEn: parsed.data.titleEn,
+    descriptionEn: parsed.data.descriptionEn,
+  });
+  if (restricted.flagged || counterfeit.flagged) {
+    const reasons = [...restricted.reasons, ...counterfeit.reasons];
+    await db
+      .update(products)
+      .set({
+        titleEn: parsed.data.titleEn,
+        descriptionEn: parsed.data.descriptionEn,
+        restrictedGoodsFlag: true,
+        flaggedReasons: reasons,
+        status: "review",
+      })
+      .where(eq(products.id, owned.productId));
+    return {
+      ok: false,
+      message:
+        "This listing matched our restricted-goods or counterfeit checks. It's now in admin review — we'll email you when it clears (usually within 24 hours).",
+    };
+  }
 
   if (owned.restrictedGoodsFlag) {
     return {
