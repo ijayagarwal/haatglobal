@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { SearchPalette } from "@/components/buyer/search/SearchPalette";
 import { CartButton } from "@/components/cart/CartButton";
 import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ const LINKS = [
 export function BuyerNav({ currency = "USD" }: { currency?: string }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -92,13 +94,14 @@ export function BuyerNav({ currency = "USD" }: { currency?: string }) {
 
         {/* Right: utilities */}
         <div className="flex items-center gap-1">
-          <Link
-            href="/search"
-            aria-label="Search"
+          <button
+            type="button"
+            aria-label="Open search"
+            onClick={() => setSearchOpen(true)}
             className="text-ink hover:bg-bone-d rounded-input p-2"
           >
             <MagnifyingGlass size={20} />
-          </Link>
+          </button>
           <CurrencyPicker current={currency} />
           <Link
             href="/account"
@@ -129,6 +132,8 @@ export function BuyerNav({ currency = "USD" }: { currency?: string }) {
           </ul>
         </div>
       )}
+
+      <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} />
     </header>
   );
 }

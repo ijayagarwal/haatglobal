@@ -4,6 +4,21 @@ Items deliberately deferred during the build, with the chunk/phase where they
 should be picked up. Not bugs — conscious "later, on purpose" decisions. Items
 struck through are done.
 
+## Search
+- [ ] **Claude semantic re-rank for /search** — Plan §P3.C023 calls for a
+  top-50-from-pgvector → Haiku-4.5-scored → top-24 pipeline with aggressive
+  caching. Cache wants Redis (P4.C026), which isn't in yet. `lib/buyer/search.ts`
+  ships the pgvector-only path (top-100 candidates, in-memory filter +
+  sort) and reports `appliedClaudeRerank: false` honestly. When Redis
+  lands, wire the rerank behind a feature flag, cache by `sha256(q +
+  filters + locale)`, TTL ~10 min. → **P4.C026 / P4.C027**
+- [ ] **Search analytics events** — `search_executed` with `q`, filter set,
+  result count, click position → Mixpanel/PostHog when instrumentation
+  lands. → **P4.C088**
+- [ ] **"Most loved" sort** — needs review aggregates (review count + avg
+  rating per product). The sort link is rendered disabled with a "soon"
+  hint; activate when reviews land. → **P5.C001-005**
+
 ## Schema housekeeping
 - [ ] **`cart_items_line_idx` partial unique index** — current full unique on
   `(cart_id, product_id, variant_id)` doesn't fire when `variant_id` is NULL
