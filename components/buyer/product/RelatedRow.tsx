@@ -21,10 +21,14 @@ export function RelatedRow({
   items,
   headline,
   caption,
+  wishlistIds,
+  isAuthenticated,
 }: {
   items: ProductCardItem[];
   headline: string;
   caption?: string;
+  wishlistIds: Set<string>;
+  isAuthenticated: boolean;
 }) {
   if (items.length === 0) return null;
   return (
@@ -36,7 +40,11 @@ export function RelatedRow({
       <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => (
           <li key={item.id}>
-            <ProductCard item={item} />
+            <ProductCard
+              item={item}
+              initialSaved={wishlistIds.has(item.id)}
+              isAuthenticated={isAuthenticated}
+            />
           </li>
         ))}
       </ul>

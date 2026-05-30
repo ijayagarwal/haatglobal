@@ -4,6 +4,19 @@ Items deliberately deferred during the build, with the chunk/phase where they
 should be picked up. Not bugs — conscious "later, on purpose" decisions. Items
 struck through are done.
 
+## Wishlist
+- [ ] **Price-drop alerts** — when a seller lowers a published price, queue
+  an email to every buyer who has the product in their wishlist. Needs the
+  BullMQ + Upstash Redis stack (P4.C026-030) so the job survives restarts
+  and respects rate limits. Schema is ready; the trigger sits on the
+  product-update server action — add a `wishlist.price_drop` job enqueue
+  + worker. → **P4.C026-030 / P5.C067**
+- [ ] **Back-in-stock alerts** — same hook on variant-stock updates from
+  0 → N. Same queue, same email template. → **P4.C026-030 / P5.C068**
+- [ ] **Public / shareable wishlists** — gift-list-style sharing. Needs a
+  consent surface (the buyer opts in per-list, not per-item) and a public
+  read-only route. → **P5** (post-MVP review surface)
+
 ## Search
 - [ ] **Claude semantic re-rank for /search** — Plan §P3.C023 calls for a
   top-50-from-pgvector → Haiku-4.5-scored → top-24 pipeline with aggressive

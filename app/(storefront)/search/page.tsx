@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ProductCard } from "@/components/buyer/product/ProductCard";
 import { SearchFilters } from "@/components/buyer/search/SearchFilters";
+import { getProfile } from "@/lib/auth/session";
 import { runSearch } from "@/lib/buyer/search";
 import { buildSearchHref, PAGE_SIZE, parseSearchQuery } from "@/lib/buyer/search-query";
+import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -32,7 +34,12 @@ export const metadata: Metadata = {
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
   const raw = await searchParams;
   const query = parseSearchQuery(raw);
-  const page = await runSearch(query, PAGE_SIZE);
+  const profile = await getProfile();
+  const [page, wishlistIds] = await Promise.all([
+    runSearch(query, PAGE_SIZE),
+    getWishlistProductIds(profile?.id ?? null),
+  ]);
+  const isAuthenticated = profile !== null;
   const clearAllHref = buildSearchHref({ q: query.q });
   const nextPageHref = page.hasMore ? buildSearchHref({ ...query, page: query.page + 1 }) : null;
 
@@ -67,7 +74,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
               <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                 {page.items.map((item) => (
                   <li key={item.id}>
-                    <ProductCard item={item} />
+                    <ProductCard
+                      item={item}
+                      initialSaved={wishlistIds.has(item.id)}
+                      isAuthenticated={isAuthenticated}
+                    />
                   </li>
                 ))}
               </ul>

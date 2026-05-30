@@ -21,3 +21,4 @@ export * from "./products";
 export * from "./seller-stories";
 export * from "./sellers";
 export * from "./users";
+export * from "./wishlists";

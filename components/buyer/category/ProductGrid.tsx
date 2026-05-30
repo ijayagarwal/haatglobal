@@ -26,10 +26,14 @@ export function ProductGrid({
   items,
   nextPageHref,
   empty,
+  wishlistIds,
+  isAuthenticated,
 }: {
   items: ProductCardItem[];
   nextPageHref: string | null;
   empty: Empty | null;
+  wishlistIds: Set<string>;
+  isAuthenticated: boolean;
 }) {
   if (empty) {
     return (
@@ -51,7 +55,11 @@ export function ProductGrid({
       <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
           <li key={item.id}>
-            <ProductCard item={item} />
+            <ProductCard
+              item={item}
+              initialSaved={wishlistIds.has(item.id)}
+              isAuthenticated={isAuthenticated}
+            />
           </li>
         ))}
       </ul>

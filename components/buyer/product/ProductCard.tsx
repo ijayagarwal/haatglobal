@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import type { Product } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
@@ -37,7 +38,15 @@ export type ProductCardItem = {
   primaryPhoto: { url: string; alt: string } | null;
 };
 
-export function ProductCard({ item }: { item: ProductCardItem }) {
+export function ProductCard({
+  item,
+  initialSaved = false,
+  isAuthenticated = false,
+}: {
+  item: ProductCardItem;
+  initialSaved?: boolean;
+  isAuthenticated?: boolean;
+}) {
   const href = `/products/${item.slug}`;
   const price =
     item.basePriceInr !== null
@@ -46,8 +55,8 @@ export function ProductCard({ item }: { item: ProductCardItem }) {
 
   return (
     <article className="group flex flex-col">
-      <Link href={href} className="block">
-        <div className="border-mist bg-paper rounded-card relative mb-4 aspect-[4/5] overflow-hidden border">
+      <div className="border-mist bg-paper rounded-card relative mb-4 aspect-[4/5] overflow-hidden border">
+        <Link href={href} className="block h-full w-full">
           {item.primaryPhoto ? (
             // biome-ignore lint/performance/noImgElement: Supabase Storage / external URL — Next/Image remote patterns land in P6
             <img
@@ -61,8 +70,15 @@ export function ProductCard({ item }: { item: ProductCardItem }) {
               <span className="text-stone text-caption">No photo</span>
             </div>
           )}
-        </div>
-      </Link>
+        </Link>
+        <WishlistButton
+          productId={item.id}
+          productTitle={item.titleEn}
+          initialSaved={initialSaved}
+          isAuthenticated={isAuthenticated}
+          variant="overlay"
+        />
+      </div>
 
       <p className="text-caption text-stone mb-1.5 uppercase tracking-[1.5px]">
         {item.sellerName}

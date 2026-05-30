@@ -31,9 +31,10 @@ export default defineConfig({
     command: "npm run dev",
     url: "http://localhost:3000",
     // Next 16 + Turbopack cold-boot on Windows can exceed the default 120s,
-    // especially after a `next build` invalidated the dev cache. 240s gives
-    // headroom without masking a real hang.
-    timeout: 240_000,
+    // especially after a `next build` invalidated the dev cache. As the route
+    // count + DB-touching surfaces grow, the first-hit warm-up creeps up too;
+    // 360s leaves headroom without masking a real hang.
+    timeout: 360_000,
     reuseExistingServer: !process.env.CI,
     stdout: "ignore",
     stderr: "pipe",

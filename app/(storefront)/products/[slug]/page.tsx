@@ -15,6 +15,7 @@ import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
+import { getProfile } from "@/lib/auth/session";
 import { findMoreFromSeller, findSimilarProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import {
@@ -30,6 +31,7 @@ import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
 
@@ -157,12 +159,16 @@ export default async function PublicProductPage({ params }: { params: Params }) 
   if (!row) notFound();
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
-  const [photos, variants, moreFromSeller, similarProducts] = await Promise.all([
+  const profile = await getProfile();
+  const [photos, variants, moreFromSeller, similarProducts, wishlistIds] = await Promise.all([
     loadPhotos(product.id),
     loadVariants(product.id),
     findMoreFromSeller(product.sellerId, product.id, 4),
     findSimilarProducts(product.id, 4),
+    getWishlistProductIds(profile?.id ?? null),
   ]);
+  const isAuthenticated = profile !== null;
+  const initialSaved = wishlistIds.has(product.id);
   const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
   const primaryPhotoUrl = photos[0]?.url ?? null;
@@ -262,6 +268,8 @@ export default async function PublicProductPage({ params }: { params: Params }) 
                 primaryPhotoUrl,
               }}
               variants={variants}
+              initialSaved={initialSaved}
+              isAuthenticated={isAuthenticated}
             />
           </div>
 
@@ -300,12 +308,16 @@ export default async function PublicProductPage({ params }: { params: Params }) 
             ? `Other pieces from ${displaySellerName}'s ${row.sellerCraft.toLowerCase()}.`
             : undefined
         }
+        wishlistIds={wishlistIds}
+        isAuthenticated={isAuthenticated}
       />
 
       <RelatedRow
         items={similarProducts}
         headline="You might also love"
         caption="Picked by the same threads of craft, region, and material."
+        wishlistIds={wishlistIds}
+        isAuthenticated={isAuthenticated}
       />
 
       <MobileBuyBar

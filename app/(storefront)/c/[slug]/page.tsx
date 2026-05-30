@@ -4,11 +4,13 @@ import { notFound } from "next/navigation";
 import { CategoryFilters } from "@/components/buyer/category/CategoryFilters";
 import { CategoryHero } from "@/components/buyer/category/CategoryHero";
 import { ProductGrid } from "@/components/buyer/category/ProductGrid";
+import { getProfile } from "@/lib/auth/session";
 import { buildCategoryHref, PAGE_SIZE, parseCategoryQuery } from "@/lib/buyer/category-query";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -187,6 +189,9 @@ export default async function CategoryPage({
     : null;
   const clearAllHref = buildCategoryHref(cat.slug, {});
 
+  const profile = await getProfile();
+  const wishlistIds = await getWishlistProductIds(profile?.id ?? null);
+
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
       <CategoryHero category={cat} />
@@ -204,6 +209,8 @@ export default async function CategoryPage({
         <ProductGrid
           items={gridItems}
           nextPageHref={nextPageHref}
+          wishlistIds={wishlistIds}
+          isAuthenticated={profile !== null}
           empty={
             gridItems.length === 0
               ? {

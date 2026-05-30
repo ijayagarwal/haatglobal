@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { requireUser } from "@/lib/auth/session";
@@ -49,6 +50,12 @@ export default async function AccountPage() {
             </dl>
           </CardBody>
         </Card>
+
+        <nav className="mt-8 flex flex-wrap items-center gap-4 text-body-sm">
+          <Link href="/account/wishlist" className="text-ink underline-offset-4 hover:underline">
+            Your saved pieces →
+          </Link>
+        </nav>
 
         <div className="mt-8">
           <SignOutButton />

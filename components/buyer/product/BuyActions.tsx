@@ -22,13 +22,14 @@
  * itself stays server-rendered; this slice opts in.
  */
 
-import { Heart, ShoppingBagOpen } from "@phosphor-icons/react";
+import { ShoppingBagOpen } from "@phosphor-icons/react";
 import { useState, useTransition } from "react";
 import {
   resolveVariant,
   type VariantOption,
   VariantSelector,
 } from "@/components/buyer/product/VariantSelector";
+import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
 import { addToCart } from "@/lib/cart/actions";
@@ -46,9 +47,13 @@ type Snapshot = {
 export function BuyActions({
   snapshot,
   variants,
+  initialSaved,
+  isAuthenticated,
 }: {
   snapshot: Snapshot;
   variants: VariantOption[];
+  initialSaved: boolean;
+  isAuthenticated: boolean;
 }) {
   const add = useCart((s) => s.add);
   const remove = useCart((s) => s.remove);
@@ -96,10 +101,6 @@ export function BuyActions({
     });
   }
 
-  function onSave() {
-    toast("Wishlist arrives soon — for now, hold the link.");
-  }
-
   const primaryLabel = variantSoldOut
     ? "Sold out"
     : hasVariants && resolved === null
@@ -123,15 +124,13 @@ export function BuyActions({
           <ShoppingBagOpen size={20} weight="light" />
           {primaryLabel}
         </Button>
-        <Button
-          variant="secondary"
-          size="lg"
-          onClick={onSave}
-          aria-label={`Save ${snapshot.productTitle} for later`}
-        >
-          <Heart size={20} weight="light" />
-          Save
-        </Button>
+        <WishlistButton
+          productId={snapshot.productId}
+          productTitle={snapshot.productTitle}
+          initialSaved={initialSaved}
+          isAuthenticated={isAuthenticated}
+          variant="inline"
+        />
       </div>
     </div>
   );
