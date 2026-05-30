@@ -6,13 +6,16 @@ import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
 import { PriceBlock } from "@/components/brand/PriceBlock";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
 import { Breadcrumbs } from "@/components/buyer/product/Breadcrumbs";
 import { BuyActions } from "@/components/buyer/product/BuyActions";
 import { DeliveryReturns } from "@/components/buyer/product/DeliveryReturns";
 import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
+import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
+import { findMoreFromSeller, findSimilarProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import {
   categories,
@@ -68,6 +71,9 @@ async function loadProduct(slug: string) {
       sellerCity: sellers.city,
       sellerState: sellers.state,
       sellerStorySlug: sellerStories.slug,
+      sellerBio: sellerStories.bio,
+      sellerCraft: sellerStories.craft,
+      sellerWorkshopPhotos: sellerStories.workshopPhotos,
       categorySlug: categories.slug,
       categoryNameEn: categories.nameEn,
     })
@@ -151,10 +157,22 @@ export default async function PublicProductPage({ params }: { params: Params }) 
   if (!row) notFound();
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
-  const [photos, variants] = await Promise.all([loadPhotos(product.id), loadVariants(product.id)]);
+  const [photos, variants, moreFromSeller, similarProducts] = await Promise.all([
+    loadPhotos(product.id),
+    loadVariants(product.id),
+    findMoreFromSeller(product.sellerId, product.id, 4),
+    findSimilarProducts(product.id, 4),
+  ]);
   const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
   const primaryPhotoUrl = photos[0]?.url ?? null;
+  const workshopPortraitPath = row.sellerWorkshopPhotos?.[0]?.path ?? null;
+  // Workshop photos go via the story bucket. If they end up under a known
+  // path prefix (seed/story/... etc) we render the synthetic external URL
+  // as-is; production uploads go through Supabase Storage public URLs and
+  // already carry an HTTP(S) prefix.
+  const portraitUrl =
+    workshopPortraitPath && /^https?:\/\//.test(workshopPortraitPath) ? workshopPortraitPath : null;
 
   const formattedInr = formatCurrency(product.basePriceInr ?? 0, "INR", {
     hideDecimals: true,
@@ -260,6 +278,35 @@ export default async function PublicProductPage({ params }: { params: Params }) 
           </div>
         </div>
       </div>
+
+      <ArtisanCard
+        input={{
+          sellerName: displaySellerName,
+          sellerCraft: row.sellerCraft ?? null,
+          sellerCity: row.sellerCity ?? null,
+          sellerState: row.sellerState ?? null,
+          sellerTier,
+          sellerBio: row.sellerBio ?? null,
+          storySlug: sellerStorySlug ?? null,
+          portraitUrl,
+        }}
+      />
+
+      <RelatedRow
+        items={moreFromSeller}
+        headline={`More from ${displaySellerName}`}
+        caption={
+          row.sellerCraft
+            ? `Other pieces from ${displaySellerName}'s ${row.sellerCraft.toLowerCase()}.`
+            : undefined
+        }
+      />
+
+      <RelatedRow
+        items={similarProducts}
+        headline="You might also love"
+        caption="Picked by the same threads of craft, region, and material."
+      />
 
       <MobileBuyBar
         productId={product.id}

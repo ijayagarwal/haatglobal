@@ -37,10 +37,15 @@ test.describe("seller listings new — gate", () => {
 
 test.describe("public product page — seeded listing", () => {
   test("seeded Banarasi shawl renders with brand bits", async ({ page }) => {
-    // The full Design System §09 B-02 page now mounts client components
-    // (BuyActions, MobileBuyBar) — `goto` defaulting to "load" races the
-    // hydration and Chromium aborts the frame. "commit" lets the DOM
-    // settle while Playwright's auto-waiting handles the rest.
+    // The page now does 4 parallel DB reads (incl. a pgvector neighbour
+    // query) + a dozen-odd Picsum image requests + client-component
+    // hydration. The first cold dev compile of the route can take 60–90s
+    // on the slow Windows filesystem — bump this single test's budget so
+    // CI doesn't flake while other specs hold the default.
+    test.setTimeout(120_000);
+    // `goto` defaulting to "load" races hydration and Chromium aborts the
+    // frame. "commit" lets the DOM settle while Playwright's auto-waiting
+    // handles the rest.
     const response = await page.goto(`/products/${SEEDED_SLUG}`, { waitUntil: "commit" });
     test.skip(
       response?.status() === 404,
@@ -57,10 +62,15 @@ test.describe("public product page — seeded listing", () => {
     // gi_tag_certified=true with a region set. The component renders as
     // `${region} · GI` with an aria-label naming the GI region; assert via
     // accessible role to dodge punctuation fragility.
+    // After P3.C016-020, More-from-this-seller + You-might-also-love rails
+    // can surface cards from the same GI region — multiple GI stamps on the
+    // page is the expected new reality. Assert the first (purchase column).
     await expect(
-      page.getByRole("img", {
-        name: /Geographical Indication certified: Banaras Brocades and Sarees/i,
-      }),
+      page
+        .getByRole("img", {
+          name: /Geographical Indication certified: Banaras Brocades and Sarees/i,
+        })
+        .first(),
     ).toBeVisible();
     // New Phase 3 components: breadcrumb nav + the primary purchase CTA.
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
