@@ -49,13 +49,34 @@ struck through are done.
 - [ ] **axe-core automated a11y** in CI — Vitest + Playwright are wired (P1.C086-090),
   but axe-core itself isn't yet. Manual a11y review still stands in. → **P6.C026-030**
 - [x] ~~**env negative-path unit test**~~ — done in P1.C086 (`tests/unit/env.test.ts`)
-- [ ] **Authed seller dashboard render E2E** — C080 verified the auth *gate*
+- [ ] **Authed seller dashboard render E2E** — P1.C080 verified the auth *gate*
   (anon→login) + build, not the rendered greeting/tiles with a real seller
-  session (Supabase session cookies are fiddly to hand-craft for curl). Cover
-  with Playwright signing a seller in. → **P2.C097**
+  session. P2.C097 covers the listings-new gate + a seeded-product public page;
+  authed-seller render still pending until we hand-craft Supabase session
+  cookies (or fixture-mint them via `auth.admin.createUser` + a signed JWT).
+  → **P3.C097**
+- [ ] **Quick AI Listing Creator full-flow E2E** — P2.C097 ships only the
+  gate test, intentionally: a 5-step flow that culminates in a real Claude
+  generate call would burn API tokens on every CI run (the smoke is one-shot
+  via `npm run ai:smoke:listing`). Decide between (a) injecting a stub
+  provider behind `lib/ai/provider.ts` via env flag and asserting the full
+  draft→generate→review path against it, or (b) recording one HAR pass and
+  replaying. **(a)** is cleaner. → **P6.C086**
+- [ ] **AI Listing Creator p95 baseline (10 runs)** — spec §17.1 calls for
+  p95 ≤ 60s, the smoke test gives one data point (~58s on Sonnet 4.6); we
+  haven't run the 10-trial measurement the plan calls for. Adds ~$1 of
+  Claude spend per measurement run, so deferred until before soft-launch.
+  Wire as `scripts/perf-listing-creator.ts` reading from the seeded sellers'
+  draft photos. → **P6.C021-025**
 - [ ] **Authed buyer cart E2E** — add items via store, refresh, assert
   persistence + badge count + drawer (Phase-3 when real products exist).
   → **P3.C014 / P3.C097**
+- [ ] **Listings-new `next` deep-link preservation** — the seller dashboard
+  layout calls `requireSeller("/seller")` so any deeper sub-route (e.g.
+  `/seller/listings/new`) loses its path when bounced to login. Either thread
+  the current request path through the layout or move `requireSeller` into
+  per-page checks. UX nit, low priority. → **P5.C016** (touched when B2B
+  auth flow lands)
 
 ## i18n
 - [ ] **String externalisation** — `npm run check:i18n` reports 91+ candidate
@@ -99,6 +120,59 @@ struck through are done.
   until real tier/commission/compliance content exists. → **P5.C076-080**
 - [ ] **`/help` corpus + AI-assist + tickets** — `/help` stub shipped in
   **P1.5.C004**. Articles + Claude assist + tickets land in Phase 5. → **P5.C081-085**
+
+## Done in Phase 2 (kept for the audit trail)
+- Seller catalogue domain — products, variants, media, categories (12 primary),
+  seller_stories, pgvector + mock embeddings (P2.C001-005).
+- KYC mocks behind interfaces — UIDAI Aadhaar OTP, NSDL PAN, GSTN, DGFT IEC,
+  penny-drop bank verify; envelope-encrypted bank account storage; one-file
+  swap to real impls via env flag (P2.C006-010, C026-030).
+- Seller signup web flow — 5 steps end-to-end (account → business → identity
+  → GST/IEC → bank → complete), with Aadhaar OTP delivered server-side to the
+  *seller's* phone (never the rep's), audit-logged on completion, tier
+  computed deterministically from row fields (P2.C011-035).
+- Field-rep assisted onboarding — gated `/field-rep` surface, Aadhaar OTP
+  enforcement hard-tested, every action audit-logged with rep id + IP
+  (P2.C036-040).
+- Seller dashboard real metrics — orders/GMV/payout/rating tiles wired,
+  "Needs your attention" empty state, recent-orders table (empty until P3)
+  (P2.C041-045).
+- Seller story editor + public `/sellers/[slug]` artisan page — bio,
+  workshop photos via Supabase Storage `story/{seller_id}/`, trust strip
+  wired to live seller fields (P2.C046-050).
+- AI provider abstraction + Claude wiring — Sonnet 4.6 (balanced), Opus 4.8
+  (quality), Haiku 4.5 (fast); prompt caching + adaptive thinking; one-shot
+  smoke via `npm run ai:smoke:listing`; Langfuse-ready trace hooks
+  (P2.C051-055).
+- Photo upload pipeline — drag-drop + camera capture, direct-to-Storage via
+  signed URLs, drag-to-reorder with primary enforcement, no AI image
+  processing (deferred Phase 1.5 per user direction) (P2.C056-060).
+- AI Listing Creator (Quick) full flow — method-choice → photos → describe →
+  category → generate → review → publish; RangoliLoader cycles, restricted-
+  goods gate, draft persistence between steps (P2.C061-070).
+- Listing publish path — slug generation, audit log, search embedding written
+  on publish, public product page at `/products/[slug]` with TierBadge +
+  GITagStamp + ERS pill + PriceBlock + ShareButton + QR modal (P2.C071-075).
+- Embeddings + pgvector search infra — deterministic hash-based mock provider
+  for dev/E2E, `EmbeddingProvider` interface for real swap, `<->` Drizzle
+  helper; semantic search returns deterministic results in dev (P2.C076-080).
+- Listings management surface — 8-column table with status filters, per-row
+  archive/duplicate/unarchive, pagination at 25/page, brand-voice empty
+  state (P2.C081-085).
+- Export Readiness Score (live) — 13-item scorer summing to exactly 100,
+  module-load invariant guard, recompute on every publish/save/generate,
+  surfaced via `<ExportReadinessScore />` (P2.C086-090).
+- Tier evaluation — deterministic `evaluateTier(seller)` runs on order
+  completion; promotes immediately + audit-logs; demotions deferred to the
+  P5.C013 warning flow rather than silently demoting (P2.C089).
+- Restricted goods + counterfeit scanners — keyword scan with word-boundary
+  regex + hyphen normalisation, six restricted categories + 33 protected
+  brands; flagged listings go to `status='review'` with typed reasons; admin
+  queue at `/admin/listings/review` with approve/reject (P2.C091-095).
+- Phase 2 exit data — 3 seeded sellers (Priya Sharma / Studio Neel / Kochi
+  Spice Collective) + 12 published products + stories + photos + embeddings
+  + ERS scores via `npm run db:seed:phase2`; idempotent (P2.C096).
+- E2E gate + seeded-product test (P2.C097).
 
 ## Done in Phase 1 (kept for the audit trail)
 - Tooling (Next 16, Biome, Husky), design tokens → Tailwind 4, brand atoms +
