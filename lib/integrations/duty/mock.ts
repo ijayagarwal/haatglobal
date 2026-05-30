@@ -25,7 +25,7 @@ import type { DutyInput, DutyProvider, DutyQuote } from "./types";
  * call the listing DDP. (The buyer-state sales-tax piece becomes a real
  * problem at scale — tracked for the real provider swap.)
  */
-const US_DE_MINIMIS_INR_MINOR = 6_800_000; // ~$800 at the mock FX sheet
+export const US_DE_MINIMIS_INR_MINOR = 6_800_000; // ~$800 at the mock FX sheet
 const DEFAULT_MFN = 0.05;
 
 type CountryProfile = {
