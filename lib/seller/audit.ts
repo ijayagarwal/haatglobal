@@ -33,3 +33,24 @@ export async function recordSellerEvent(event: SellerAuditEvent): Promise<void> 
     payload: event.payload ?? null,
   });
 }
+
+export type ProductAuditEvent = {
+  actorId: string;
+  productId: string;
+  action: `product.${string}`;
+  payload?: Record<string, unknown>;
+  ip?: string | null;
+  userAgent?: string | null;
+};
+
+export async function recordProductEvent(event: ProductAuditEvent): Promise<void> {
+  await db.insert(auditLogs).values({
+    actorId: event.actorId,
+    action: event.action,
+    targetType: "product",
+    targetId: event.productId,
+    ip: event.ip ?? null,
+    userAgent: event.userAgent ?? null,
+    payload: event.payload ?? null,
+  });
+}

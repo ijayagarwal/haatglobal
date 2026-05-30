@@ -20,10 +20,13 @@
  */
 
 import { and, eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { products, sellers } from "@/lib/db/schema";
+import { recordProductEvent } from "./audit";
 import { saveListingEditsSchema } from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
 
@@ -135,6 +138,7 @@ export async function publishListing(
   _prev: ListingEditState,
   formData: FormData,
 ): Promise<ListingEditState> {
+  const profile = await requireSeller(`/seller/listings`);
   const parsed = readEdits(formData);
   if (!parsed.success) {
     return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
@@ -172,6 +176,28 @@ export async function publishListing(
       publishedAt: new Date(),
     })
     .where(eq(products.id, owned.productId));
+
+  // Audit log + embedding hook — both non-blocking from the user's POV.
+  // Failures here must never break the publish; the row is the source of
+  // truth. Logging an error so ops sees it is enough.
+  const reqHeaders = await headers();
+  try {
+    await recordProductEvent({
+      actorId: profile.id,
+      productId: owned.productId,
+      action: "product.published",
+      ip: reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      userAgent: reqHeaders.get("user-agent"),
+      payload: { slug, basePriceInr: parsed.data.basePriceInr },
+    });
+  } catch (e) {
+    console.error("audit log failed for product.published", e);
+  }
+  try {
+    await enqueueProductEmbedding(owned.productId);
+  } catch (e) {
+    console.error("embedding enqueue failed", e);
+  }
 
   redirect("/seller/listings");
 }
