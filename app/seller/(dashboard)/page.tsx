@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { AttentionList } from "@/components/seller/AttentionList";
 import { MetricTile } from "@/components/seller/MetricTile";
+import { type RecentOrderRow, RecentOrdersTable } from "@/components/seller/RecentOrdersTable";
 import { TierProgressBanner } from "@/components/seller/TierProgressBanner";
-import { Card, CardTitle } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { requireSeller } from "@/lib/auth/session";
 import { formatCurrency } from "@/lib/i18n/format";
+import { getAttentionItems } from "@/lib/seller/attention";
+import { getDashboardMetrics, metricSubtitles } from "@/lib/seller/metrics";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Seller dashboard" };
@@ -17,21 +19,26 @@ function greeting(): string {
 }
 
 /**
- * Seller dashboard home — Design System v2 §10 S-02. Greeting strip, 4 metric
- * tiles, "needs your attention", recent orders, tier progress.
+ * Seller dashboard home — Design System v2 §10 S-02.
  *
- * Metrics read from the sellers rollup row (all-time totals). Windowed metrics
- * (this-week / this-month) + real attention cards + recent orders wire up in
- * P2.C041-C045 once the orders table exists. New sellers see honest zeros.
+ * Real reads:
+ *   • Metric tiles    — getDashboardMetrics(seller) + metricSubtitles
+ *   • Attention cards — getAttentionItems(seller); today only stale-story
+ *                       runs against real data (orders/reviews tables land
+ *                       in P3+/P5+).
+ *   • Recent orders   — empty array today; <RecentOrdersTable> handles
+ *                       both empty and populated rendering, so wiring the
+ *                       orders read in P3.C056-060 is a one-line change.
  */
 export default async function SellerDashboardPage() {
   const profile = await requireSeller("/seller");
   const seller = await getSellerByUserId(profile.id);
   const firstName = profile.name?.split(" ")[0];
 
-  const totalOrders = seller?.totalOrders ?? 0;
-  const gmvInr = seller?.totalGmvInr ?? 0;
-  const avgRating = seller?.avgRating ?? null;
+  const metrics = getDashboardMetrics(seller);
+  const subs = metricSubtitles(metrics);
+  const attention = seller ? await getAttentionItems(seller) : [];
+  const recentOrders: RecentOrderRow[] = []; // wired in P3.C056-060
 
   return (
     <div>
@@ -42,49 +49,42 @@ export default async function SellerDashboardPage() {
           {firstName ? `, ${firstName}.` : "."}
         </h1>
         <p className="text-body-sm text-stone mt-1">
-          {totalOrders === 0
+          {metrics.totalOrders === 0
             ? "Your shop is live. Add your first product to start receiving orders."
-            : `${totalOrders} ${totalOrders === 1 ? "order" : "orders"} all time · keep it going.`}
+            : `${metrics.totalOrders} ${
+                metrics.totalOrders === 1 ? "order" : "orders"
+              } all time · keep it going.`}
         </p>
       </div>
 
       {/* Metric tiles */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricTile
-          value={0}
+          value={metrics.ordersThisWeek}
           label="Orders this week"
-          sub={totalOrders === 0 ? "No orders yet" : undefined}
+          sub={subs.ordersThisWeek ?? undefined}
         />
         <MetricTile
-          value={formatCurrency(gmvInr, "INR", { hideDecimals: true })}
+          value={formatCurrency(metrics.gmvThisMonthInr, "INR", { hideDecimals: true })}
           label="GMV this month"
+          sub={subs.gmvThisMonth ?? undefined}
         />
         <MetricTile
-          value={formatCurrency(0, "INR", { hideDecimals: true })}
+          value={formatCurrency(metrics.pendingPayoutInr, "INR", { hideDecimals: true })}
           label="Pending payout"
-          sub="Nothing in escrow yet"
+          sub={subs.pendingPayout ?? undefined}
         />
         <MetricTile
-          value={avgRating ? `${avgRating.toFixed(1)} ★` : "—"}
+          value={metrics.avgRating !== null ? `${metrics.avgRating.toFixed(1)} ★` : "—"}
           label="Average rating"
-          sub={avgRating ? undefined : "No reviews yet"}
+          sub={subs.avgRating ?? undefined}
         />
       </div>
 
       {/* Needs your attention */}
       <section className="mt-12">
         <h2 className="font-serif text-h3 mb-4">Needs your attention</h2>
-        <Card>
-          <EmptyState
-            title="All caught up. Time for chai."
-            description="When an order needs packing or a review needs a reply, it'll show up here."
-            action={
-              <Link href="/seller/listings/new" className="text-ink underline underline-offset-4">
-                Add a product →
-              </Link>
-            }
-          />
-        </Card>
+        <AttentionList items={attention} />
       </section>
 
       {/* Recent orders */}
@@ -95,17 +95,11 @@ export default async function SellerDashboardPage() {
             View all →
           </Link>
         </div>
-        <Card>
-          <CardTitle className="sr-only">Recent orders</CardTitle>
-          <EmptyState
-            title="Your first order will arrive soon."
-            description="In the meantime, make sure your listings are complete and your story is told."
-          />
-        </Card>
+        <RecentOrdersTable rows={recentOrders} />
       </section>
 
       {/* Tier progress */}
-      <TierProgressBanner tier={seller?.tier ?? "new"} totalOrders={totalOrders} />
+      <TierProgressBanner tier={seller?.tier ?? "new"} totalOrders={metrics.totalOrders} />
     </div>
   );
 }
