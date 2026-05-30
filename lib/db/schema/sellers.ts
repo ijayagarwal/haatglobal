@@ -18,6 +18,7 @@ import {
   integer,
   pgTable,
   text,
+  timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import {
@@ -72,6 +73,11 @@ export const sellers = pgTable(
     }),
 
     storyPublished: boolean("story_published").notNull().default(false),
+
+    // First-completion timestamp — set when the seller reaches
+    // /seller/signup/complete with the bank step verified. Drives the
+    // celebration banner + once-only side effects (email, audit log).
+    onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
 
     // Rollup metrics (recomputed by jobs/events)
     trustScore: integer("trust_score"), // 0–100

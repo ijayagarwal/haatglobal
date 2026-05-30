@@ -23,11 +23,14 @@ export const SELLER_SIGNUP_STEPS = [
 export function SellerSignupHeader() {
   const pathname = usePathname();
   const activeSlug = pathname.split("/").pop() ?? "account";
-  const activeIndex = Math.max(
-    0,
-    SELLER_SIGNUP_STEPS.findIndex((s) => s.slug === activeSlug),
-  );
-  const stepNumber = activeIndex + 1;
+  const isComplete = activeSlug === "complete";
+  const activeIndex = isComplete
+    ? SELLER_SIGNUP_STEPS.length
+    : Math.max(
+        0,
+        SELLER_SIGNUP_STEPS.findIndex((s) => s.slug === activeSlug),
+      );
+  const stepNumber = Math.min(activeIndex + 1, SELLER_SIGNUP_STEPS.length);
   const total = SELLER_SIGNUP_STEPS.length;
 
   return (
@@ -37,7 +40,7 @@ export function SellerSignupHeader() {
           <Wordmark variant="full" size={28} />
         </Link>
         <span className="text-body-sm text-stone font-mono">
-          Step {stepNumber} of {total}
+          {isComplete ? "Done" : `Step ${stepNumber} of ${total}`}
         </span>
       </div>
 
@@ -48,10 +51,20 @@ export function SellerSignupHeader() {
         aria-valuemin={1}
         aria-valuemax={total}
         aria-valuenow={stepNumber}
-        aria-label={`Step ${stepNumber} of ${total}: ${SELLER_SIGNUP_STEPS[activeIndex].label}`}
+        aria-label={
+          isComplete
+            ? "Onboarding complete"
+            : `Step ${stepNumber} of ${total}: ${SELLER_SIGNUP_STEPS[activeIndex]?.label ?? ""}`
+        }
       >
         {SELLER_SIGNUP_STEPS.map((step, i) => {
-          const state = i < activeIndex ? "done" : i === activeIndex ? "current" : "upcoming";
+          const state = isComplete
+            ? "done"
+            : i < activeIndex
+              ? "done"
+              : i === activeIndex
+                ? "current"
+                : "upcoming";
           return (
             <div key={step.slug} className="flex flex-1 flex-col gap-1.5">
               <span

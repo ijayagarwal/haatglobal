@@ -79,7 +79,7 @@ export function BankForm({
         )}
         <div>
           <Button asChild size="lg">
-            <Link href="/seller">Finish — go to dashboard</Link>
+            <Link href="/seller/signup/complete">Finish — see your shop</Link>
           </Button>
         </div>
       </div>
