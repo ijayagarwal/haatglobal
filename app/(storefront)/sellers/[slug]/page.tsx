@@ -1,0 +1,185 @@
+import { and, eq, isNull } from "drizzle-orm";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { TierBadge } from "@/components/brand/TierBadge";
+import { TrustStrip } from "@/components/buyer/seller/TrustStrip";
+import { db } from "@/lib/db/client";
+import { sellerStories, sellers, users } from "@/lib/db/schema";
+import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
+import { storyPublicUrl } from "@/lib/storage/story";
+
+type Params = Promise<{ slug: string }>;
+
+async function loadStory(slug: string) {
+  const [row] = await db
+    .select({
+      story: sellerStories,
+      seller: sellers,
+      sellerName: users.name,
+    })
+    .from(sellerStories)
+    .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(sellerStories.slug, slug), isNull(sellerStories.deletedAt)))
+    .limit(1);
+  return row;
+}
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { slug } = await params;
+  const row = await loadStory(slug);
+  if (!row || !row.seller.storyPublished) return { title: "Artisan story" };
+  const name = row.sellerName ?? row.seller.businessName ?? "Artisan";
+  const craft = row.story.craft ? ` · ${row.story.craft}` : "";
+  return {
+    title: `${name}${craft}`,
+    description:
+      row.story.bio ?? "Made in India by hand. One artisan, one workshop, one honest price.",
+  };
+}
+
+/**
+ * Public artisan page — Design System v2 §09 B-06.
+ *
+ * Renders only when the seller has explicitly published the story.
+ * Buyer-side reads always look at the same shape, regardless of how rich
+ * the seller's content is, so a barely-written page still feels intentional
+ * (TrustStrip falls back to an honest "new shop" line).
+ */
+export default async function PublicSellerPage({ params }: { params: Params }) {
+  const { slug } = await params;
+  const row = await loadStory(slug);
+  if (!row) notFound();
+  const { story, seller, sellerName } = row;
+  if (!seller.storyPublished) notFound();
+
+  const photos = story.workshopPhotos ?? [];
+  const hero = photos[0] ? storyPublicUrl(photos[0].path) : null;
+  const rest = photos.slice(1);
+  const displayName = sellerName ?? seller.businessName ?? "Artisan";
+
+  const languageLabels =
+    seller.languagesSpoken
+      ?.map((code) => SELLER_LANGUAGES.find((l) => l.value === code)?.label ?? code)
+      .filter(Boolean) ?? [];
+
+  return (
+    <article>
+      {/* Hero */}
+      <section
+        className="relative flex min-h-[60vh] items-end overflow-hidden"
+        style={
+          hero
+            ? {
+                backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.55), rgba(20,17,12,0.05)), url(${hero})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }
+            : { backgroundColor: "var(--color-bone-d)" }
+        }
+      >
+        <div className="mx-auto w-full max-w-[1080px] px-6 py-16 md:px-8 md:py-20">
+          <div className="mb-4 flex items-center gap-3">
+            <TierBadge tier={seller.tier} />
+            {seller.city && (
+              <span
+                className={`text-caption uppercase tracking-[2px] ${
+                  hero ? "text-paper/80" : "text-stone"
+                }`}
+              >
+                {seller.city}
+                {seller.state ? `, ${seller.state}` : ""}
+              </span>
+            )}
+          </div>
+          <h1
+            className={`font-serif text-hero max-w-3xl leading-[0.95] tracking-[-2.5px] ${
+              hero ? "text-paper" : "text-ink"
+            }`}
+          >
+            {displayName}
+          </h1>
+          {story.craft && (
+            <p
+              className={`mt-3 font-serif text-[22px] italic ${
+                hero ? "text-paper/90" : "text-stone"
+              }`}
+            >
+              {story.craft}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Trust strip */}
+      <section className="border-mist border-b">
+        <div className="mx-auto max-w-[1080px] px-6 py-10 md:px-8">
+          <TrustStrip
+            totalOrders={seller.totalOrders}
+            avgRating={seller.avgRating}
+            onTimeDeliveryRate={seller.onTimeDeliveryRate}
+          />
+        </div>
+      </section>
+
+      {/* Bio */}
+      {story.bio && (
+        <section className="mx-auto max-w-[720px] px-6 py-16 md:px-8 md:py-24">
+          <p className="font-serif text-[22px] leading-[1.5] text-ink">{story.bio}</p>
+        </section>
+      )}
+
+      {/* Workshop photos */}
+      {rest.length > 0 && (
+        <section className="mx-auto max-w-[1280px] px-6 pb-16 md:px-8 md:pb-24">
+          <h2 className="font-serif text-h3 mb-6">From the workshop</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+            {rest.map((p) => (
+              <figure
+                key={p.path}
+                className="border-mist bg-bone-d relative aspect-[4/5] overflow-hidden rounded-card border"
+              >
+                {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL, Next/Image needs remote pattern wiring (P6) */}
+                <img
+                  src={storyPublicUrl(p.path)}
+                  alt={p.alt ?? ""}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Origin story */}
+      {story.originStory && (
+        <section className="bg-bone-d">
+          <div className="mx-auto max-w-[720px] px-6 py-16 md:px-8 md:py-24">
+            <h2 className="font-serif text-h3 mb-6">How this began</h2>
+            <p className="text-body whitespace-pre-line leading-[1.7] text-ink">
+              {story.originStory}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Languages */}
+      {languageLabels.length > 0 && (
+        <section className="mx-auto max-w-[720px] px-6 py-12 md:px-8">
+          <p className="text-caption text-stone uppercase tracking-[1.5px] mb-2">Speaks</p>
+          <p className="text-body text-ink">{languageLabels.join(" · ")}</p>
+        </section>
+      )}
+
+      {/* Products placeholder — Phase 3 wires the catalogue grid */}
+      <section className="mx-auto max-w-[1080px] px-6 pb-24 md:px-8">
+        <div className="border-mist border-t pt-10">
+          <p className="text-body-sm text-stone italic">
+            Their work goes here once published. Coming with Phase 3.
+          </p>
+        </div>
+      </section>
+    </article>
+  );
+}

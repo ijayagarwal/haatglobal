@@ -79,6 +79,23 @@ export const bankAccountSchema = z.object({
 export type BankAccountInput = z.infer<typeof bankAccountSchema>;
 
 // ---------------------------------------------------------------------------
+// Story (public artisan page) — settings/story
+// ---------------------------------------------------------------------------
+
+export const storyDetailsSchema = z.object({
+  craft: z.string().trim().max(120).optional().default(""),
+  bio: z.string().trim().max(2000, "Keep the bio under 2000 characters").optional().default(""),
+  originStory: z
+    .string()
+    .trim()
+    .max(4000, "Keep the origin story under 4000 characters")
+    .optional()
+    .default(""),
+  languagesSpoken: z.array(z.string().trim().min(2).max(8)).default([]),
+});
+export type StoryDetailsInput = z.infer<typeof storyDetailsSchema>;
+
+// ---------------------------------------------------------------------------
 // Step 2 — Business basics
 // ---------------------------------------------------------------------------
 
