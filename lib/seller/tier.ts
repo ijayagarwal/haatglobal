@@ -99,3 +99,40 @@ export const TIER_LABELS: Record<SellerTier, string> = {
   verified: "haat verified",
   trade: "Trade",
 };
+
+// ---------------------------------------------------------------------------
+// Tier evaluation
+// ---------------------------------------------------------------------------
+
+/**
+ * What changed? The pure decision wrapped around `computeTier`. Callers
+ * compare `previous` to `next` and decide what to do — persist + email
+ * (promotions), schedule a 7-day warning (demotions, P5.C013), or do
+ * nothing (steady state).
+ */
+export type TierEvaluation = {
+  previous: SellerTier;
+  next: SellerTier;
+  changed: boolean;
+  promoted: boolean;
+  demoted: boolean;
+};
+
+const TIER_RANK: Record<SellerTier, number> = {
+  new: 0,
+  verified: 1,
+  trade: 2,
+};
+
+export function evaluateTier(seller: Seller): TierEvaluation {
+  const previous = seller.tier;
+  const next = computeTier(seller);
+  const changed = previous !== next;
+  return {
+    previous,
+    next,
+    changed,
+    promoted: changed && TIER_RANK[next] > TIER_RANK[previous],
+    demoted: changed && TIER_RANK[next] < TIER_RANK[previous],
+  };
+}

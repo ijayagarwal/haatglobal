@@ -28,6 +28,7 @@ import { listingOutputSchema } from "@/lib/ai/schemas/listing";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
+import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 
 const USD_INR = 83; // BACKLOG: replace with lib/fx/rates (P3.C034)
 const MODEL_NAME = "claude-sonnet-4-6"; // mirrors the "balanced" tier route
@@ -136,6 +137,14 @@ export async function generateListing(productId: string): Promise<GenerateListin
       },
     })
     .where(eq(products.id, row.productId));
+
+  // Recompute ERS now that the new fields are in place. Fire-and-forget at
+  // the user-facing level — failures are logged but never block.
+  try {
+    await recomputeAndPersistErs(row.productId);
+  } catch (e) {
+    console.error("ERS recompute failed after generation", e);
+  }
 
   return { ok: true, restricted: out.restrictedGoodsFlag, elapsedMs };
 }

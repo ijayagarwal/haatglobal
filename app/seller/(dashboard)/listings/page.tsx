@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 import Link from "next/link";
+import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { ListingRowActions } from "@/components/seller/listings/ListingRowActions";
 import { ListingsFilters } from "@/components/seller/listings/ListingsFilters";
 import { Badge } from "@/components/ui/Badge";
@@ -101,6 +102,7 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
       viewCount: products.viewCount,
       orderCount: products.orderCount,
       basePriceInr: products.basePriceInr,
+      exportReadinessScore: products.exportReadinessScore,
       updatedAt: products.updatedAt,
       categoryName: categories.nameEn,
     })
@@ -214,7 +216,12 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                           )}
                         </Td>
                         <Td>
-                          <Badge tone={badge.tone}>{badge.label}</Badge>
+                          <div className="flex flex-col items-start gap-1.5">
+                            <Badge tone={badge.tone}>{badge.label}</Badge>
+                            {typeof r.exportReadinessScore === "number" && (
+                              <ExportReadinessScore score={r.exportReadinessScore} size="sm" />
+                            )}
+                          </div>
                         </Td>
                         <Td className="text-stone font-mono">{r.viewCount}</Td>
                         <Td className="text-stone font-mono">{r.orderCount}</Td>

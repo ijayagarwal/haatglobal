@@ -10,6 +10,7 @@ import { ShareButton } from "@/components/buyer/product/ShareButton";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellerStories, sellers, users } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
@@ -167,7 +168,27 @@ export default async function PublicProductPage({ params }: { params: Params }) 
               <GITagStamp region={product.giTagRegion} />
             )}
             {typeof product.exportReadinessScore === "number" && (
-              <ExportReadinessScore score={product.exportReadinessScore} />
+              <ExportReadinessScore
+                score={product.exportReadinessScore}
+                breakdown={ersBreakdownForUi(
+                  computeExportReadinessScore({
+                    titleEn: product.titleEn,
+                    descriptionEn: product.descriptionEn,
+                    hsCode: product.hsCode,
+                    weightG: product.weightG,
+                    lengthCm: product.lengthCm,
+                    widthCm: product.widthCm,
+                    heightCm: product.heightCm,
+                    basePriceInr: product.basePriceInr,
+                    categoryId: product.categoryId,
+                    giTagCertified: product.giTagCertified,
+                    giTagRegion: product.giTagRegion,
+                    shipToCountryCodes: product.shipToCountryCodes,
+                    photoCount: photos.length,
+                    searchTags: product.aiMetadata?.searchTags,
+                  }).breakdown,
+                )}
+              />
             )}
           </div>
 

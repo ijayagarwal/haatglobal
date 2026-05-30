@@ -26,6 +26,7 @@ import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { products, sellers } from "@/lib/db/schema";
+import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 import { recordProductEvent } from "./audit";
 import { saveListingEditsSchema } from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
@@ -108,6 +109,12 @@ export async function saveListingEdits(
       basePriceInr: parsed.data.basePriceInr,
     })
     .where(eq(products.id, owned.productId));
+
+  try {
+    await recomputeAndPersistErs(owned.productId);
+  } catch (e) {
+    console.error("ERS recompute failed after save edits", e);
+  }
 
   return { ok: true, message: "Saved." };
 }
@@ -197,6 +204,11 @@ export async function publishListing(
     await enqueueProductEmbedding(owned.productId);
   } catch (e) {
     console.error("embedding enqueue failed", e);
+  }
+  try {
+    await recomputeAndPersistErs(owned.productId);
+  } catch (e) {
+    console.error("ERS recompute failed after publish", e);
   }
 
   redirect("/seller/listings");
