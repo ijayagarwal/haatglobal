@@ -1,0 +1,177 @@
+"use server";
+
+/**
+ * Review-step actions: saveListingEdits + publishListing.
+ *
+ * Both validate against saveListingEditsSchema (coerced numbers, length
+ * caps, HS code regex). Save updates the row and stays on /review.
+ * Publish additionally generates a unique slug from the title, stamps
+ * publishedAt, flips status to "published" — UNLESS restricted_goods_flag
+ * is true, in which case publishing is refused (the gate is in the
+ * action, not just the UI, so a client trying to bypass the disabled
+ * button still hits a server-side stop).
+ *
+ * Slug generation reuses the deterministic shape-then-probe pattern
+ * from lib/seller/slug.ts (used by sellerStories). Linear probing is
+ * fine at MVP scale; if we ever see thrashing we hash the suffix.
+ *
+ * Audit log + embedding job kick-off land in P2.C071 — this stretch
+ * ships the visible state change.
+ */
+
+import { and, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { requireSeller } from "@/lib/auth/session";
+import { db } from "@/lib/db/client";
+import { products, sellers } from "@/lib/db/schema";
+import { saveListingEditsSchema } from "./listing-schemas";
+import { makeSlugCandidate } from "./slug";
+
+export type ListingEditState = {
+  ok: boolean;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+function fieldErrorsFrom(error: { issues: { path: PropertyKey[]; message: string }[] }) {
+  const out: Record<string, string> = {};
+  for (const i of error.issues) {
+    const key = String(i.path[0] ?? "form");
+    if (!out[key]) out[key] = i.message;
+  }
+  return out;
+}
+
+async function loadOwnedProduct(productId: string) {
+  const profile = await requireSeller(`/seller/listings/new/quick/${productId}/review`);
+  const [row] = await db
+    .select({
+      productId: products.id,
+      sellerId: sellers.id,
+      restrictedGoodsFlag: products.restrictedGoodsFlag,
+      currentSlug: products.slug,
+    })
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .where(and(eq(products.id, productId), eq(sellers.userId, profile.id)))
+    .limit(1);
+  return row;
+}
+
+function readEdits(formData: FormData) {
+  const str = (k: string): string => {
+    const v = formData.get(k);
+    return typeof v === "string" ? v : "";
+  };
+  return saveListingEditsSchema.safeParse({
+    productId: str("productId"),
+    titleEn: str("titleEn"),
+    descriptionEn: str("descriptionEn"),
+    hsCode: str("hsCode"),
+    weightG: str("weightG"),
+    lengthCm: str("lengthCm"),
+    widthCm: str("widthCm"),
+    heightCm: str("heightCm"),
+    basePriceInr: str("basePriceInr"),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Save edits
+// ---------------------------------------------------------------------------
+
+export async function saveListingEdits(
+  _prev: ListingEditState,
+  formData: FormData,
+): Promise<ListingEditState> {
+  const parsed = readEdits(formData);
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const owned = await loadOwnedProduct(parsed.data.productId);
+  if (!owned) return { ok: false, message: "Product not found." };
+
+  await db
+    .update(products)
+    .set({
+      titleEn: parsed.data.titleEn,
+      descriptionEn: parsed.data.descriptionEn,
+      hsCode: parsed.data.hsCode,
+      weightG: parsed.data.weightG,
+      lengthCm: parsed.data.lengthCm,
+      widthCm: parsed.data.widthCm,
+      heightCm: parsed.data.heightCm,
+      basePriceInr: parsed.data.basePriceInr,
+    })
+    .where(eq(products.id, owned.productId));
+
+  return { ok: true, message: "Saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Publish
+// ---------------------------------------------------------------------------
+
+async function nextAvailableProductSlug(candidate: string): Promise<string> {
+  const base = makeSlugCandidate(candidate);
+  let slug = base;
+  let n = 2;
+  while (n < 1000) {
+    const [hit] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.slug, slug))
+      .limit(1);
+    if (!hit) return slug;
+    const suffix = `-${n}`;
+    slug = `${base.slice(0, 60 - suffix.length)}${suffix}`;
+    n += 1;
+  }
+  return `${base.slice(0, 50)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function publishListing(
+  _prev: ListingEditState,
+  formData: FormData,
+): Promise<ListingEditState> {
+  const parsed = readEdits(formData);
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const owned = await loadOwnedProduct(parsed.data.productId);
+  if (!owned) return { ok: false, message: "Product not found." };
+
+  if (owned.restrictedGoodsFlag) {
+    return {
+      ok: false,
+      message:
+        "This listing is held for a human check. We email you when it's reviewed (usually within 24 hours).",
+    };
+  }
+
+  const slug =
+    owned.currentSlug && owned.currentSlug.length > 0
+      ? owned.currentSlug
+      : await nextAvailableProductSlug(parsed.data.titleEn);
+
+  await db
+    .update(products)
+    .set({
+      titleEn: parsed.data.titleEn,
+      descriptionEn: parsed.data.descriptionEn,
+      hsCode: parsed.data.hsCode,
+      weightG: parsed.data.weightG,
+      lengthCm: parsed.data.lengthCm,
+      widthCm: parsed.data.widthCm,
+      heightCm: parsed.data.heightCm,
+      basePriceInr: parsed.data.basePriceInr,
+      slug,
+      status: "published",
+      publishedAt: new Date(),
+    })
+    .where(eq(products.id, owned.productId));
+
+  redirect("/seller/listings");
+}

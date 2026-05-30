@@ -23,3 +23,35 @@ export const saveCategorySchema = z.object({
   categorySlug: z.string().trim().min(2, "Pick a category."),
 });
 export type SaveCategoryInput = z.infer<typeof saveCategorySchema>;
+
+// ---------------------------------------------------------------------------
+// Review / publish (P2.C068-070)
+// ---------------------------------------------------------------------------
+
+export const saveListingEditsSchema = z.object({
+  productId: z.string().uuid(),
+  titleEn: z
+    .string()
+    .trim()
+    .min(10, "Title needs at least 10 characters.")
+    .max(120, "Keep the title under 120 characters."),
+  descriptionEn: z
+    .string()
+    .trim()
+    .min(50, "Description needs at least 50 characters.")
+    .max(2000, "Keep the description under 2000 characters."),
+  hsCode: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{4,8}$/, "HS code is 4–8 digits."),
+  weightG: z.coerce.number().int().positive().max(100_000),
+  lengthCm: z.coerce.number().positive().max(1000),
+  widthCm: z.coerce.number().positive().max(1000),
+  heightCm: z.coerce.number().positive().max(1000),
+  basePriceInr: z.coerce
+    .number()
+    .int("Set the INR price as a whole number (no paise).")
+    .positive()
+    .max(10_000_000),
+});
+export type SaveListingEditsInput = z.infer<typeof saveListingEditsSchema>;

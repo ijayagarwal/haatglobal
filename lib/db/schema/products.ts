@@ -85,6 +85,19 @@ export const products = pgTable(
     searchEmbedding: vector("search_embedding", { dimensions: 1536 }),
     imageEmbedding: vector("image_embedding", { dimensions: 512 }),
 
+    // AI Listing Creator output that doesn't have a first-class column yet.
+    // searchTags will graduate to its own column when search lands (P3.C021);
+    // the price band + categoryConfidence live here long-term as analytics.
+    aiMetadata: jsonb("ai_metadata").$type<{
+      searchTags?: string[];
+      categoryConfidence?: number;
+      priceMinUsd?: number;
+      priceMaxUsd?: number;
+      generatedAt?: string;
+      model?: string;
+      elapsedMs?: number;
+    }>(),
+
     ...timestamps,
   },
   (t) => [
