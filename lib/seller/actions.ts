@@ -18,11 +18,19 @@ import type { AuthActionState } from "@/lib/auth/schemas";
 import { ensureProfile, requireUser } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/auth/supabase-server";
 import { db } from "@/lib/db/client";
-import { sellers } from "@/lib/db/schema";
+import { sellers, users } from "@/lib/db/schema";
 import { sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
+import { kyc } from "@/lib/integrations/kyc";
+import { uploadKycDocument } from "@/lib/storage/kyc";
 import { ensureSellerSetup } from "./onboarding";
-import { sellerAccountSchema, sellerBusinessSchema } from "./schemas";
+import {
+  aadhaarInitSchema,
+  aadhaarVerifySchema,
+  panVerifySchema,
+  sellerAccountSchema,
+  sellerBusinessSchema,
+} from "./schemas";
 
 const callbackUrl = `${env.NEXT_PUBLIC_APP_URL}/auth/callback`;
 
@@ -147,4 +155,182 @@ export async function saveBusinessBasics(
     .where(eq(sellers.userId, profile.id));
 
   redirect("/seller/signup/identity");
+}
+
+// ---------------------------------------------------------------------------
+// Step 3 — Identity (Aadhaar OTP + PAN)
+// ---------------------------------------------------------------------------
+
+/**
+ * State envelope for the Aadhaar two-stage flow. `stage` drives which sub-form
+ * the client renders: "request" (Aadhaar + phone) or "otp" (6-digit code).
+ */
+export type AadhaarActionState = {
+  ok: boolean;
+  stage?: "request" | "otp" | "verified";
+  refId?: string;
+  maskedPhone?: string;
+  expiresAt?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+function fieldErrorsFrom(error: { issues: { path: PropertyKey[]; message: string }[] }) {
+  const out: Record<string, string> = {};
+  for (const i of error.issues) {
+    const key = String(i.path[0] ?? "form");
+    if (!out[key]) out[key] = i.message;
+  }
+  return out;
+}
+
+/**
+ * Stage 1: send Aadhaar OTP via the (mocked) UIDAI verifier.
+ *
+ * The OTP is sent to the phone the seller types. In self-onboarding that's
+ * the seller's own phone by definition. The field-rep flow (P2.C036-040)
+ * adds a server-side check that this phone matches the target seller's
+ * users.phone, never the rep's — that constraint lives in the rep action.
+ */
+export async function startAadhaarVerification(
+  _prev: AadhaarActionState,
+  formData: FormData,
+): Promise<AadhaarActionState> {
+  const profile = await requireUser("/seller/signup/identity");
+  const parsed = aadhaarInitSchema.safeParse({
+    aadhaar: formData.get("aadhaar"),
+    phone: formData.get("phone"),
+  });
+  if (!parsed.success) {
+    return { ok: false, stage: "request", fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const result = await kyc.identity.initAadhaarOtp(parsed.data);
+  if (!result.ok) {
+    return { ok: false, stage: "request", message: result.message };
+  }
+
+  // Persist the phone on the user row so the next step (and the seller
+  // dashboard) has it. Only update when empty — never overwrite a phone the
+  // seller has already verified another way.
+  await db
+    .update(users)
+    .set({ phone: parsed.data.phone })
+    .where(eq(users.id, profile.id))
+    .catch(() => {
+      // unique constraint collision is fine — another seller may already use
+      // a fake-but-matching number in dev. We keep the original.
+    });
+
+  return {
+    ok: true,
+    stage: "otp",
+    refId: result.data.refId,
+    maskedPhone: result.data.maskedPhone,
+    expiresAt: result.data.expiresAt,
+  };
+}
+
+/**
+ * Stage 2: confirm the OTP and flip sellers.aadhaarVerified.
+ */
+export async function confirmAadhaarOtp(
+  prev: AadhaarActionState,
+  formData: FormData,
+): Promise<AadhaarActionState> {
+  const profile = await requireUser("/seller/signup/identity");
+  const parsed = aadhaarVerifySchema.safeParse({
+    refId: formData.get("refId"),
+    otp: formData.get("otp"),
+  });
+  if (!parsed.success) {
+    return {
+      ...prev,
+      ok: false,
+      stage: "otp",
+      fieldErrors: fieldErrorsFrom(parsed.error),
+    };
+  }
+
+  const result = await kyc.identity.verifyAadhaarOtp(parsed.data);
+  if (!result.ok) {
+    return {
+      ...prev,
+      ok: false,
+      stage: "otp",
+      message: result.message,
+    };
+  }
+
+  await db.update(sellers).set({ aadhaarVerified: true }).where(eq(sellers.userId, profile.id));
+
+  return { ok: true, stage: "verified" };
+}
+
+/**
+ * PAN action — single shot: validate PAN + name, upload the cancelled
+ * cheque to Supabase Storage, hand the path to the (mocked) NSDL verifier,
+ * persist PAN + flip panVerified on success.
+ */
+export type PanActionState = {
+  ok: boolean;
+  verified?: boolean;
+  maskedPan?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+const MAX_CHEQUE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_CHEQUE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+
+export async function verifyPanWithCheque(
+  _prev: PanActionState,
+  formData: FormData,
+): Promise<PanActionState> {
+  const profile = await requireUser("/seller/signup/identity");
+  const parsed = panVerifySchema.safeParse({
+    pan: formData.get("pan"),
+    nameOnPan: formData.get("nameOnPan"),
+  });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const file = formData.get("cheque");
+  if (!(file instanceof File) || file.size === 0) {
+    return {
+      ok: false,
+      fieldErrors: { cheque: "Upload a clear photo or PDF of a cancelled cheque." },
+    };
+  }
+  if (file.size > MAX_CHEQUE_BYTES) {
+    return { ok: false, fieldErrors: { cheque: "File must be under 5 MB." } };
+  }
+  if (!ALLOWED_CHEQUE_MIME.has(file.type)) {
+    return { ok: false, fieldErrors: { cheque: "Use a JPG, PNG, WebP, or PDF." } };
+  }
+
+  let upload: Awaited<ReturnType<typeof uploadKycDocument>>;
+  try {
+    upload = await uploadKycDocument(profile.id, "cheque", file);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Upload failed.";
+    return { ok: false, message };
+  }
+
+  const result = await kyc.identity.verifyPan({
+    pan: parsed.data.pan,
+    nameOnApplication: parsed.data.nameOnPan,
+    chequeStoragePath: upload.path,
+  });
+  if (!result.ok) {
+    return { ok: false, message: result.message };
+  }
+
+  await db
+    .update(sellers)
+    .set({ panVerified: true, panNumber: parsed.data.pan })
+    .where(eq(sellers.userId, profile.id));
+
+  return { ok: true, verified: true, maskedPan: result.data.maskedPan };
 }

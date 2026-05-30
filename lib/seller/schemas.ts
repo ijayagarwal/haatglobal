@@ -63,6 +63,54 @@ export const pincodeSchema = z
   .trim()
   .regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit pincode");
 
+// ---------------------------------------------------------------------------
+// Step 3 — Identity (Aadhaar OTP / PAN + cheque)
+// ---------------------------------------------------------------------------
+
+export const aadhaarSchema = z
+  .string()
+  .trim()
+  .regex(/^[2-9][0-9]{11}$/, "Enter your 12-digit Aadhaar (no spaces)");
+
+// E.164-ish for India: optional +91, then 10 digits starting 6/7/8/9.
+export const indianPhoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(\+91)?[6-9][0-9]{9}$/, "Enter your 10-digit mobile (starts 6/7/8/9)");
+
+export const otpSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9]{6}$/, "Enter the 6-digit code from the SMS");
+
+export const panSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN format is five letters, four digits, one letter");
+
+export const aadhaarInitSchema = z.object({
+  aadhaar: aadhaarSchema,
+  phone: indianPhoneSchema,
+});
+export type AadhaarInitInput = z.infer<typeof aadhaarInitSchema>;
+
+export const aadhaarVerifySchema = z.object({
+  refId: z.string().min(1, "Missing OTP reference. Start again."),
+  otp: otpSchema,
+});
+export type AadhaarVerifyInput = z.infer<typeof aadhaarVerifySchema>;
+
+export const panVerifySchema = z.object({
+  pan: panSchema,
+  nameOnPan: z.string().trim().min(2, "Name on PAN is required").max(120),
+});
+export type PanVerifyInput = z.infer<typeof panVerifySchema>;
+
+// ---------------------------------------------------------------------------
+// Step 2 — Business basics
+// ---------------------------------------------------------------------------
+
 export const sellerBusinessSchema = z.object({
   businessName: z
     .string()

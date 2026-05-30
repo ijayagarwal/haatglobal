@@ -29,6 +29,13 @@
       "when": 1780066480528,
       "tag": "0003_stiff_zombie",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1780123535568,
+      "tag": "0004_clumsy_crystal",
+      "breakpoints": true
     }
   ]
 }

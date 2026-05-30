@@ -46,6 +46,7 @@ export const sellers = pgTable(
     gstNumber: text("gst_number"),
     iecCode: text("iec_code"),
     panNumber: text("pan_number"),
+    panVerified: boolean("pan_verified").notNull().default(false),
     aadhaarVerified: boolean("aadhaar_verified").notNull().default(false),
     gstVerified: boolean("gst_verified").notNull().default(false),
     iecVerified: boolean("iec_verified").notNull().default(false),

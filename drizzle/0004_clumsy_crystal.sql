@@ -1,0 +1,1 @@
+ALTER TABLE "sellers" ADD COLUMN "pan_verified" boolean DEFAULT false NOT NULL;
