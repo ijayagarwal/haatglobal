@@ -1,0 +1,76 @@
+{
+  "heroes": {
+    "handwoven-textiles": {
+      "kicker": "From the loom",
+      "headline": "Silks of Banaras, cottons of Bhagalpur.",
+      "body": "Every textile here is hand-loomed in a named cluster — Mubarakpur, Champa, Bhujodi, Bhagalpur — by weavers whose families have done this work for generations. We list the loom, the cluster, and the weeks of work it took. Care for one as the maker would; it will outlast the season.",
+      "tint": "var(--color-indigo-l)"
+    },
+    "heritage-home": {
+      "kicker": "For the home",
+      "headline": "Blue pottery, brassware, block-printed linens.",
+      "body": "Heritage Home is what survived modernisation. Jaipur's quartz-bodied blue pottery, Moradabad brass, Bagh and Sanganer prints, Channapatna lacquer — every piece is single-fired or single-pressed or single-printed by a hand that knows the craft. No factory finishes.",
+      "tint": "var(--color-clay-l)"
+    },
+    "spice-flavour": {
+      "kicker": "From the farm",
+      "headline": "Single-origin spice, slow-pressed oils.",
+      "body": "Sourced from one farm, dried on the farm, packed within thirty days. Malabar pepper from Wayanad, Idukki cardamom, slow-pressed oils from Kerala backwater coconuts and Tamil Nadu gingelly. The supply chain ends at the farm gate.",
+      "tint": "var(--color-sage-l)"
+    },
+    "jewellery": {
+      "kicker": "By the goldsmith",
+      "headline": "Kundan, meenakari, temple silver, tribal craft.",
+      "body": "Jaipur kundan, Nathdwara meenakari, Tamil Nadu temple jewellery, Bastar tribal silver — every piece is hand-set, hand-enamelled, or hand-cast. We list the hallmark, the karat, the school of work, and the maker.",
+      "tint": "var(--color-amber-l)"
+    },
+    "apparel": {
+      "kicker": "On the loom and the table",
+      "headline": "Handloom kurtas, sarees, designer craft.",
+      "body": "Sarees, kurtas, dupattas, jackets — woven, printed, embroidered by hand. Sized for global wardrobes; cut and finished with the intent of a designer who knows the textile.",
+      "tint": "var(--color-clay-l)"
+    },
+    "art-craft": {
+      "kicker": "Painted by hand",
+      "headline": "Madhubani, Pattachitra, miniatures.",
+      "body": "Folk and classical painting — Madhubani from Bihar, Pattachitra from Odisha, Pichwai from Nathdwara, Mughal miniatures from Rajasthan. Pigments mineral or vegetable, surfaces handmade paper or palm leaf or canvas. Signed by the artist.",
+      "tint": "var(--color-madder-l)"
+    },
+    "wellness": {
+      "kicker": "Older than modern medicine",
+      "headline": "Ayurveda, natural skincare, herbal essentials.",
+      "body": "Ayurvedic formulations, neem and turmeric soaps, cold-pressed kumkumadi tailam, hand-rolled bidi oils. Each lists its ingredients in full, its source, and the small-batch maker.",
+      "tint": "var(--color-sage-l)"
+    },
+    "tea-coffee": {
+      "kicker": "Single-estate",
+      "headline": "Darjeeling, Nilgiri, hand-rolled.",
+      "body": "First flush Darjeeling, monsoon Nilgiri, Assam orthodox, Western Ghats coffee — bought direct from named estates, packed and shipped within weeks of harvest.",
+      "tint": "var(--color-sage-l)"
+    },
+    "leather-bags": {
+      "kicker": "Cut and stitched by hand",
+      "headline": "Tanned in Kanpur, woven in Kutch, finished by hand.",
+      "body": "Vegetable-tanned full-grain leather, hand-cut and saddle-stitched. Bags, wallets, belts, journals. The maker's mark is inside the back panel, not the front.",
+      "tint": "var(--color-clay-l)"
+    },
+    "wood-stone": {
+      "kicker": "Carved + inlaid",
+      "headline": "Sheesham carving, marble inlay, stone craft.",
+      "body": "Saharanpur sheesham, Agra parchin kari (marble inlay), Mahabalipuram stone — each piece carved or inlaid by a single artisan over weeks. We name the master and the workshop.",
+      "tint": "var(--color-clay-l)"
+    },
+    "metal-ware": {
+      "kicker": "Bell metal, brass, Dhokra",
+      "headline": "Bell metal, Dhokra, copper for the kitchen and shrine.",
+      "body": "Lost-wax Dhokra from Bastar, Moradabad brass, bell metal from Bishnupur, copper from Tambat Ali. Each piece is hand-cast or hand-spun and patinas with use.",
+      "tint": "var(--color-amber-l)"
+    },
+    "paper-stationery": {
+      "kicker": "Handmade paper",
+      "headline": "Hand-set type, leather-bound journals, handmade paper.",
+      "body": "Cotton-rag paper from Sanganer, deckle-edged sheets, hand-set letterpress, leather-bound journals. For people who write things down by hand.",
+      "tint": "var(--color-mist)"
+    }
+  }
+}
