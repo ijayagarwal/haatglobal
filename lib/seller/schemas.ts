@@ -22,6 +22,38 @@ export const sellerAccountSchema = z.object({
 export type SellerAccountInput = z.infer<typeof sellerAccountSchema>;
 
 // ---------------------------------------------------------------------------
+// Step 4 — GST / IEC (optional)
+// ---------------------------------------------------------------------------
+
+// GSTIN format: 2-digit state + 10-char PAN + 1-char entity (1-9 or A-Z) +
+// literal 'Z' + 1-char check (0-9 or A-Z). 15 chars total.
+export const gstSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(
+    /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/,
+    "GSTIN format is 2-digit state + 10-char PAN + entity + Z + check",
+  );
+
+export const gstVerifySchema = z.object({
+  gstNumber: gstSchema,
+});
+export type GstVerifyInput = z.infer<typeof gstVerifySchema>;
+
+// IEC: 10 digits. (Some legacy IECs are PAN-based 10-char alphanumeric; the
+// mock + spec use the purely numeric form.)
+export const iecSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9]{10}$/, "IEC is a 10-digit code from DGFT");
+
+export const iecVerifySchema = z.object({
+  iecCode: iecSchema,
+});
+export type IecVerifyInput = z.infer<typeof iecVerifySchema>;
+
+// ---------------------------------------------------------------------------
 // Step 2 — Business basics
 // ---------------------------------------------------------------------------
 

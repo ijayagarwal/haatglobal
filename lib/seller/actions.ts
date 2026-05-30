@@ -27,6 +27,8 @@ import { ensureSellerSetup } from "./onboarding";
 import {
   aadhaarInitSchema,
   aadhaarVerifySchema,
+  gstVerifySchema,
+  iecVerifySchema,
   panVerifySchema,
   sellerAccountSchema,
   sellerBusinessSchema,
@@ -333,4 +335,79 @@ export async function verifyPanWithCheque(
     .where(eq(sellers.userId, profile.id));
 
   return { ok: true, verified: true, maskedPan: result.data.maskedPan };
+}
+
+// ---------------------------------------------------------------------------
+// Step 4 — GST / IEC (both optional; either alone is enough to unlock Verified
+// after the first 5 successful orders — see lib/seller/tier.ts P2.C032)
+// ---------------------------------------------------------------------------
+
+export type GstActionState = {
+  ok: boolean;
+  verified?: boolean;
+  businessLegalName?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+export async function verifyGstNumber(
+  _prev: GstActionState,
+  formData: FormData,
+): Promise<GstActionState> {
+  const profile = await requireUser("/seller/signup/gst");
+  const parsed = gstVerifySchema.safeParse({ gstNumber: formData.get("gstNumber") });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const result = await kyc.gst.verify(parsed.data);
+  if (!result.ok) {
+    return { ok: false, message: result.message };
+  }
+
+  await db
+    .update(sellers)
+    .set({ gstNumber: parsed.data.gstNumber, gstVerified: true })
+    .where(eq(sellers.userId, profile.id));
+
+  return {
+    ok: true,
+    verified: true,
+    businessLegalName: result.data.businessLegalName,
+  };
+}
+
+export type IecActionState = {
+  ok: boolean;
+  verified?: boolean;
+  holderName?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+};
+
+export async function verifyIecCode(
+  _prev: IecActionState,
+  formData: FormData,
+): Promise<IecActionState> {
+  const profile = await requireUser("/seller/signup/gst");
+  const parsed = iecVerifySchema.safeParse({ iecCode: formData.get("iecCode") });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+
+  const result = await kyc.iec.verify(parsed.data);
+  if (!result.ok) {
+    return { ok: false, message: result.message };
+  }
+
+  await db
+    .update(sellers)
+    .set({ iecCode: parsed.data.iecCode, iecVerified: true })
+    .where(eq(sellers.userId, profile.id));
+
+  return {
+    ok: true,
+    verified: true,
+    holderName: result.data.holderName,
+  };
 }
