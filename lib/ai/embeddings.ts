@@ -1,16 +1,27 @@
 import "server-only";
 
 /**
- * Embedding job hook — placeholder until P2.C076-080.
+ * Product embedding job. Called from publishListing (P2.C071) as a
+ * non-blocking side effect.
  *
- * Called synchronously from publishListing today. When real embeddings
- * land (mock-deterministic provider behind an interface, then real
- * provider in Phase 3), this file owns the seam: callers stay the same,
- * the call goes async, and search_embedding gets populated.
+ * Flow:
+ *   1. Load the product + category + AI search tags.
+ *   2. Build a single "indexable text" string from those fields.
+ *   3. Embed via the provider seam (mock today, real in Phase 3).
+ *   4. Write the 1536-dim vector to products.search_embedding (pgvector).
  *
- * The signature here is what publishListing will keep calling — change
- * the impl, not the call sites.
+ * Failures are surfaced via the result envelope so the publish action can
+ * log without disturbing the user-facing path. Re-running over an
+ * already-embedded product simply overwrites the vector — idempotent.
  */
+
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { categories, products } from "@/lib/db/schema";
+import { getEmbeddingProvider } from "./embeddings/index";
+import { buildIndexableText } from "./embeddings/text";
+
+export { buildIndexableText };
 
 export type EnqueueEmbeddingResult = {
   ok: boolean;
@@ -19,12 +30,52 @@ export type EnqueueEmbeddingResult = {
 };
 
 export async function enqueueProductEmbedding(productId: string): Promise<EnqueueEmbeddingResult> {
-  // BACKLOG: real implementation lands at P2.C076-080.
-  // Mock provider returns deterministic embeddings; real OpenAI provider
-  // swaps in by env. The job is fire-and-forget at publish time; failures
-  // log + retry, never block the user-facing publish path.
   if (!productId) {
     return { ok: false, scheduled: false, reason: "missing productId" };
   }
-  return { ok: true, scheduled: false, reason: "embedding-job stub (P2.C076-080)" };
+
+  const [row] = await db
+    .select({
+      titleEn: products.titleEn,
+      descriptionEn: products.descriptionEn,
+      aiMetadata: products.aiMetadata,
+      categoryName: categories.nameEn,
+    })
+    .from(products)
+    .leftJoin(categories, eq(categories.id, products.categoryId))
+    .where(eq(products.id, productId))
+    .limit(1);
+
+  if (!row) {
+    return { ok: false, scheduled: false, reason: "product not found" };
+  }
+
+  const text = buildIndexableText({
+    titleEn: row.titleEn,
+    descriptionEn: row.descriptionEn,
+    searchTags: row.aiMetadata?.searchTags,
+    categoryName: row.categoryName,
+  });
+
+  if (!text || text.length < 4) {
+    return { ok: false, scheduled: false, reason: "no indexable text" };
+  }
+
+  let embedding: number[];
+  try {
+    embedding = await getEmbeddingProvider().embed(text);
+  } catch (e) {
+    return {
+      ok: false,
+      scheduled: false,
+      reason: e instanceof Error ? e.message : "embedding provider error",
+    };
+  }
+
+  await db.update(products).set({ searchEmbedding: embedding }).where(eq(products.id, productId));
+
+  return { ok: true, scheduled: true };
 }
+
+// buildIndexableText now lives in ./embeddings/text — re-exported above so
+// existing call sites keep importing from this module.

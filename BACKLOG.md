@@ -71,6 +71,16 @@ struck through are done.
   → **Phase 1.5**
 - [ ] **OpenAI provider** — wire as a second LLM/embedding provider behind the
   existing abstraction for cost/load balancing. → post-MVP
+- [ ] **EMBEDDING_PROVIDER swap (real provider)** — `lib/ai/embeddings/`
+  ships a deterministic hash-based mock at MVP so dev/E2E get *consistent*
+  semantic-search results without an OpenAI/Voyage bill. The swap is a
+  one-file change: add an `OpenAiEmbeddingProvider` (or Voyage)
+  implementing `EmbeddingProvider.embed/embedBatch`, register it in the
+  factory branch keyed on `EMBEDDING_PROVIDER=real`, and ensure outputs
+  are L2-normalised to keep the pgvector `<->` ordering (Euclidean on
+  unit vectors = cosine). Then re-embed the published catalogue via a
+  one-shot batch script. → Phase 3 / on-demand if search quality
+  becomes a blocker.
 - [ ] **WhatsApp onboarding + notifications** (AiSensy) → **Phase 1.5/2**
 - [ ] **Voice listing** (Sarvam + Deepgram) → **Phase 1.5**
 - [ ] **Hindi UI, then AR/FR/DE/ES** → **Phase 1.5 / Phase 2**
