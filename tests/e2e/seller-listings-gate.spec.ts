@@ -37,7 +37,11 @@ test.describe("seller listings new — gate", () => {
 
 test.describe("public product page — seeded listing", () => {
   test("seeded Banarasi shawl renders with brand bits", async ({ page }) => {
-    const response = await page.goto(`/products/${SEEDED_SLUG}`);
+    // The full Design System §09 B-02 page now mounts client components
+    // (BuyActions, MobileBuyBar) — `goto` defaulting to "load" races the
+    // hydration and Chromium aborts the frame. "commit" lets the DOM
+    // settle while Playwright's auto-waiting handles the rest.
+    const response = await page.goto(`/products/${SEEDED_SLUG}`, { waitUntil: "commit" });
     test.skip(
       response?.status() === 404,
       "Seed data not loaded. Run `npm run db:seed:phase2` to populate.",
@@ -58,5 +62,8 @@ test.describe("public product page — seeded listing", () => {
         name: /Geographical Indication certified: Banaras Brocades and Sarees/i,
       }),
     ).toBeVisible();
+    // New Phase 3 components: breadcrumb nav + the primary purchase CTA.
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Bring this home/i }).first()).toBeVisible();
   });
 });

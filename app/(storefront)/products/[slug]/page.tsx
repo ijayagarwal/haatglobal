@@ -6,15 +6,48 @@ import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
 import { PriceBlock } from "@/components/brand/PriceBlock";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { Breadcrumbs } from "@/components/buyer/product/Breadcrumbs";
+import { BuyActions } from "@/components/buyer/product/BuyActions";
+import { DeliveryReturns } from "@/components/buyer/product/DeliveryReturns";
+import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
+import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import { db } from "@/lib/db/client";
-import { productMedia, products, sellerStories, sellers, users } from "@/lib/db/schema";
+import { categories, productMedia, products, sellerStories, sellers, users } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 type Params = Promise<{ slug: string }>;
+
+/**
+ * Public product detail page — Design System v2 §09 B-02 full layout.
+ *
+ *   ┌─────────────────────────────────────────┐
+ *   │ Breadcrumbs                             │
+ *   │ ┌─────────────────┬───────────────────┐ │
+ *   │ │  Gallery        │  Sticky purchase  │ │
+ *   │ │  (58%)          │  column (42%)     │ │
+ *   │ │  vertical stack │   seller line     │ │
+ *   │ │  on desktop;    │   title           │ │
+ *   │ │  scroll-snap on │   GI / Tier / ERS │ │
+ *   │ │  mobile         │   price           │ │
+ *   │ │                 │   buy + save      │ │
+ *   │ │                 │   description     │ │
+ *   │ │                 │   delivery/return │ │
+ *   │ │                 │   share           │ │
+ *   │ └─────────────────┴───────────────────┘ │
+ *   └─────────────────────────────────────────┘
+ *
+ * Below md the columns stack and a sticky <MobileBuyBar /> pins the price
+ * + Bring-this-home CTA to the bottom of the viewport.
+ *
+ * Variant selectors, the artisan story card, "more from this seller", and
+ * "you might also love" land in P3.C011-020. The shape on this page is
+ * intentionally stable so each of those slots maps to a section without
+ * restructuring the spine.
+ */
 
 async function loadProduct(slug: string) {
   const [row] = await db
@@ -26,11 +59,14 @@ async function loadProduct(slug: string) {
       sellerCity: sellers.city,
       sellerState: sellers.state,
       sellerStorySlug: sellerStories.slug,
+      categorySlug: categories.slug,
+      categoryNameEn: categories.nameEn,
     })
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
     .leftJoin(users, eq(users.id, sellers.userId))
     .leftJoin(sellerStories, eq(sellerStories.sellerId, sellers.id))
+    .leftJoin(categories, eq(categories.id, products.categoryId))
     .where(and(eq(products.slug, slug), eq(products.status, "published")))
     .limit(1);
   return row;
@@ -84,16 +120,6 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-/**
- * Public product detail page — minimum viable buyer-facing view.
- *
- * The full Design System §09 B-02 layout (sticky purchase column, variant
- * pickers, artisan story card, "more from seller", "you might also love")
- * lands in P3.C006-020. This stretch ships what the spec needs to verify
- * end-to-end at P2 exit: a published listing is reachable at its slug,
- * the price + photo + seller + trust signals render, and the URL can be
- * shared.
- */
 export default async function PublicProductPage({ params }: { params: Params }) {
   const { slug } = await params;
   const row = await loadProduct(slug);
@@ -108,35 +134,22 @@ export default async function PublicProductPage({ params }: { params: Params }) 
     hideDecimals: true,
   });
 
-  return (
-    <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-16">
-      <div className="grid gap-10 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
-        {/* Gallery */}
-        <div className="flex flex-col gap-3">
-          {photos.length === 0 ? (
-            <div className="border-mist bg-bone-d aspect-[4/5] flex items-center justify-center rounded-card border">
-              <span className="text-stone text-caption">No photo</span>
-            </div>
-          ) : (
-            photos.map((p, i) => (
-              <figure
-                // biome-ignore lint/suspicious/noArrayIndexKey: photo URLs may repeat across rows during draft churn — index disambiguates safely for a tiny list
-                key={`${p.url}-${i}`}
-                className="border-mist bg-paper aspect-[4/5] overflow-hidden rounded-card border"
-              >
-                {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL, Next/Image needs remote pattern wiring (P6) */}
-                <img
-                  src={p.url}
-                  alt={p.alt}
-                  className="h-full w-full object-cover"
-                  loading={i === 0 ? "eager" : "lazy"}
-                />
-              </figure>
-            ))
-          )}
-        </div>
+  const trail = [
+    { label: "Home", href: "/" },
+    row.categorySlug && row.categoryNameEn
+      ? { label: row.categoryNameEn, href: `/c/${row.categorySlug}` }
+      : null,
+    { label: product.titleEn },
+  ].filter((x): x is { label: string; href?: string } => x !== null);
 
-        {/* Purchase column */}
+  return (
+    <article className="mx-auto max-w-[1280px] px-6 pb-24 pt-8 md:px-8 md:py-14 md:pb-16">
+      <Breadcrumbs items={trail} />
+
+      <div className="grid gap-10 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">
+        <ProductGallery photos={photos} productTitle={product.titleEn} />
+
+        {/* Purchase column — sticky on desktop, stacked on mobile. */}
         <div className="md:sticky md:top-6 md:self-start">
           <p className="text-label text-stone mb-3 uppercase tracking-[2px]">
             {sellerStorySlug ? (
@@ -194,18 +207,34 @@ export default async function PublicProductPage({ params }: { params: Params }) 
 
           <PriceBlock formattedPrice={formattedInr} size="lg" inclusive />
 
+          <div className="mt-8">
+            <BuyActions
+              productId={product.id}
+              sellerId={product.sellerId}
+              productTitle={product.titleEn}
+            />
+          </div>
+
+          <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
+
           {product.descriptionEn && (
             <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line">
               {product.descriptionEn}
             </p>
           )}
 
-          <div className="mt-10 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <ShareButton url={shareUrl} title={product.titleEn} />
-            <p className="text-caption text-stone">Add-to-cart + checkout land in Phase 3.</p>
           </div>
         </div>
       </div>
+
+      <MobileBuyBar
+        productId={product.id}
+        sellerId={product.sellerId}
+        productTitle={product.titleEn}
+        formattedPrice={formattedInr}
+      />
     </article>
   );
 }
