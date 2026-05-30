@@ -4,13 +4,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
-import { PriceBlock } from "@/components/brand/PriceBlock";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
 import { Breadcrumbs } from "@/components/buyer/product/Breadcrumbs";
 import { BuyActions } from "@/components/buyer/product/BuyActions";
 import { DeliveryReturns } from "@/components/buyer/product/DeliveryReturns";
 import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
+import { PriceMiss } from "@/components/buyer/product/PriceMiss";
+import { PriceWithBreakdown } from "@/components/buyer/product/PriceWithBreakdown";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
@@ -29,6 +30,9 @@ import {
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
+import { resolveCountry } from "@/lib/preferences/country";
+import { resolveCurrency } from "@/lib/preferences/currency";
+import { calculateLandedCost } from "@/lib/pricing/landed-cost";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -160,13 +164,40 @@ export default async function PublicProductPage({ params }: { params: Params }) 
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
   const profile = await getProfile();
-  const [photos, variants, moreFromSeller, similarProducts, wishlistIds] = await Promise.all([
+  const [
+    photos,
+    variants,
+    moreFromSeller,
+    similarProducts,
+    wishlistIds,
+    buyerCurrency,
+    buyerCountry,
+  ] = await Promise.all([
     loadPhotos(product.id),
     loadVariants(product.id),
     findMoreFromSeller(product.sellerId, product.id, 4),
     findSimilarProducts(product.id, 4),
     getWishlistProductIds(profile?.id ?? null),
+    resolveCurrency(),
+    resolveCountry(),
   ]);
+
+  // Landed-cost engine: only quote when (a) the seller's product has the
+  // facts the engine needs (weight + HS code) and (b) we know a supported
+  // destination for the buyer. Otherwise PriceMiss renders the seller's
+  // INR list price with the amber "Duties may apply at delivery" pill.
+  // The pure orchestrator already encodes these checks — we just dispatch.
+  // Note: variants aren't quoted on this page (no buyer-picked variantId
+  // at SSR time); the variant-aware landed cost lands when the cart page
+  // (P3.C041-045) brings the picked-variant context to a server boundary.
+  const landed = buyerCountry
+    ? await calculateLandedCost({
+        productId: product.id,
+        qty: 1,
+        buyerCountry,
+        buyerCurrency,
+      })
+    : null;
   const isAuthenticated = profile !== null;
   const initialSaved = wishlistIds.has(product.id);
   const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
@@ -180,9 +211,15 @@ export default async function PublicProductPage({ params }: { params: Params }) 
   const portraitUrl =
     workshopPortraitPath && /^https?:\/\//.test(workshopPortraitPath) ? workshopPortraitPath : null;
 
-  const formattedInr = formatCurrency(product.basePriceInr ?? 0, "INR", {
-    hideDecimals: true,
-  });
+  // Mobile bottom bar always shows *a* price — landed total when we have a
+  // good quote, fall back to the INR list price otherwise.
+  const formattedMobileBarPrice =
+    landed?.ok === true
+      ? formatCurrency(landed.quote.totalMinor, landed.quote.currency, { fromMinor: true })
+      : formatCurrency(product.basePriceInr ?? 0, "INR", {
+          fromMinor: true,
+          hideDecimals: true,
+        });
 
   const trail = [
     { label: "Home", href: "/" },
@@ -255,7 +292,22 @@ export default async function PublicProductPage({ params }: { params: Params }) 
             )}
           </div>
 
-          <PriceBlock formattedPrice={formattedInr} size="lg" inclusive />
+          {landed?.ok ? (
+            <PriceWithBreakdown quote={landed.quote} />
+          ) : (
+            <PriceMiss
+              basePriceInrMinor={product.basePriceInr}
+              miss={
+                landed?.ok === false
+                  ? landed.miss
+                  : {
+                      reason: "unsupported_destination",
+                      message:
+                        "We can't quote landed cost for your country yet — duties + taxes may apply at delivery.",
+                    }
+              }
+            />
+          )}
 
           <div id="buy-actions" className="mt-8">
             <BuyActions
@@ -327,7 +379,7 @@ export default async function PublicProductPage({ params }: { params: Params }) 
         productSlug={product.slug ?? ""}
         basePriceInr={product.basePriceInr}
         primaryPhotoUrl={primaryPhotoUrl}
-        formattedPrice={formattedInr}
+        formattedPrice={formattedMobileBarPrice}
         hasVariants={variants.length > 0}
       />
     </article>

@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SearchPalette } from "@/components/buyer/search/SearchPalette";
 import { CartButton } from "@/components/cart/CartButton";
+import { CountryPicker } from "@/components/shared/CountryPicker";
 import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,13 @@ const LINKS = [
   { href: "/b2b", label: "Business" },
 ];
 
-export function BuyerNav({ currency = "USD" }: { currency?: string }) {
+export function BuyerNav({
+  currency = "USD",
+  country = "US",
+}: {
+  currency?: string;
+  country?: string;
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -102,6 +109,7 @@ export function BuyerNav({ currency = "USD" }: { currency?: string }) {
           >
             <MagnifyingGlass size={20} />
           </button>
+          <CountryPicker current={country} />
           <CurrencyPicker current={currency} />
           <Link
             href="/account"
