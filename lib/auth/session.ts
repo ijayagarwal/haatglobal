@@ -80,6 +80,22 @@ export async function requireSeller(nextPath = "/seller"): Promise<User> {
 }
 
 /**
+ * Require a field rep. Anonymous → login; any other role → home (no privilege
+ * leak by way of an informative redirect). Reps onboard sellers on their
+ * behalf — see app/field-rep + lib/field-rep.
+ */
+export async function requireFieldRep(nextPath = "/field-rep"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  if (profile.type !== "field_rep") {
+    redirect("/");
+  }
+  return profile;
+}
+
+/**
  * Idempotently ensure a public.users row exists for an auth user. Called after
  * signup and on the auth callback so the profile always exists even if a prior
  * step failed. Does not downgrade an existing type.
