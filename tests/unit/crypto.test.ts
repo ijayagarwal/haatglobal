@@ -55,9 +55,18 @@ describe("lib/crypto", () => {
   it("fails decryption when the ciphertext is tampered with", async () => {
     const { encryptField, decryptField } = await import("@/lib/crypto");
     const ct = encryptField("nine-eight-seven");
-    // Flip the last byte of the base64 payload — invalidates the GCM tag.
-    const tampered =
-      ct.slice(0, -2) + (ct.endsWith("A") ? "B" : "A") + (ct.endsWith("=") ? "=" : "");
+    // Decode → flip one specific bit of one payload byte → re-encode. Tampering
+    // at the base64 surface (slice + char swap) used to occasionally produce a
+    // still-valid GCM frame because base64 alignment / Buffer's lenient decode
+    // could happen to leave the underlying bytes equivalent (or trim cleanly).
+    // Byte-level tamper makes the test deterministic.
+    const bytes = Buffer.from(ct, "base64");
+    // Flip a bit in the encrypted body region — the IV is the first 12 bytes,
+    // the GCM auth tag is the last 16; everything in between is the encrypted
+    // payload. Even a 1-bit flip there guarantees the auth tag mismatches.
+    const target = Math.floor((bytes.length - 12 - 16) / 2) + 12;
+    bytes[target] = bytes[target] ^ 0x01;
+    const tampered = bytes.toString("base64");
     expect(() => decryptField(tampered)).toThrow();
   });
 });

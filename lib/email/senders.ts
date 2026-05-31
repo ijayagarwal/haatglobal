@@ -9,6 +9,9 @@ import "server-only";
  * senders (digests) will gate on the recipient's marketing_opt_in.
  */
 
+import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
+import { OrderDelivered } from "@/emails/OrderDelivered";
+import { OrderShipped } from "@/emails/OrderShipped";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
@@ -68,5 +71,117 @@ export function sendSellerSignupCompleteEmail({
     // even if they change email later. Refreshes on /signup/complete won't
     // re-send because the page also guards via onboardingCompletedAt.
     idempotencyKey: `seller-signup-complete:${sellerId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Order lifecycle senders (P3.C071-075)
+//
+// One email per state change the BUYER cares about:
+//   • OrderConfirmation — fires from createOrder (today, fire-and-forget).
+//   • OrderShipped      — fires from the seller mark-packed flow when it
+//                         lands at P4.C043 (one per per-seller bundle).
+//   • OrderDelivered    — fires from the carrier-webhook → shipment
+//                         deliveredAt path in P4.C046 (one per shipment).
+//
+// Idempotency: keyed on (order_number, kind, optional bundle index) so
+// retries don't double-send.
+// ---------------------------------------------------------------------------
+
+export type SendOrderConfirmationInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  orderNumber: string;
+  lines: OrderConfirmationLine[];
+  subtotalFormatted: string;
+  shippingFormatted: string;
+  dutyFormatted?: string | null;
+  taxFormatted?: string | null;
+  totalFormatted: string;
+  shipToCity: string;
+  shipToCountry: string;
+  sellerCount: number;
+};
+
+export function sendOrderConfirmationEmail(input: SendOrderConfirmationInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Order ${input.orderNumber} — confirmed`,
+    react: OrderConfirmation({
+      buyerFirstName: input.buyerFirstName,
+      orderNumber: input.orderNumber,
+      lines: input.lines,
+      subtotalFormatted: input.subtotalFormatted,
+      shippingFormatted: input.shippingFormatted,
+      dutyFormatted: input.dutyFormatted,
+      taxFormatted: input.taxFormatted,
+      totalFormatted: input.totalFormatted,
+      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+      shipToCity: input.shipToCity,
+      shipToCountry: input.shipToCountry,
+      sellerCount: input.sellerCount,
+    }),
+    kind: "transactional",
+    template: "order-confirmation",
+    idempotencyKey: `order-confirmation:${input.orderNumber}`,
+  });
+}
+
+export type SendOrderShippedInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  orderNumber: string;
+  shipmentId: string;
+  sellerName: string;
+  carrier: string;
+  trackingNumber: string | null;
+  etaWindowText: string | null;
+};
+
+export function sendOrderShippedEmail(input: SendOrderShippedInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Your ${input.sellerName} piece is on its way (${input.orderNumber})`,
+    react: OrderShipped({
+      buyerFirstName: input.buyerFirstName,
+      orderNumber: input.orderNumber,
+      sellerName: input.sellerName,
+      carrier: input.carrier,
+      trackingNumber: input.trackingNumber,
+      etaWindowText: input.etaWindowText,
+      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+    }),
+    kind: "transactional",
+    template: "order-shipped",
+    // Keyed on shipmentId so multi-bundle orders fire one email per
+    // bundle, never twice for the same one.
+    idempotencyKey: `order-shipped:${input.shipmentId}`,
+  });
+}
+
+export type SendOrderDeliveredInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  orderNumber: string;
+  shipmentId: string;
+  sellerFirstName: string;
+  bundleUsdEquivalent: number | null;
+};
+
+export function sendOrderDeliveredEmail(input: SendOrderDeliveredInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Delivered — ${input.orderNumber}`,
+    react: OrderDelivered({
+      buyerFirstName: input.buyerFirstName,
+      orderNumber: input.orderNumber,
+      sellerFirstName: input.sellerFirstName,
+      reviewUrl: `${APP}/orders/${input.orderNumber}/review`,
+      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+      bundleUsdEquivalent: input.bundleUsdEquivalent,
+    }),
+    kind: "transactional",
+    template: "order-delivered",
+    idempotencyKey: `order-delivered:${input.shipmentId}`,
   });
 }

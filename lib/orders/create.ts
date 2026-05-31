@@ -41,7 +41,10 @@ import {
   type ShipToSnapshot,
   shipments,
 } from "@/lib/db/schema";
+import { sendOrderConfirmationEmail } from "@/lib/email/senders";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
+import { formatCurrency } from "@/lib/i18n/format";
+import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
 import { nextOrderNumber } from "./order-number";
 
@@ -226,6 +229,59 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         }
       }
     });
+
+    // ---- Confirmation email — fire-and-forget. -----------------------
+    // sendEmail itself never throws (see lib/email/send.ts), but we still
+    // wrap so a missing Resend key in dev (or any unexpected throw out of
+    // React Email's render) can never block a confirmed order.
+    void (async () => {
+      try {
+        const lines = view.bundles.flatMap((b) =>
+          b.lines.map((l) => ({
+            titleSnapshot: l.titleEn,
+            variantLabelSnapshot: l.variantLabel,
+            qty: l.qty,
+            unitFormatted: formatCurrency(Math.round(l.subtotalMinor / l.qty), view.currency, {
+              fromMinor: true,
+            }),
+            lineFormatted: formatCurrency(l.subtotalMinor, view.currency, {
+              fromMinor: true,
+            }),
+          })),
+        );
+        await sendOrderConfirmationEmail({
+          to: data.buyerEmail,
+          buyerFirstName: data.shipTo.fullName.split(/\s+/)[0] ?? null,
+          orderNumber,
+          lines,
+          subtotalFormatted: formatCurrency(view.subtotalMinor, view.currency, {
+            fromMinor: true,
+          }),
+          shippingFormatted: formatCurrency(view.shippingMinor, view.currency, {
+            fromMinor: true,
+          }),
+          dutyFormatted:
+            view.dutyMinor > 0
+              ? formatCurrency(view.dutyMinor, view.currency, { fromMinor: true })
+              : null,
+          taxFormatted:
+            view.taxMinor > 0
+              ? formatCurrency(view.taxMinor, view.currency, { fromMinor: true })
+              : null,
+          totalFormatted: formatCurrency(view.totalMinor, view.currency, {
+            fromMinor: true,
+          }),
+          shipToCity: data.shipTo.city,
+          shipToCountry: data.shipTo.country,
+          sellerCount: view.bundles.length,
+        });
+      } catch (err) {
+        log.warn(
+          { orderNumber, err: err instanceof Error ? err.message : String(err) },
+          "order confirmation email send threw",
+        );
+      }
+    })();
 
     return { ok: true, orderNumber, orderId: createdOrderId };
   } catch (err) {
