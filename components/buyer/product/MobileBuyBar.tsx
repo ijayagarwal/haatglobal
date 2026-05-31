@@ -76,7 +76,7 @@ export function MobileBuyBar({
 
   return (
     <section
-      className="bg-paper border-mist fixed inset-x-0 bottom-0 z-40 border-t px-4 py-3 md:hidden"
+      className="bg-paper border-mist fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-3 pb-safe-bar md:hidden"
       aria-label="Quick purchase bar"
     >
       <div className="flex items-center gap-3">

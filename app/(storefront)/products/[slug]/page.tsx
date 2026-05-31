@@ -230,7 +230,7 @@ export default async function PublicProductPage({ params }: { params: Params }) 
   ].filter((x): x is { label: string; href?: string } => x !== null);
 
   return (
-    <article className="mx-auto max-w-[1280px] px-6 pb-24 pt-8 md:px-8 md:py-14 md:pb-16">
+    <article className="mx-auto max-w-[1280px] px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16">
       <Breadcrumbs items={trail} />
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">

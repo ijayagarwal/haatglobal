@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
+import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
 import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
 import { ShippingOptionCards } from "@/components/buyer/checkout/ShippingOptionCards";
 import { toast } from "@/components/ui/Toaster";
@@ -192,46 +193,66 @@ export function CheckoutView({
   }
 
   return (
-    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_360px] md:gap-12">
-      <div className="flex flex-col gap-12">
-        <AddressForm values={values} errors={errors} onChange={setValues} showErrors={showErrors} />
-
-        <section>
-          <h2 className="font-serif text-h3 mb-1">Shipping</h2>
-          <p className="text-body-sm text-stone mb-5">
-            Each seller's bundle ships separately — the summary on the right shows the combined
-            cost.
-          </p>
-          <ShippingOptionCards
-            value={values.shippingOption}
-            onChange={(next) => setValues({ ...values, shippingOption: next })}
-            standardPriceLabel={standardLabel}
-            etaWindow={etaWindow}
-          />
-        </section>
-
-        <section>
-          <h2 className="font-serif text-h3 mb-1">Payment</h2>
-          <p className="text-body-sm text-stone mb-5">
-            Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is
-            held in escrow until you confirm delivery.
-          </p>
-          <PaymentForm
-            values={card}
-            errors={cardErrors}
-            onChange={setCard}
+    <>
+      <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_360px] md:gap-12">
+        <div className="flex flex-col gap-12">
+          <AddressForm
+            values={values}
+            errors={errors}
+            onChange={setValues}
             showErrors={showErrors}
-            prefillPostalCode={values.shipTo.postalCode}
           />
-        </section>
+
+          <section>
+            <h2 className="font-serif text-h3 mb-1">Shipping</h2>
+            <p className="text-body-sm text-stone mb-5">
+              Each seller's bundle ships separately — the summary on the right shows the combined
+              cost.
+            </p>
+            <ShippingOptionCards
+              value={values.shippingOption}
+              onChange={(next) => setValues({ ...values, shippingOption: next })}
+              standardPriceLabel={standardLabel}
+              etaWindow={etaWindow}
+            />
+          </section>
+
+          <section>
+            <h2 className="font-serif text-h3 mb-1">Payment</h2>
+            <p className="text-body-sm text-stone mb-5">
+              Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment
+              is held in escrow until you confirm delivery.
+            </p>
+            <PaymentForm
+              values={card}
+              errors={cardErrors}
+              onChange={setCard}
+              showErrors={showErrors}
+              prefillPostalCode={values.shipTo.postalCode}
+            />
+          </section>
+        </div>
+
+        {/* Desktop right column. Hidden under md so the
+            MobileCheckoutBar (rendered below, fixed-positioned) becomes
+            the single primary CTA — avoids the long form pushing the
+            Pay button off-screen on phones. */}
+        <div className="hidden md:block">
+          <CheckoutSummary
+            view={view}
+            loading={loading || isPaying}
+            onPay={onSubmit}
+            payDisabled={count === 0}
+          />
+        </div>
       </div>
 
-      <CheckoutSummary
+      <MobileCheckoutBar
         view={view}
         loading={loading || isPaying}
         onPay={onSubmit}
         payDisabled={count === 0}
       />
-    </div>
+    </>
   );
 }

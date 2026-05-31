@@ -21,6 +21,7 @@ import { SearchPalette } from "@/components/buyer/search/SearchPalette";
 import { CartButton } from "@/components/cart/CartButton";
 import { CountryPicker } from "@/components/shared/CountryPicker";
 import { CurrencyPicker } from "@/components/shared/CurrencyPicker";
+import { MobileDestinationButton } from "@/components/shared/MobileDestinationButton";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -64,17 +65,17 @@ export function BuyerNav({
     >
       <nav className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6 md:px-8">
         {/* Left: mobile menu toggle + wordmark */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            className="text-ink -ms-1 p-1 md:hidden"
+            className="text-ink -ms-1 inline-flex h-11 w-11 items-center justify-center md:hidden"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
           >
             {menuOpen ? <X size={22} /> : <List size={22} />}
           </button>
-          <Link href="/" aria-label="haat home">
+          <Link href="/" aria-label="haat home" className="inline-flex items-center">
             <Wordmark variant="full" size={26} />
           </Link>
         </div>
@@ -105,16 +106,22 @@ export function BuyerNav({
             type="button"
             aria-label="Open search"
             onClick={() => setSearchOpen(true)}
-            className="text-ink hover:bg-bone-d rounded-input p-2"
+            className="text-ink hover:bg-bone-d rounded-input inline-flex h-11 w-11 items-center justify-center"
           >
             <MagnifyingGlass size={20} />
           </button>
-          <CountryPicker current={country} />
-          <CurrencyPicker current={currency} />
+          {/* Mobile: one combined Destination button that opens a bottom
+              sheet with both country + currency. Desktop: the two
+              standalone inline pickers — same actions, more room. */}
+          <MobileDestinationButton country={country} currency={currency} />
+          <div className="hidden md:flex md:items-center md:gap-1">
+            <CountryPicker current={country} />
+            <CurrencyPicker current={currency} />
+          </div>
           <Link
             href="/account"
             aria-label="Account"
-            className="text-ink hover:bg-bone-d rounded-input p-2"
+            className="text-ink hover:bg-bone-d rounded-input inline-flex h-11 w-11 items-center justify-center"
           >
             <User size={20} />
           </Link>

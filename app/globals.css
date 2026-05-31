@@ -221,6 +221,50 @@
   }
 }
 
+/* ===========================================================================
+ * Safe-area utilities (iOS notch + home indicator)
+ *
+ * Unlocked by `viewportFit: "cover"` in app/layout.tsx Viewport. Without
+ * that opt-in, env(safe-area-inset-*) reports 0 on iOS Safari.
+ *
+ * Use on fixed elements that the home indicator or notch could overlap:
+ * the mobile cart / checkout / buy bars (`pb-safe`), the storefront nav
+ * if we ever pin it to the top with content behind it (`pt-safe`), and
+ * landscape rail content (`ps-safe` / `pe-safe`).
+ *
+ * `pb-safe-bar` is the bar-specific helper: it ADDs the safe-area inset
+ * on top of the bar's own padding via `calc(...)`. Using `pb-safe` plus
+ * `py-3` would double-count because Tailwind merges the same property
+ * (last wins) — `pb-safe-bar` sidesteps that.
+ *
+ * Content that scrolls behind a fixed bar gets `pb-safe-content`: the
+ * bar's height + safe-area-inset-bottom + a little breathing room.
+ * --------------------------------------------------------------------------- */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+  .ps-safe {
+    padding-inline-start: env(safe-area-inset-left, 0);
+  }
+  .pe-safe {
+    padding-inline-end: env(safe-area-inset-right, 0);
+  }
+  /* Bar's own bottom padding + the safe inset combined. */
+  .pb-safe-bar {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0));
+  }
+  /* Headroom under content so a fixed mobile bar (≈ 4.5rem tall) doesn't
+     cover the last line — accounts for the safe-area on devices with a
+     home indicator. */
+  .pb-mobile-bar {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0));
+  }
+}
+
 /* Skeleton shimmer (Skeleton.tsx). Disabled under prefers-reduced-motion by
    the global override in the base layer above. */
 @keyframes shimmer {

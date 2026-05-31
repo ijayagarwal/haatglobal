@@ -22,6 +22,7 @@
 import { useEffect, useState } from "react";
 import { CartBundle } from "@/components/buyer/cart/CartBundle";
 import { CartSummary } from "@/components/buyer/cart/CartSummary";
+import { MobileCartBar } from "@/components/buyer/cart/MobileCartBar";
 import { toast } from "@/components/ui/Toaster";
 import { loadCartView } from "@/lib/cart/server-view";
 import { useCart, useCartCount } from "@/lib/cart/store";
@@ -102,14 +103,23 @@ export function CartView({ buyerCountry, buyerCurrency }: Props) {
   }
 
   return (
-    <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_320px] md:gap-10">
-      <div className="flex flex-col gap-6">
-        {view.bundles.map((bundle) => (
-          <CartBundle key={bundle.sellerId} bundle={bundle} currency={view.currency} />
-        ))}
+    <>
+      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_320px] md:gap-10">
+        <div className="flex flex-col gap-6">
+          {view.bundles.map((bundle) => (
+            <CartBundle key={bundle.sellerId} bundle={bundle} currency={view.currency} />
+          ))}
+        </div>
+        {/* CartSummary is the desktop right column. Hidden under md so the
+            MobileCartBar (rendered below, fixed-positioned) becomes the
+            single primary CTA — avoids the desktop summary stacking below
+            the bundles and pushing the bar's "Checkout" off-screen. */}
+        <div className="hidden md:block">
+          <CartSummary view={view} />
+        </div>
       </div>
-      <CartSummary view={view} />
-    </div>
+      <MobileCartBar view={view} />
+    </>
   );
 }
 

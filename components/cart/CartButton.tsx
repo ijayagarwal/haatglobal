@@ -32,7 +32,7 @@ export function CartButton() {
       type="button"
       onClick={openDrawer}
       aria-label={count > 0 ? `Open cart, ${count} ${count === 1 ? "item" : "items"}` : "Open cart"}
-      className="text-ink hover:bg-bone-d rounded-input relative p-2"
+      className="text-ink hover:bg-bone-d rounded-input relative inline-flex h-11 w-11 items-center justify-center"
     >
       <ShoppingBagOpen size={20} />
       {count > 0 && (

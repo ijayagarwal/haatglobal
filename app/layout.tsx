@@ -32,6 +32,23 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // Installed-PWA shell on iOS. `capable: true` removes Safari chrome
+  // when the buyer opens haat from their home screen; `statusBarStyle:
+  // "default"` keeps the bone canvas honest (a translucent black bar
+  // would dim the top strip). Android Chrome picks up the same intent
+  // through `display: "standalone"` in app/manifest.ts.
+  appleWebApp: {
+    capable: true,
+    title: "haat",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: "/icon.svg",
+    // Apple's home-screen icon. Served by app/apple-icon.tsx so we
+    // don't ship a binary PNG until the full icon set lands in
+    // P6.C083; the route renders the haat dot mark at 180×180.
+    apple: "/apple-icon",
+  },
 };
 
 export const viewport: Viewport = {
@@ -39,6 +56,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  // viewport-fit=cover is the iOS Safari opt-in for env(safe-area-inset-*).
+  // Without it, fixed bottom bars (mobile cart/checkout/buy bars) sit
+  // behind the home indicator and taps land on the wrong target. The
+  // safe-area-aware utility classes in globals.css are no-ops until this
+  // is set, so this line is the foundation everything else stands on.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

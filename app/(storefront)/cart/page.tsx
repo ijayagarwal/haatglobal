@@ -26,7 +26,7 @@ export default async function CartPage() {
     : "US";
 
   return (
-    <main className="mx-auto max-w-[1080px] px-6 py-12 md:px-8 md:py-16">
+    <main className="mx-auto max-w-[1080px] px-6 pt-12 pb-mobile-bar md:px-8 md:py-16 md:pb-16">
       <header className="mb-10">
         <p className="text-label text-stone mb-3 uppercase tracking-[2px]">Your cart</p>
         <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px]">
