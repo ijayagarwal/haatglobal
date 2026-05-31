@@ -80,3 +80,26 @@ export const productStatusEnum = pgEnum("product_status", [
 ]);
 
 export const mediaTypeEnum = pgEnum("media_type", ["image", "video"]);
+
+export const orderStatusEnum = pgEnum("order_status", [
+  "pending", // payment intent created, not yet confirmed
+  "paid", // confirmed; sellers see it on their dashboards
+  "processing", // at least one shipment packed
+  "shipped", // every shipment shipped
+  "delivered", // every shipment delivered
+  "cancelled",
+  "refunded",
+]);
+
+export const shipmentStatusEnum = pgEnum("shipment_status", [
+  "pending_pack",
+  "packed",
+  "shipped",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "exception",
+  "cancelled",
+]);
+
+export const escrowStatusEnum = pgEnum("escrow_status", ["held", "released", "refunded"]);

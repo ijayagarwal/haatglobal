@@ -24,6 +24,7 @@
  * P3.C051-055" notice sits below the CTA so a tester knows it's a stub.
  */
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
@@ -43,6 +44,7 @@ import {
 } from "@/lib/checkout/schema";
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
+import { createOrder } from "@/lib/orders/create";
 
 export function CheckoutView({
   initialCountry,
@@ -72,6 +74,7 @@ export function CheckoutView({
 
   const clear = useCart((s) => s.clear);
   const [isPaying, startPay] = useTransition();
+  const router = useRouter();
 
   // Re-hydrate the right-column summary on items + form-country change.
   useEffect(() => {
@@ -149,11 +152,28 @@ export function CheckoutView({
         toast.error(result.message);
         return;
       }
-      // Order persistence + redirect to /orders/[orderNumber] is P3.C057.
-      // Until then: clear the cart so the success looks real + surface the
-      // intent ID so testers can verify the round-trip.
-      toast.success(`Payment authorised — intent ${result.intentId}.`);
+      // Payment authorised → finalise the order transactionally. createOrder
+      // is idempotent on paymentIntentId, so a retry doesn't double-book.
+      const orderResult = await createOrder({
+        paymentIntentId: result.intentId,
+        paymentProvider: "mock",
+        buyerCountry: checkoutResult.data.shipTo.country,
+        buyerCurrency: view.currency,
+        buyerEmail: checkoutResult.data.contact.email,
+        buyerPhone: checkoutResult.data.contact.phone || undefined,
+        shipTo: checkoutResult.data.shipTo,
+        lines: items.map((i) => ({
+          productId: i.productId,
+          variantId: i.variantId,
+          qty: i.quantity,
+        })),
+      });
+      if (!orderResult.ok) {
+        toast.error(orderResult.message);
+        return;
+      }
       clear();
+      router.push(`/orders/${orderResult.orderNumber}`);
     });
   }
 
