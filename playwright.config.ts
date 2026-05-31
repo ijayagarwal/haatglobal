@@ -3,9 +3,22 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Playwright E2E config. Tests live in tests/e2e. Playwright auto-starts the
  * dev server (reusing an already-running one locally) and waits for it before
- * running. Chromium only for now; more browsers in the Phase 6 cross-browser
- * pass (P6.C041-045).
+ * running.
+ *
+ * Browser strategy (P3.C099 — Phase 3 cross-browser smoke):
+ *   • chromium  — runs every spec (primary CI target, full purchase flow).
+ *   • firefox   — smokes the essential renders (home + signup) so we catch
+ *                 engine-specific layout/JS breakage early on Gecko.
+ *   • webkit    — same smoke set; covers Safari-shaped quirks.
+ *
+ * The two smoke browsers are scoped via `testMatch` to keep the run quick:
+ * we're proving "the surface renders here", not re-exercising the
+ * order-creation transaction across engines. The full cross-browser sweep
+ * across the whole purchase flow ships with Phase 6 (P6.C041-045) once
+ * `next start` replaces the dev server and parallel workers are safe.
  */
+const CROSS_BROWSER_SMOKE = [/home\.spec\.ts/, /buyer-signup\.spec\.ts/];
+
 export default defineConfig({
   testDir: "./tests/e2e",
   // Serial: the dev server compiles routes on first hit; parallel workers
@@ -26,7 +39,19 @@ export default defineConfig({
     trace: "on-first-retry",
     headless: true,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"] },
+      testMatch: CROSS_BROWSER_SMOKE,
+    },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      testMatch: CROSS_BROWSER_SMOKE,
+    },
+  ],
   webServer: {
     command: "npm run dev",
     url: "http://localhost:3000",
