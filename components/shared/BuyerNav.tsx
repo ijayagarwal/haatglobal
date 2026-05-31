@@ -137,7 +137,10 @@ export function BuyerNav({
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="text-body text-ink block py-3"
+                  // min-h-11 + flex-items-center pins the tap target at
+                  // 44px without changing the visual weight (was py-3
+                  // → 40px, just under the touch minimum).
+                  className="text-body text-ink flex min-h-11 items-center"
                   onClick={() => setMenuOpen(false)}
                 >
                   {link.label}

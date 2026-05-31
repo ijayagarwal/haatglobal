@@ -135,10 +135,13 @@ export function SearchPalette({
               className="text-body text-ink placeholder:text-stone/60 w-full bg-transparent outline-none"
             />
             <DialogPrimitive.Close
-              className="text-stone hover:bg-bone-d hover:text-ink rounded-input p-1"
+              // 44×44 tap target matches the Sheet's close button and
+              // every other utility icon in the buyer nav — was p-1
+              // (~24×24), too small for touch.
+              className="text-stone hover:bg-bone-d hover:text-ink rounded-input -me-2 inline-flex h-11 w-11 shrink-0 items-center justify-center"
               aria-label="Close"
             >
-              <X size={16} />
+              <X size={18} />
             </DialogPrimitive.Close>
           </form>
 

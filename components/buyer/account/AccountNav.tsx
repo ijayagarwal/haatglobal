@@ -44,9 +44,13 @@ export function AccountNav() {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={
+                  // min-h-11 keeps the tap target at 44px on mobile (the
+                  // horizontal-scroll variant) and matches the buyer
+                  // nav's icon buttons. md+ stays at the same height
+                  // anyway because the line-height + py keeps it tall.
                   isActive
-                    ? "text-ink bg-bone-d/60 inline-flex w-full items-center gap-2 whitespace-nowrap px-4 py-2 text-body-sm md:rounded-xs"
-                    : "text-stone hover:text-ink hover:bg-bone-d inline-flex w-full items-center gap-2 whitespace-nowrap px-4 py-2 text-body-sm transition-colors md:rounded-xs"
+                    ? "text-ink bg-bone-d/60 inline-flex min-h-11 w-full items-center gap-2 whitespace-nowrap px-4 py-2.5 text-body-sm md:rounded-xs"
+                    : "text-stone hover:text-ink hover:bg-bone-d inline-flex min-h-11 w-full items-center gap-2 whitespace-nowrap px-4 py-2.5 text-body-sm transition-colors md:rounded-xs"
                 }
               >
                 <item.icon size={16} weight="light" />

@@ -70,7 +70,10 @@ export function SheetContent({
         {showClose && (
           <DialogPrimitive.Close
             className={cn(
-              "absolute end-4 top-4 rounded-input p-1 text-stone",
+              "absolute end-3 top-3 rounded-input text-stone",
+              // 44×44 tap target — was p-1 (~24×24), which is below
+              // Apple HIG (44pt) and Material (48dp) minimums on touch.
+              "inline-flex h-11 w-11 items-center justify-center",
               "hover:bg-bone-d hover:text-ink transition-colors",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder",
             )}
@@ -117,7 +120,15 @@ export function SheetBody({ className, ...rest }: ComponentPropsWithoutRef<"div"
 export function SheetFooter({ className, ...rest }: ComponentPropsWithoutRef<"div">) {
   return (
     <div
-      className={cn("border-mist border-t px-6 py-5 flex flex-col gap-2", className)}
+      className={cn(
+        // Bottom padding adds env(safe-area-inset-bottom) on top of the
+        // visual 20px so the footer buttons (Checkout, View cart, etc.)
+        // clear the iPhone home indicator. Inline calc rather than the
+        // pb-safe-bar utility because the bar variant pads to 12px
+        // (denser); the sheet footer keeps the 20px py-5 rhythm.
+        "border-mist border-t px-6 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0))] flex flex-col gap-2",
+        className,
+      )}
       {...rest}
     />
   );
