@@ -14,6 +14,7 @@
  */
 
 import { Minus, Plus, X } from "@phosphor-icons/react";
+import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart/store";
 import type { CartLineView } from "@/lib/cart/view-types";
@@ -38,16 +39,10 @@ export function CartLineRow({ line, currency }: { line: CartLineView; currency: 
     <li className="border-mist flex gap-4 border-b py-5 last:border-b-0 last:pb-0">
       <Link
         href={`/products/${line.slug}`}
-        className="border-mist bg-bone-d aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xs border"
+        className="border-mist bg-bone-d relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xs border"
       >
         {line.primaryPhotoUrl ? (
-          // biome-ignore lint/performance/noImgElement: Supabase Storage public URL; Next/Image remote patterns land in P6
-          <img
-            src={line.primaryPhotoUrl}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
+          <Image src={line.primaryPhotoUrl} alt="" fill sizes="96px" className="object-cover" />
         ) : null}
       </Link>
 

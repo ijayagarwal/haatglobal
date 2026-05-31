@@ -87,6 +87,34 @@ struck through are done.
   per-buyer pricing). Optimise the *editorial* pages later via Partial
   Prerendering (static shell + dynamic currency holes) OR read the footer
   picker's value client-side. → **P6.C021-025** (perf budgets)
+- [ ] **Lighthouse CI** — wire a CI step that runs Lighthouse against `/`,
+  `/products/[slug]`, `/c/handwoven-textiles`, `/search`, `/cart`,
+  `/checkout`, `/orders/[orderNumber]` and fails on perf < 90 / a11y < 95
+  / CLS > 0.1. P3.C091 moved the buyer-surface images to next/image (AVIF
+  first, WebP second, `priority` on the LCP-critical product gallery +
+  homepage hero); the real numbers need a runner. → **P6.C021-025**
+- [ ] **Bundle analyzer pass** — Next 16 + Tailwind 4 + Radix Dialog +
+  Phosphor SSR icons + Zustand should ship a small client bundle, but
+  worth measuring at least once. P3.C092 deferred dynamic-import of
+  SearchPalette / CartDrawer / CurrencyPicker until we have evidence
+  they're worth the indirection. → **P6.C022**
+- [ ] **next/image migration for seller surfaces** — P3.C091 covered every
+  buyer-visible `<img>` (ProductCard, ProductGallery, ArtisanCard,
+  ArtisanStrip, FromTheMaker, CartLineRow, CartDrawer, CheckoutSummary,
+  /account/wishlist, /orders/[orderNumber], /sellers/[slug]). Seller-side
+  photos (PhotoUploader, StoryPhotoUploader, ListingReviewForm, admin
+  review queue, /seller/listings) still use raw `<img>` because they
+  upload-then-display blob URLs / signed URLs that don't fit next/image's
+  remote patterns cleanly. Worth a follow-up when those upload paths
+  hit a real CDN. → **P6.C091**
+
+## Accessibility
+- [ ] **axe-core automated a11y** in CI — Vitest + Playwright are wired;
+  axe itself isn't. P3.C093/094 stood in with a manual sweep (semantic
+  HTML throughout, Radix Dialog for cart drawer + search palette =
+  focus trap + ESC for free, focus-visible:outline on every interactive,
+  labels + aria-labels on every form field). Automate the audit so
+  regressions are caught at PR time. → **P6.C026-030**
 
 ## Testing
 - [ ] **axe-core automated a11y** in CI — Vitest + Playwright are wired (P1.C086-090),

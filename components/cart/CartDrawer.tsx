@@ -21,6 +21,7 @@
  * inert background all come for free.
  */
 
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import {
@@ -138,14 +139,8 @@ function CartLineThumb({ item }: { item: CartItem }) {
     return <div className="border-mist bg-bone-d aspect-[4/5] w-16 shrink-0 rounded-xs border" />;
   }
   return (
-    <div className="border-mist bg-paper aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xs border">
-      {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL; Next/Image remote patterns land in P6 */}
-      <img
-        src={item.displayPhotoUrl}
-        alt=""
-        loading="lazy"
-        className="h-full w-full object-cover"
-      />
+    <div className="border-mist bg-paper relative aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xs border">
+      <Image src={item.displayPhotoUrl} alt="" fill sizes="64px" className="object-cover" />
     </div>
   );
 }

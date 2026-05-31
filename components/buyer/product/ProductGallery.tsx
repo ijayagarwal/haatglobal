@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 /**
  * <ProductGallery /> — Design System v2 §09 B-02 gallery.
  *
@@ -47,14 +49,15 @@ export function ProductGallery({
           <figure
             // biome-ignore lint/suspicious/noArrayIndexKey: photo URLs may repeat across rows during draft churn — index disambiguates safely for a tiny list
             key={`d-${p.url}-${i}`}
-            className="border-mist bg-paper aspect-[4/5] overflow-hidden rounded-card border"
+            className="border-mist bg-paper relative aspect-[4/5] overflow-hidden rounded-card border"
           >
-            {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL — Next/Image remote patterns land in P6 */}
-            <img
+            <Image
               src={p.url}
               alt={p.alt || `${productTitle} — photo ${i + 1}`}
-              className="h-full w-full object-cover"
-              loading={i === 0 ? "eager" : "lazy"}
+              fill
+              sizes="(min-width: 1280px) 720px, 58vw"
+              priority={i === 0}
+              className="object-cover"
             />
           </figure>
         ))}
@@ -69,12 +72,13 @@ export function ProductGallery({
               key={`m-${p.url}-${i}`}
               className="border-mist bg-paper relative aspect-[4/5] w-[88vw] shrink-0 snap-center overflow-hidden rounded-card border"
             >
-              {/* biome-ignore lint/performance/noImgElement: same as desktop variant */}
-              <img
+              <Image
                 src={p.url}
                 alt={p.alt || `${productTitle} — photo ${i + 1}`}
-                className="h-full w-full object-cover"
-                loading={i === 0 ? "eager" : "lazy"}
+                fill
+                sizes="88vw"
+                priority={i === 0}
+                className="object-cover"
               />
               {photos.length > 1 && (
                 <span className="bg-ink/70 text-paper absolute bottom-3 start-3 rounded-xs px-2 py-0.5 text-caption font-mono">

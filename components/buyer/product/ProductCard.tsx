@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
@@ -56,14 +57,14 @@ export function ProductCard({
   return (
     <article className="group flex flex-col">
       <div className="border-mist bg-paper rounded-card relative mb-4 aspect-[4/5] overflow-hidden border">
-        <Link href={href} className="block h-full w-full">
+        <Link href={href} className="relative block h-full w-full">
           {item.primaryPhoto ? (
-            // biome-ignore lint/performance/noImgElement: Supabase Storage / external URL — Next/Image remote patterns land in P6
-            <img
+            <Image
               src={item.primaryPhoto.url}
               alt={item.primaryPhoto.alt}
-              loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              fill
+              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             />
           ) : (
             <div className="bg-bone-d flex h-full w-full items-center justify-center">

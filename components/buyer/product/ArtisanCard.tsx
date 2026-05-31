@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { makeArtisanExcerpt } from "@/lib/buyer/artisan-excerpt";
@@ -46,12 +47,12 @@ export function ArtisanCard({ input }: { input: ArtisanCardInput }) {
       {/* Portrait — 4:5 on mobile, full height on desktop */}
       <div className="border-mist relative aspect-[4/5] md:aspect-auto md:min-h-[320px] md:border-e">
         {input.portraitUrl ? (
-          // biome-ignore lint/performance/noImgElement: Supabase Storage public URL; Next/Image remote patterns land in P6
-          <img
+          <Image
             src={input.portraitUrl}
             alt={`Portrait of ${input.sellerName}`}
-            className="h-full w-full object-cover"
-            loading="lazy"
+            fill
+            sizes="(min-width: 768px) 40vw, 100vw"
+            className="object-cover"
           />
         ) : (
           <div className="bg-bone-d flex h-full w-full items-center justify-center px-6 text-center">

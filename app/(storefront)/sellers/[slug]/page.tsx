@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { TrustStrip } from "@/components/buyer/seller/TrustStrip";
@@ -139,12 +140,12 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
                 key={p.path}
                 className="border-mist bg-bone-d relative aspect-[4/5] overflow-hidden rounded-card border"
               >
-                {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL, Next/Image needs remote pattern wiring (P6) */}
-                <img
+                <Image
                   src={storyPublicUrl(p.path)}
                   alt={p.alt ?? ""}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
+                  fill
+                  sizes="(min-width: 1024px) 33vw, 50vw"
+                  className="object-cover"
                 />
               </figure>
             ))}

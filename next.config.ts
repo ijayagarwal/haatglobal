@@ -41,6 +41,26 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "2mb",
     },
   },
+  /**
+   * next/image remote sources (P3.C091).
+   *
+   *   • {project}.supabase.co — public storage buckets (products, story,
+   *     kyc) that the buyer surface reads from.
+   *   • picsum.photos — placeholder hero photos used by the seed scripts
+   *     until real product photography is shot.
+   *
+   * AVIF first, WebP second — modern browsers get the smaller format
+   * automatically; older clients fall back to the upload-original. Next
+   * caches the converted variants on first hit; cold-start is one
+   * conversion per (src × width).
+   */
+  images: {
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
+      { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
+    ],
+  },
 };
 
 export default nextConfig;

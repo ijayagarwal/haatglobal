@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 /**
@@ -36,12 +37,12 @@ export function FromTheMaker({
     >
       <div className="border-mist bg-bone-d relative aspect-square w-16 shrink-0 overflow-hidden rounded-pill border">
         {portraitUrl ? (
-          // biome-ignore lint/performance/noImgElement: external/Supabase URL; Next/Image remote patterns land in P6
-          <img
+          <Image
             src={portraitUrl}
             alt={`${sellerName}'s portrait`}
-            loading="lazy"
-            className="h-full w-full object-cover"
+            fill
+            sizes="64px"
+            className="object-cover"
           />
         ) : (
           <span className="text-stone text-caption absolute inset-0 flex items-center justify-center text-center uppercase tracking-[1px]">

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { WishlistMoveToCart } from "@/components/buyer/wishlist/WishlistMoveToCart";
 import { WishlistRemoveButton } from "@/components/buyer/wishlist/WishlistRemoveButton";
@@ -55,15 +56,15 @@ export default async function WishlistPage() {
             <li key={item.id} className="border-mist bg-paper rounded-card flex gap-5 border p-5">
               <Link
                 href={`/products/${item.productSlug}`}
-                className="border-mist bg-bone-d aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xs border"
+                className="border-mist bg-bone-d relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-xs border"
               >
                 {item.primaryPhotoUrl ? (
-                  // biome-ignore lint/performance/noImgElement: Supabase Storage public URL; Next/Image remote patterns land in P6
-                  <img
+                  <Image
                     src={item.primaryPhotoUrl}
                     alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover"
+                    fill
+                    sizes="96px"
+                    className="object-cover"
                   />
                 ) : null}
               </Link>

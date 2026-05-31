@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FromTheMaker } from "@/components/buyer/orders/FromTheMaker";
@@ -221,14 +222,14 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
                     key={line.id}
                     className="border-mist flex gap-4 border-b py-4 last:border-b-0 last:pb-0"
                   >
-                    <div className="border-mist bg-bone-d aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xs border">
+                    <div className="border-mist bg-bone-d relative aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xs border">
                       {line.photoUrlSnapshot ? (
-                        // biome-ignore lint/performance/noImgElement: snapshot URL; Next/Image remote patterns land in P6
-                        <img
+                        <Image
                           src={line.photoUrlSnapshot}
                           alt=""
-                          loading="lazy"
-                          className="h-full w-full object-cover"
+                          fill
+                          sizes="64px"
+                          className="object-cover"
                         />
                       ) : null}
                     </div>

@@ -12,6 +12,7 @@
  *     a buyer who lands on /checkout without items has a clear next step.
  */
 
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import type { CartView } from "@/lib/cart/view-types";
@@ -60,14 +61,14 @@ export function CheckoutSummary({
           {view.bundles.flatMap((b) =>
             b.lines.map((l) => (
               <li key={l.key} className="flex items-center gap-3">
-                <div className="border-mist bg-bone-d aspect-[4/5] w-12 shrink-0 overflow-hidden rounded-xs border">
+                <div className="border-mist bg-bone-d relative aspect-[4/5] w-12 shrink-0 overflow-hidden rounded-xs border">
                   {l.primaryPhotoUrl ? (
-                    // biome-ignore lint/performance/noImgElement: Supabase Storage public URL; Next/Image remote patterns land in P6
-                    <img
+                    <Image
                       src={l.primaryPhotoUrl}
                       alt=""
-                      loading="lazy"
-                      className="h-full w-full object-cover"
+                      fill
+                      sizes="48px"
+                      className="object-cover"
                     />
                   ) : null}
                 </div>

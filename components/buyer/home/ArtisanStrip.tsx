@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { HomepageArtisan } from "@/lib/buyer/homepage";
 
@@ -40,12 +41,12 @@ export function ArtisanStrip({ artisans }: { artisans: HomepageArtisan[] }) {
             <Link href={`/sellers/${a.slug}`} className="group block">
               <div className="border-mist bg-bone-d rounded-card relative mb-4 aspect-[4/5] overflow-hidden border">
                 {a.portraitUrl ? (
-                  // biome-ignore lint/performance/noImgElement: external/Supabase URL; Next/Image remote patterns land in P6
-                  <img
+                  <Image
                     src={a.portraitUrl}
                     alt={`Portrait of ${a.name}`}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    fill
+                    sizes="(min-width: 768px) 300px, (min-width: 640px) 44vw, 78vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 ) : (
                   <span className="text-stone text-caption absolute inset-0 flex items-center justify-center text-center uppercase tracking-[1.5px]">
