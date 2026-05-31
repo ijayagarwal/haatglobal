@@ -1,10 +1,11 @@
 # Payment providers — setup + swap
 
-> **Status (2026-06):** Mock provider is the default. Razorpay International
-> (test mode) and Stripe (test mode) are both wired and ready to receive
-> credentials — either can be activated via `PAYMENT_PROVIDER=razorpay` or
-> `PAYMENT_PROVIDER=stripe`. PayPal + Apple Pay + Google Pay land in
-> P4.C011-015. RazorpayX payouts in P4.C021-025.
+> **Status (2026-06):** Mock provider is the default. Razorpay International,
+> Stripe, and PayPal are all wired (test/sandbox mode) — switch between them
+> via `PAYMENT_PROVIDER`. Apple Pay + Google Pay surface automatically inside
+> the active provider's UI (Stripe Payment Element + Razorpay hosted modal +
+> PayPal Smart Button) — no separate haat integration needed; documented
+> below. RazorpayX payouts in P4.C021-025.
 
 ## Architecture (the seam, not the wires)
 
@@ -20,6 +21,7 @@ lib/integrations/payment/
   mock.ts         MockPaymentProvider (Stripe-shaped; deterministic test cards)
   razorpay.ts     RazorpayProvider (real test/live mode)
   stripe.ts       StripeProvider (real test/live mode)
+  paypal.ts       PayPalProvider (sandbox/live mode)
 ```
 
 The factory picks based on `PAYMENT_PROVIDER` env. Any UI / server-action
@@ -135,10 +137,80 @@ form automatically.
 
 Any future expiry works; CVC can be any 3 digits.
 
-## Choosing between Razorpay and Stripe
+## PayPal — first-time setup
 
-Both providers ship the same `PaymentProvider` contract and the same
-`/checkout` surface — picking one over the other is a deployment
+1. **Sign up on the PayPal Developer site** at <https://developer.paypal.com>.
+   You'll need a regular PayPal account first — the developer dashboard
+   is layered on top of it.
+
+2. **Create a Sandbox app.** Apps & Credentials → Sandbox → Create App.
+   - Name the app (e.g. "haat-sandbox").
+   - PayPal generates a Client ID and a Secret. Copy both before navigating
+     away — Secret only shows once unless you regenerate.
+   - Client ID → `PAYPAL_CLIENT_ID` **and** `NEXT_PUBLIC_PAYPAL_CLIENT_ID`
+     (same value; the public copy is consumed by the Smart Button SDK).
+   - Secret → `PAYPAL_CLIENT_SECRET`.
+
+3. **Configure the webhook.** From the same app page → Add Webhook.
+   - URL: `{NEXT_PUBLIC_APP_URL}/api/v1/webhooks/paypal`. Use ngrok or
+     cloudflared for local dev.
+   - Event types to subscribe to:
+     - `PAYMENT.CAPTURE.COMPLETED`
+     - `PAYMENT.CAPTURE.DENIED`
+     - `CHECKOUT.ORDER.APPROVED`
+   - PayPal returns a webhook id (`WH-…`) on save → `PAYPAL_WEBHOOK_ID`.
+   - PayPal's webhook signatures are cert-based, not HMAC — the handler
+     calls PayPal's `verify-webhook-signature` API with the webhook id +
+     the inbound headers + the raw body. Failures return 401.
+
+4. **Flip the env switch.**
+   ```sh
+   # .env.local
+   PAYMENT_PROVIDER=paypal
+   PAYPAL_ENV=sandbox
+   PAYPAL_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   PAYPAL_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   PAYPAL_WEBHOOK_ID=WH-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   NEXT_PUBLIC_PAYPAL_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   ```
+
+5. **Restart `npm run dev`.** The Payment section on /checkout swaps the
+   haat card form for a PayPal Smart Button. On click the buyer
+   authorises in PayPal's modal (or a redirect to paypal.com if the
+   browser blocks the iframe); on approval the server captures the
+   payment and books the order.
+
+## PayPal sandbox test buyer
+
+PayPal creates a personal test buyer for every sandbox app —
+Sandbox → Accounts in the developer dashboard. Default password is
+shown; use that buyer to log in inside the PayPal modal.
+
+## Apple Pay + Google Pay
+
+You don't integrate Apple Pay or Google Pay directly — they surface
+automatically inside the active provider's UI when the buyer's device
+supports them:
+
+- **Stripe Payment Element**: `automatic_payment_methods.enabled = true`
+  (the haat StripeProvider sets this for every PaymentIntent) makes
+  Stripe render an Apple Pay or Google Pay tab on supported devices +
+  domains. Apple Pay specifically requires HTTPS + domain verification
+  via a file Stripe hosts; the dashboard walks through it.
+- **Razorpay Checkout**: Apple Pay + Google Pay light up automatically
+  on supported devices when the merchant account has them enabled
+  (Razorpay dashboard → Account & Settings → Payment Methods).
+- **PayPal Smart Button**: shows a PayPal button + a Pay Later button;
+  Apple Pay surfaces alongside if the merchant account is enrolled.
+
+When `PAYMENT_PROVIDER=mock` none of those surface — the haat card
+form is the only path. The wallet row at the top of the Payment
+section is honest about this state.
+
+## Choosing between Razorpay, Stripe, and PayPal
+
+All three providers ship the same `PaymentProvider` contract and the
+same `/checkout` surface — picking one over the other is a deployment
 decision:
 
 - **Razorpay International**: best when the seller side settles in INR
@@ -147,6 +219,10 @@ decision:
 - **Stripe**: best for North American + EU buyers — broader card
   network coverage, Apple Pay / Google Pay built-in via Payment Element,
   Stripe Tax integration available later.
+- **PayPal**: best when the audience already has PayPal balances + when
+  the merchant wants Pay Later (Pay in 4 / installments) as a buy-now
+  option. Lower friction for one-tap returning PayPal buyers, no card
+  data ever in the checkout flow.
 
 The A/B routing path (`STRIPE_ROUTE_PCT`) is an open route per spec for
 gradual rollouts; not wired in this stretch.

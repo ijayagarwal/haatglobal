@@ -30,6 +30,7 @@ import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
 import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
 import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
+import { PayPalCheckoutSlot } from "@/components/buyer/checkout/PayPalCheckoutSlot";
 import { RazorpayCheckoutNotice } from "@/components/buyer/checkout/RazorpayCheckoutNotice";
 import { ShippingOptionCards } from "@/components/buyer/checkout/ShippingOptionCards";
 import { StripePaymentSlot } from "@/components/buyer/checkout/StripePaymentSlot";
@@ -82,13 +83,20 @@ export function CheckoutView({
   initialCountry,
   buyerCurrency,
   paymentProvider,
+  paypalPublicClientId,
+  paypalEnv,
 }: {
   initialCountry: CheckoutCountry;
   buyerCurrency: Currency;
   /** Resolved server-side from PAYMENT_PROVIDER env. Drives whether the
    *  payment section renders the haat card form (mock), the Razorpay
-   *  notice + hosted modal, or the Stripe Payment Element. */
-  paymentProvider: "mock" | "razorpay" | "stripe";
+   *  notice + hosted modal, the Stripe Payment Element, or the PayPal
+   *  Smart Button. */
+  paymentProvider: "mock" | "razorpay" | "stripe" | "paypal";
+  /** Public client id for the PayPal Smart Button SDK. Only meaningful
+   *  when paymentProvider === "paypal"; the page passes null otherwise. */
+  paypalPublicClientId: string | null;
+  paypalEnv: "sandbox" | "live";
 }) {
   const items = useCart((s) => s.items);
   const count = useCartCount();
@@ -178,11 +186,11 @@ export function CheckoutView({
       startPay(() => runRazorpayFlow(checkoutResult.data));
       return;
     }
-    if (paymentProvider === "stripe") {
-      // Stripe Elements is mounted inline below by StripePaymentSlot;
-      // the buyer's primary "Pay" action lives on that surface, not
-      // the summary's button. The summary CTA just scrolls there to
-      // make the affordance obvious.
+    if (paymentProvider === "stripe" || paymentProvider === "paypal") {
+      // Stripe Elements + PayPal Smart Button are mounted inline below
+      // — the buyer's primary "Pay" action lives on those surfaces,
+      // not the summary's button. The summary CTA just scrolls there
+      // to make the affordance obvious.
       document.getElementById("payment-slot")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
@@ -410,22 +418,29 @@ export function CheckoutView({
                 ? "Razorpay International handles the payment securely. Held in escrow until you confirm delivery."
                 : paymentProvider === "stripe"
                   ? "Stripe handles the payment securely. Held in escrow until you confirm delivery."
-                  : "Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is held in escrow until you confirm delivery."}
+                  : paymentProvider === "paypal"
+                    ? "PayPal handles the payment securely. Held in escrow until you confirm delivery."
+                    : "Mocked provider today — real Razorpay International / Stripe / PayPal land in Phase 4. Payment is held in escrow until you confirm delivery."}
             </p>
             {paymentProvider === "razorpay" ? (
-              // Razorpay flow doesn't render a card form — the Pay
-              // button in the summary (desktop) / mobile bar opens the
-              // hosted widget. This panel just sets expectations.
               <RazorpayCheckoutNotice />
             ) : paymentProvider === "stripe" ? (
-              // Stripe Elements mounts inline; the buyer's primary
-              // "Pay" action lives on this surface (the summary's CTA
-              // just scrolls them down here on tap).
               <StripePaymentSlot
                 view={view}
                 values={values}
                 validate={validateAddressOnly}
                 onConfirmed={onStripeConfirmed}
+              />
+            ) : paymentProvider === "paypal" && paypalPublicClientId ? (
+              // PayPal's Smart Button mounts inline; the buyer's
+              // primary "Pay" action lives on the PayPal button itself
+              // (the summary's CTA scrolls them down here).
+              <PayPalCheckoutSlot
+                view={view}
+                values={values}
+                validate={validateAddressOnly}
+                publicClientId={paypalPublicClientId}
+                paypalEnv={paypalEnv}
               />
             ) : (
               <PaymentForm

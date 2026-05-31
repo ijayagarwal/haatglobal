@@ -1,6 +1,7 @@
 import Script from "next/script";
 import { CheckoutView } from "@/components/buyer/checkout/CheckoutView";
 import { CHECKOUT_COUNTRIES, type CheckoutCountry } from "@/lib/checkout/schema";
+import { env } from "@/lib/env";
 import { activePaymentProviderName } from "@/lib/integrations/payment";
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -48,6 +49,10 @@ export default async function CheckoutPage() {
         initialCountry={initialCountry}
         buyerCurrency={currency}
         paymentProvider={paymentProvider}
+        paypalPublicClientId={
+          paymentProvider === "paypal" ? (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? null) : null
+        }
+        paypalEnv={env.PAYPAL_ENV}
       />
     </main>
   );

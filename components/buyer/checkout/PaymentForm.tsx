@@ -142,7 +142,9 @@ function WalletRow() {
         <WalletButton label="PayPal" />
       </div>
       <p className="text-caption text-stone mt-2">
-        Wallets light up with Razorpay International (P4) — disabled today.
+        Apple Pay + Google Pay surface inside the active provider on supported devices (Stripe
+        Payment Element, Razorpay Checkout, PayPal Smart Button). The haat-side wallet row stays
+        disabled under the mock provider.
       </p>
     </div>
   );

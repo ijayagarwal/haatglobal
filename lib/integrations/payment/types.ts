@@ -101,7 +101,7 @@ export type WebhookVerification =
   | { ok: false; reason: "bad_signature" | "stale" | "malformed" };
 
 export interface PaymentProvider {
-  readonly name: "mock" | "razorpay" | "stripe";
+  readonly name: "mock" | "razorpay" | "stripe" | "paypal";
   createIntent(input: CreateIntentInput): Promise<PaymentIntent>;
   confirmIntent(input: ConfirmIntentInput): Promise<ConfirmIntentResult>;
   /**

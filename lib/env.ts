@@ -19,7 +19,8 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 
 const providerEnum = z.enum(["mock", "real"]);
-const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe"]);
+const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe", "paypal"]);
+const paypalEnvEnum = z.enum(["sandbox", "live"]);
 
 const serverSchema = z
   .object({
@@ -79,6 +80,21 @@ const serverSchema = z
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+
+    // PayPal (P4.C011). Sandbox is the test environment; live is prod.
+    // The webhook ID is required for signature verification (PayPal's
+    // verify-webhook-signature API needs it; HMAC isn't enough here).
+    //
+    // - PAYPAL_CLIENT_ID: public-ish; pairs with NEXT_PUBLIC_PAYPAL_CLIENT_ID
+    //   below for the client-side Smart Button.
+    // - PAYPAL_CLIENT_SECRET: private; signs the OAuth token exchange.
+    // - PAYPAL_WEBHOOK_ID: required at webhook verification time.
+    // - PAYPAL_ENV: sandbox (test) or live (prod). Picks the API host.
+    PAYPAL_CLIENT_ID: z.string().optional(),
+    PAYPAL_CLIENT_SECRET: z.string().optional(),
+    PAYPAL_WEBHOOK_ID: z.string().optional(),
+    PAYPAL_ENV: paypalEnvEnum.default("sandbox"),
+    NEXT_PUBLIC_PAYPAL_CLIENT_ID: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     function require(provider: typeof data.PAYMENT_PROVIDER, keys: Array<keyof typeof data>) {
@@ -104,6 +120,12 @@ const serverSchema = z
       "STRIPE_WEBHOOK_SECRET",
       "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
     ]);
+    require("paypal", [
+      "PAYPAL_CLIENT_ID",
+      "PAYPAL_CLIENT_SECRET",
+      "PAYPAL_WEBHOOK_ID",
+      "NEXT_PUBLIC_PAYPAL_CLIENT_ID",
+    ]);
   });
 
 const clientSchema = z.object({
@@ -112,6 +134,7 @@ const clientSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().optional(),
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+  NEXT_PUBLIC_PAYPAL_CLIENT_ID: z.string().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -145,6 +168,7 @@ export const env = isServer
       NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
       NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+      NEXT_PUBLIC_PAYPAL_CLIENT_ID: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID,
     }) as ReturnType<typeof parseServerEnv>);
 
 export type Env = typeof env;
