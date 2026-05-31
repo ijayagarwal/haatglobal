@@ -30,6 +30,7 @@ import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
 import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
 import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
+import { RazorpayCheckoutNotice } from "@/components/buyer/checkout/RazorpayCheckoutNotice";
 import { ShippingOptionCards } from "@/components/buyer/checkout/ShippingOptionCards";
 import { toast } from "@/components/ui/Toaster";
 import { loadCartView } from "@/lib/cart/server-view";
@@ -37,6 +38,7 @@ import { useCart, useCartCount } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
 import { cardSchema } from "@/lib/checkout/card-schema";
 import { payCheckout } from "@/lib/checkout/pay-action";
+import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/checkout/razorpay-actions";
 import {
   buildCheckoutDefaults,
   type CheckoutCountry,
@@ -47,12 +49,45 @@ import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 import { createOrder } from "@/lib/orders/create";
 
+// Minimal shape of the Razorpay Checkout widget surface we touch.
+// Mirrors the Razorpay docs without pulling in the official npm
+// package (the surface is small + stable; a TypeError if it ever
+// changes is loud, not silent).
+type RazorpayResponse = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+type RazorpayOptions = {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description?: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+  theme?: { color?: string };
+  handler: (response: RazorpayResponse) => void;
+  modal?: { ondismiss?: () => void };
+};
+type RazorpayInstance = { open: () => void };
+declare global {
+  interface Window {
+    Razorpay?: new (opts: RazorpayOptions) => RazorpayInstance;
+  }
+}
+
 export function CheckoutView({
   initialCountry,
   buyerCurrency,
+  paymentProvider,
 }: {
   initialCountry: CheckoutCountry;
   buyerCurrency: Currency;
+  /** Resolved server-side from PAYMENT_PROVIDER env. Drives whether the
+   *  payment section renders the haat card form (mock) or the Razorpay
+   *  Checkout button. */
+  paymentProvider: "mock" | "razorpay";
 }) {
   const items = useCart((s) => s.items);
   const count = useCartCount();
@@ -106,8 +141,13 @@ export function CheckoutView({
     };
   }, [items, values.shipTo.country, buyerCurrency]);
 
-  function onSubmit() {
-    // Address + contact first.
+  /**
+   * Address-only validation, shared by the mock-flow onSubmit and the
+   * Razorpay flow's pre-modal gate. Returns true when the address
+   * passes the same schema either path goes through. Side-effects:
+   * surfaces inline errors + an error toast on failure.
+   */
+  function validateAddressOnly(): boolean {
     const checkoutResult = checkoutSchema.safeParse(values);
     if (!checkoutResult.success) {
       setShowErrors(true);
@@ -118,11 +158,27 @@ export function CheckoutView({
       }
       setErrors(flat);
       toast.error("Fix the highlighted fields above.");
-      return;
+      return false;
     }
     setErrors({});
+    return true;
+  }
 
-    // Card next.
+  function onSubmit() {
+    if (!view) return;
+    if (!validateAddressOnly()) return;
+    const checkoutResult = checkoutSchema.safeParse(values);
+    if (!checkoutResult.success) return; // narrows for TS
+
+    if (paymentProvider === "razorpay") {
+      // Razorpay opens its own hosted widget — no card form to gate
+      // against; address is the only client-side check before the
+      // modal launches.
+      startPay(() => runRazorpayFlow(checkoutResult.data));
+      return;
+    }
+
+    // Mock-provider flow — card form must pass before payment.
     const cardWithFallback = {
       ...card,
       postalCode: card.postalCode || values.shipTo.postalCode,
@@ -141,7 +197,6 @@ export function CheckoutView({
     }
     setCardErrors({});
 
-    if (!view) return;
     startPay(async () => {
       const result = await payCheckout({
         checkout: checkoutResult.data,
@@ -176,6 +231,96 @@ export function CheckoutView({
       clear();
       router.push(`/orders/${orderResult.orderNumber}`);
     });
+  }
+
+  /**
+   * Razorpay path. The widget loads via the <Script /> tag on
+   * app/(storefront)/checkout/page.tsx and lives on window.Razorpay;
+   * we open it with the server-issued order_id, then verify the
+   * widget's response signature server-side before booking the order.
+   * The whole flow is driven by the same onSubmit -> startPay path
+   * the mock uses, so the desktop summary + mobile bar Pay buttons
+   * trigger it without component-level forking.
+   */
+  async function runRazorpayFlow(parsedCheckout: CheckoutInput): Promise<void> {
+    if (!view) return;
+    if (!window.Razorpay) {
+      toast.error("Payment isn't ready yet. Wait a moment and try again.");
+      return;
+    }
+    const created = await createRazorpayOrder({
+      checkout: parsedCheckout,
+      amountMinor: view.totalMinor,
+      currency: view.currency,
+    });
+    if (!created.ok) {
+      toast.error(created.message);
+      return;
+    }
+    const RazorpayCtor = window.Razorpay;
+    if (!RazorpayCtor) {
+      toast.error("Payment isn't ready yet. Wait a moment and try again.");
+      return;
+    }
+    const rz = new RazorpayCtor({
+      key: created.razorpayKeyId,
+      order_id: created.razorpayOrderId,
+      amount: created.amountMinor,
+      currency: created.currency,
+      name: "haat",
+      description: `${items.length} ${items.length === 1 ? "piece" : "pieces"} · made in India`,
+      prefill: {
+        email: created.buyerEmail,
+        contact: created.buyerPhone ?? undefined,
+        name: created.buyerName,
+      },
+      // Brand-match the modal's primary action so it isn't a stock blue.
+      theme: { color: "#14110C" },
+      handler: (response) => {
+        void completeRazorpayPayment(response, parsedCheckout);
+      },
+      modal: {
+        // Quiet dismiss — same UX as Stripe / PayPal close-without-pay.
+        ondismiss: () => {},
+      },
+    });
+    rz.open();
+  }
+
+  async function completeRazorpayPayment(
+    response: RazorpayResponse,
+    parsedCheckout: CheckoutInput,
+  ): Promise<void> {
+    if (!view) return;
+    const verified = await verifyRazorpayPayment({
+      razorpayOrderId: response.razorpay_order_id,
+      razorpayPaymentId: response.razorpay_payment_id,
+      razorpaySignature: response.razorpay_signature,
+    });
+    if (!verified.ok) {
+      toast.error(verified.message);
+      return;
+    }
+    const orderResult = await createOrder({
+      paymentIntentId: verified.paymentIntentId,
+      paymentProvider: "razorpay",
+      buyerCountry: parsedCheckout.shipTo.country,
+      buyerCurrency: view.currency,
+      buyerEmail: parsedCheckout.contact.email,
+      buyerPhone: parsedCheckout.contact.phone || undefined,
+      shipTo: parsedCheckout.shipTo,
+      lines: items.map((i) => ({
+        productId: i.productId,
+        variantId: i.variantId,
+        qty: i.quantity,
+      })),
+    });
+    if (!orderResult.ok) {
+      toast.error(orderResult.message);
+      return;
+    }
+    clear();
+    router.push(`/orders/${orderResult.orderNumber}`);
   }
 
   // Resolve the Standard-option label + ETA from the summary's first bundle
@@ -220,16 +365,24 @@ export function CheckoutView({
           <section>
             <h2 className="font-serif text-h3 mb-1">Payment</h2>
             <p className="text-body-sm text-stone mb-5">
-              Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment
-              is held in escrow until you confirm delivery.
+              {paymentProvider === "razorpay"
+                ? "Razorpay International handles the payment securely. Held in escrow until you confirm delivery."
+                : "Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is held in escrow until you confirm delivery."}
             </p>
-            <PaymentForm
-              values={card}
-              errors={cardErrors}
-              onChange={setCard}
-              showErrors={showErrors}
-              prefillPostalCode={values.shipTo.postalCode}
-            />
+            {paymentProvider === "razorpay" ? (
+              // Razorpay flow doesn't render a card form — the Pay
+              // button in the summary (desktop) / mobile bar opens the
+              // hosted widget. This panel just sets expectations.
+              <RazorpayCheckoutNotice />
+            ) : (
+              <PaymentForm
+                values={card}
+                errors={cardErrors}
+                onChange={setCard}
+                showErrors={showErrors}
+                prefillPostalCode={values.shipTo.postalCode}
+              />
+            )}
           </section>
         </div>
 
