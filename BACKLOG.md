@@ -42,6 +42,12 @@ struck through are done.
   full /cart-page + login-merge path lands)
 
 ## Security / data integrity
+- [ ] **/account/security active-sessions list** — Supabase's
+  `auth.admin.listSessionsByUser` requires the service-role key on the
+  server; the per-device sessions UI + revoke-one-session action are
+  bigger than fit P3.C088's stretch. The "sign out everywhere" button
+  ships now and covers the only real risk in the meantime (revoke every
+  refresh token if account is suspected compromised). → **P6.C056-060**
 - [ ] **auth.users FK + ON DELETE CASCADE** — `public.users.id` currently has no
   ORM-level FK to `auth.users` (Drizzle would try to manage the auth schema).
   Add a hand-written constraint/trigger so deleting an auth user purges the
