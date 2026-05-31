@@ -19,7 +19,7 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 
 const providerEnum = z.enum(["mock", "real"]);
-const paymentProviderEnum = z.enum(["mock", "razorpay"]);
+const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe"]);
 
 const serverSchema = z
   .object({
@@ -66,27 +66,44 @@ const serverSchema = z
     RAZORPAY_KEY_SECRET: z.string().optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
     NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().optional(),
+
+    // Stripe (P4.C006). Same gating pattern as Razorpay — optional in
+    // dev with PAYMENT_PROVIDER=mock; promoted to required by the
+    // superRefine below when PAYMENT_PROVIDER=stripe.
+    //
+    // - STRIPE_SECRET_KEY: private; signs PaymentIntent API requests.
+    // - STRIPE_WEBHOOK_SECRET: private; verifies the Stripe-Signature
+    //   header on inbound webhook POSTs at /api/v1/webhooks/stripe.
+    // - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: public; consumed by the
+    //   client-side Stripe Elements widget.
+    STRIPE_SECRET_KEY: z.string().optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().optional(),
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.PAYMENT_PROVIDER !== "razorpay") return;
-    // When the real provider is selected, all four credential fields must
-    // be present. Each missing key gets its own issue so the boot error
-    // names every gap at once rather than dripping one fix at a time.
-    const required: Array<keyof typeof data> = [
+    function require(provider: typeof data.PAYMENT_PROVIDER, keys: Array<keyof typeof data>) {
+      if (data.PAYMENT_PROVIDER !== provider) return;
+      for (const key of keys) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when PAYMENT_PROVIDER=${provider}`,
+          });
+        }
+      }
+    }
+    require("razorpay", [
       "RAZORPAY_KEY_ID",
       "RAZORPAY_KEY_SECRET",
       "RAZORPAY_WEBHOOK_SECRET",
       "NEXT_PUBLIC_RAZORPAY_KEY_ID",
-    ];
-    for (const key of required) {
-      if (!data[key]) {
-        ctx.addIssue({
-          code: "custom",
-          path: [key],
-          message: `${key} is required when PAYMENT_PROVIDER=razorpay`,
-        });
-      }
-    }
+    ]);
+    require("stripe", [
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
+    ]);
   });
 
 const clientSchema = z.object({
@@ -94,6 +111,7 @@ const clientSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().optional(),
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -126,6 +144,7 @@ export const env = isServer
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
       NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
     }) as ReturnType<typeof parseServerEnv>);
 
 export type Env = typeof env;

@@ -1,8 +1,10 @@
 # Payment providers — setup + swap
 
 > **Status (2026-06):** Mock provider is the default. Razorpay International
-> (test mode) is wired and ready to receive credentials. Stripe ships in
-> P4.C006-010. RazorpayX payouts in P4.C021-025.
+> (test mode) and Stripe (test mode) are both wired and ready to receive
+> credentials — either can be activated via `PAYMENT_PROVIDER=razorpay` or
+> `PAYMENT_PROVIDER=stripe`. PayPal + Apple Pay + Google Pay land in
+> P4.C011-015. RazorpayX payouts in P4.C021-025.
 
 ## Architecture (the seam, not the wires)
 
@@ -17,6 +19,7 @@ lib/integrations/payment/
   index.ts        factory — getPaymentProvider() returns the active impl
   mock.ts         MockPaymentProvider (Stripe-shaped; deterministic test cards)
   razorpay.ts     RazorpayProvider (real test/live mode)
+  stripe.ts       StripeProvider (real test/live mode)
 ```
 
 The factory picks based on `PAYMENT_PROVIDER` env. Any UI / server-action
@@ -81,6 +84,72 @@ Set `PAYMENT_PROVIDER=mock` and restart. The mock's deterministic test
 cards (`4242 4242 4242 4242` succeeds, etc.) are documented in
 `lib/integrations/payment/mock.ts`. The UI swaps back to the haat card
 form automatically.
+
+## Stripe — first-time setup
+
+1. **Sign up for a Stripe account** at <https://dashboard.stripe.com> (or sign
+   in if you already have one). The test mode is built-in — no extra app.
+
+2. **Toggle to Test mode** in the dashboard top-right. Production keys are
+   gated behind business verification + tax info; test mode keys are
+   immediate.
+
+3. **Copy the API keys.** Developers → API keys.
+   - `pk_test_…` (Publishable key) → `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+   - `sk_test_…` (Secret key) → `STRIPE_SECRET_KEY`. Click "Reveal test key"
+     to copy. Stripe rotates this on demand from the same screen.
+
+4. **Configure the webhook.** Developers → Webhooks → Add endpoint.
+   - URL: `{NEXT_PUBLIC_APP_URL}/api/v1/webhooks/stripe`. Use ngrok or
+     cloudflared for local dev.
+   - Events to listen for: `payment_intent.succeeded`,
+     `payment_intent.payment_failed`, `payment_intent.canceled`.
+   - Stripe shows the signing secret (`whsec_…`) on creation — copy it
+     into `STRIPE_WEBHOOK_SECRET`. The handler verifies every POST with
+     this secret using Stripe's HMAC-SHA256 + timestamp tolerance
+     scheme (replays >5 min old are rejected as stale).
+
+5. **Flip the env switch.**
+   ```sh
+   # .env.local
+   PAYMENT_PROVIDER=stripe
+   STRIPE_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxx
+   STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxx
+   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxx
+   ```
+   `lib/env.ts` hard-fails at boot if any of the three are empty when
+   `PAYMENT_PROVIDER=stripe`.
+
+6. **Restart `npm run dev`.** The first request to `/checkout` swaps the
+   mock card form for the Stripe Payment Element widget.
+
+## Stripe test cards
+
+| Card                  | Outcome                  |
+| --------------------- | ------------------------ |
+| `4242 4242 4242 4242` | Success                  |
+| `4000 0000 0000 9995` | Insufficient funds       |
+| `4000 0000 0000 0002` | Card declined            |
+| `4000 0000 0000 0341` | Attaches but always fails |
+| `4000 0027 6000 3184` | 3DS authentication       |
+
+Any future expiry works; CVC can be any 3 digits.
+
+## Choosing between Razorpay and Stripe
+
+Both providers ship the same `PaymentProvider` contract and the same
+`/checkout` surface — picking one over the other is a deployment
+decision:
+
+- **Razorpay International**: best when the seller side settles in INR
+  (haat's primary case) — direct INR settlement, low cross-border fees,
+  UPI / netbanking support for India-based test buyers.
+- **Stripe**: best for North American + EU buyers — broader card
+  network coverage, Apple Pay / Google Pay built-in via Payment Element,
+  Stripe Tax integration available later.
+
+The A/B routing path (`STRIPE_ROUTE_PCT`) is an open route per spec for
+gradual rollouts; not wired in this stretch.
 
 ## Local webhook testing without ngrok
 

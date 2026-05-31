@@ -47,7 +47,7 @@ export default async function CheckoutPage() {
       <CheckoutView
         initialCountry={initialCountry}
         buyerCurrency={currency}
-        paymentProvider={paymentProvider === "razorpay" ? "razorpay" : "mock"}
+        paymentProvider={paymentProvider}
       />
     </main>
   );

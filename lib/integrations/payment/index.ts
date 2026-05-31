@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import { MockPaymentProvider } from "./mock";
 import { createRazorpayProviderFromEnv } from "./razorpay-env";
+import { createStripeProviderFromEnv } from "./stripe-env";
 import type { PaymentProvider } from "./types";
 
 /**
@@ -10,8 +11,10 @@ import type { PaymentProvider } from "./types";
  *
  * - PAYMENT_PROVIDER=mock     → MockPaymentProvider (default)
  * - PAYMENT_PROVIDER=razorpay → RazorpayProvider (built from env creds)
+ * - PAYMENT_PROVIDER=stripe   → StripeProvider (built from env creds)
  *
- * Stripe (P4.C006-010) drops in here as another branch.
+ * PayPal lands in P4.C011-015 as a fourth branch — its widget runs in
+ * parallel with the active card provider rather than replacing it.
  */
 
 let singleton: PaymentProvider | null = null;
@@ -21,6 +24,9 @@ export function getPaymentProvider(): PaymentProvider {
   switch (env.PAYMENT_PROVIDER) {
     case "razorpay":
       singleton = createRazorpayProviderFromEnv();
+      break;
+    case "stripe":
+      singleton = createStripeProviderFromEnv();
       break;
     case "mock":
       singleton = new MockPaymentProvider();

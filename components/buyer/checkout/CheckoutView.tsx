@@ -32,6 +32,7 @@ import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar
 import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
 import { RazorpayCheckoutNotice } from "@/components/buyer/checkout/RazorpayCheckoutNotice";
 import { ShippingOptionCards } from "@/components/buyer/checkout/ShippingOptionCards";
+import { StripePaymentSlot } from "@/components/buyer/checkout/StripePaymentSlot";
 import { toast } from "@/components/ui/Toaster";
 import { loadCartView } from "@/lib/cart/server-view";
 import { useCart, useCartCount } from "@/lib/cart/store";
@@ -85,9 +86,9 @@ export function CheckoutView({
   initialCountry: CheckoutCountry;
   buyerCurrency: Currency;
   /** Resolved server-side from PAYMENT_PROVIDER env. Drives whether the
-   *  payment section renders the haat card form (mock) or the Razorpay
-   *  Checkout button. */
-  paymentProvider: "mock" | "razorpay";
+   *  payment section renders the haat card form (mock), the Razorpay
+   *  notice + hosted modal, or the Stripe Payment Element. */
+  paymentProvider: "mock" | "razorpay" | "stripe";
 }) {
   const items = useCart((s) => s.items);
   const count = useCartCount();
@@ -175,6 +176,14 @@ export function CheckoutView({
       // against; address is the only client-side check before the
       // modal launches.
       startPay(() => runRazorpayFlow(checkoutResult.data));
+      return;
+    }
+    if (paymentProvider === "stripe") {
+      // Stripe Elements is mounted inline below by StripePaymentSlot;
+      // the buyer's primary "Pay" action lives on that surface, not
+      // the summary's button. The summary CTA just scrolls there to
+      // make the affordance obvious.
+      document.getElementById("payment-slot")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
 
@@ -323,6 +332,38 @@ export function CheckoutView({
     router.push(`/orders/${orderResult.orderNumber}`);
   }
 
+  /**
+   * Stripe path. Stripe Elements confirms inside the iframe; once it
+   * resolves with a succeeded PaymentIntent, this callback receives
+   * the intent id and books the haat order using the same idempotent
+   * createOrder path the mock + razorpay flows use.
+   */
+  async function onStripeConfirmed(paymentIntentId: string): Promise<void> {
+    if (!view) return;
+    const parsed = checkoutSchema.safeParse(values);
+    if (!parsed.success) return;
+    const orderResult = await createOrder({
+      paymentIntentId,
+      paymentProvider: "stripe",
+      buyerCountry: parsed.data.shipTo.country,
+      buyerCurrency: view.currency,
+      buyerEmail: parsed.data.contact.email,
+      buyerPhone: parsed.data.contact.phone || undefined,
+      shipTo: parsed.data.shipTo,
+      lines: items.map((i) => ({
+        productId: i.productId,
+        variantId: i.variantId,
+        qty: i.quantity,
+      })),
+    });
+    if (!orderResult.ok) {
+      toast.error(orderResult.message);
+      return;
+    }
+    clear();
+    router.push(`/orders/${orderResult.orderNumber}`);
+  }
+
   // Resolve the Standard-option label + ETA from the summary's first bundle
   // (multi-seller carts use the *aggregated* shipping; the card shows the
   // first bundle's ETA so the buyer sees a real number, with the parens
@@ -362,18 +403,30 @@ export function CheckoutView({
             />
           </section>
 
-          <section>
+          <section id="payment-slot">
             <h2 className="font-serif text-h3 mb-1">Payment</h2>
             <p className="text-body-sm text-stone mb-5">
               {paymentProvider === "razorpay"
                 ? "Razorpay International handles the payment securely. Held in escrow until you confirm delivery."
-                : "Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is held in escrow until you confirm delivery."}
+                : paymentProvider === "stripe"
+                  ? "Stripe handles the payment securely. Held in escrow until you confirm delivery."
+                  : "Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is held in escrow until you confirm delivery."}
             </p>
             {paymentProvider === "razorpay" ? (
               // Razorpay flow doesn't render a card form — the Pay
               // button in the summary (desktop) / mobile bar opens the
               // hosted widget. This panel just sets expectations.
               <RazorpayCheckoutNotice />
+            ) : paymentProvider === "stripe" ? (
+              // Stripe Elements mounts inline; the buyer's primary
+              // "Pay" action lives on this surface (the summary's CTA
+              // just scrolls them down here on tap).
+              <StripePaymentSlot
+                view={view}
+                values={values}
+                validate={validateAddressOnly}
+                onConfirmed={onStripeConfirmed}
+              />
             ) : (
               <PaymentForm
                 values={card}
