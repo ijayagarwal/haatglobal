@@ -26,7 +26,14 @@ import "server-only";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { db } from "@/lib/db/client";
-import { productMedia, products, sellerStories, sellers, users } from "@/lib/db/schema";
+import {
+  collections,
+  productMedia,
+  products,
+  sellerStories,
+  sellers,
+  users,
+} from "@/lib/db/schema";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 export type HeroProduct = {
@@ -39,6 +46,20 @@ export type HeroProduct = {
   photoUrl: string | null;
 };
 
+/**
+ * The homepage hero prefers a featured collection if one is published.
+ * Falls back to the top-ERS GI product (HeroProduct) when no collection is
+ * featured, then to a static layout when no GI product exists either.
+ */
+export type HeroCollection = {
+  slug: string;
+  nameEn: string;
+  kicker: string | null;
+  introEn: string | null;
+  heroImageUrl: string | null;
+  heroOverlayTint: string | null;
+};
+
 export type HomepageArtisan = {
   slug: string;
   name: string;
@@ -49,6 +70,7 @@ export type HomepageArtisan = {
 };
 
 export type HomepageData = {
+  heroCollection: HeroCollection | null;
   hero: HeroProduct | null;
   giTreasures: ProductCardItem[];
   justLanded: ProductCardItem[];
@@ -60,57 +82,74 @@ const JUST_LANDED_LIMIT = 8;
 const ARTISANS_LIMIT = 6;
 
 export async function loadHomepageData(): Promise<HomepageData> {
-  // Fan out the four reads in parallel. Each returns its own raw shape
-  // before being hydrated with primary photos via one shared IN-query.
-  const [heroRow, treasuresRaw, justLandedRaw, artisansRaw] = await Promise.all([
-    db
-      .select({
-        slug: products.slug,
-        titleEn: products.titleEn,
-        giRegion: products.giTagRegion,
-        photoStoragePath: productMedia.storagePath,
-        photoUrl: productMedia.url,
-        sellerName: users.name,
-        sellerBusinessName: sellers.businessName,
-        sellerCity: sellers.city,
-        sellerState: sellers.state,
-      })
-      .from(products)
-      .innerJoin(sellers, eq(sellers.id, products.sellerId))
-      .leftJoin(users, eq(users.id, sellers.userId))
-      .leftJoin(
-        productMedia,
-        and(eq(productMedia.productId, products.id), eq(productMedia.isPrimary, true)),
-      )
-      .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
-      .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
-      .limit(1),
-    selectCards()
-      .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
-      .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
-      .limit(TREASURES_LIMIT),
-    selectCards()
-      .where(eq(products.status, "published"))
-      .orderBy(desc(products.publishedAt))
-      .limit(JUST_LANDED_LIMIT),
-    db
-      .select({
-        slug: sellerStories.slug,
-        craft: sellerStories.craft,
-        workshopPhotos: sellerStories.workshopPhotos,
-        storyUpdatedAt: sellerStories.storyUpdatedAt,
-        sellerCity: sellers.city,
-        sellerState: sellers.state,
-        sellerName: users.name,
-        sellerBusinessName: sellers.businessName,
-      })
-      .from(sellerStories)
-      .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
-      .leftJoin(users, eq(users.id, sellers.userId))
-      .where(and(eq(sellers.storyPublished, true), isNotNull(sellerStories.slug)))
-      .orderBy(desc(sellerStories.storyUpdatedAt))
-      .limit(ARTISANS_LIMIT),
-  ]);
+  // Fan out reads in parallel. The hero now has two candidates:
+  //   1. featured collection (preferred — editorial CMS shape, P3.C081)
+  //   2. top-ERS GI product   (fallback — rule-based pick, P3.C076)
+  // We fetch both unconditionally and let the renderer choose; lets us
+  // change the priority later without a query-cardinality regression.
+  const [featuredCollectionRow, heroRow, treasuresRaw, justLandedRaw, artisansRaw] =
+    await Promise.all([
+      db
+        .select({
+          slug: collections.slug,
+          nameEn: collections.nameEn,
+          kicker: collections.kicker,
+          introEn: collections.introEn,
+          heroImageUrl: collections.heroImageUrl,
+          heroOverlayTint: collections.heroOverlayTint,
+        })
+        .from(collections)
+        .where(and(eq(collections.isFeatured, true), isNotNull(collections.publishedAt)))
+        .orderBy(desc(collections.updatedAt))
+        .limit(1),
+      db
+        .select({
+          slug: products.slug,
+          titleEn: products.titleEn,
+          giRegion: products.giTagRegion,
+          photoStoragePath: productMedia.storagePath,
+          photoUrl: productMedia.url,
+          sellerName: users.name,
+          sellerBusinessName: sellers.businessName,
+          sellerCity: sellers.city,
+          sellerState: sellers.state,
+        })
+        .from(products)
+        .innerJoin(sellers, eq(sellers.id, products.sellerId))
+        .leftJoin(users, eq(users.id, sellers.userId))
+        .leftJoin(
+          productMedia,
+          and(eq(productMedia.productId, products.id), eq(productMedia.isPrimary, true)),
+        )
+        .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
+        .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
+        .limit(1),
+      selectCards()
+        .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
+        .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
+        .limit(TREASURES_LIMIT),
+      selectCards()
+        .where(eq(products.status, "published"))
+        .orderBy(desc(products.publishedAt))
+        .limit(JUST_LANDED_LIMIT),
+      db
+        .select({
+          slug: sellerStories.slug,
+          craft: sellerStories.craft,
+          workshopPhotos: sellerStories.workshopPhotos,
+          storyUpdatedAt: sellerStories.storyUpdatedAt,
+          sellerCity: sellers.city,
+          sellerState: sellers.state,
+          sellerName: users.name,
+          sellerBusinessName: sellers.businessName,
+        })
+        .from(sellerStories)
+        .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
+        .leftJoin(users, eq(users.id, sellers.userId))
+        .where(and(eq(sellers.storyPublished, true), isNotNull(sellerStories.slug)))
+        .orderBy(desc(sellerStories.storyUpdatedAt))
+        .limit(ARTISANS_LIMIT),
+    ]);
 
   // Hero — pick the single row + resolve its photo.
   const heroRaw = heroRow[0];
@@ -135,7 +174,20 @@ export async function loadHomepageData(): Promise<HomepageData> {
       ? new Map<string, { url: string; alt: string }>()
       : await fetchPrimaryPhotos(cardIds);
 
+  const featuredCollectionRaw = featuredCollectionRow[0];
+  const heroCollection: HeroCollection | null = featuredCollectionRaw
+    ? {
+        slug: featuredCollectionRaw.slug,
+        nameEn: featuredCollectionRaw.nameEn,
+        kicker: featuredCollectionRaw.kicker,
+        introEn: featuredCollectionRaw.introEn,
+        heroImageUrl: featuredCollectionRaw.heroImageUrl,
+        heroOverlayTint: featuredCollectionRaw.heroOverlayTint,
+      }
+    : null;
+
   return {
+    heroCollection,
     hero,
     giTreasures: treasuresRaw.map((r) => toCardItem(r, photoByProduct)),
     justLanded: justLandedRaw.map((r) => toCardItem(r, photoByProduct)),

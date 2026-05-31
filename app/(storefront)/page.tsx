@@ -29,7 +29,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero featured={data.hero} />
+      <Hero featuredCollection={data.heroCollection} featuredProduct={data.hero} />
 
       <ProductRow
         kicker="GI Treasures"

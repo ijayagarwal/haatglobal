@@ -1,47 +1,88 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
-import type { HeroProduct } from "@/lib/buyer/homepage";
+import type { HeroCollection, HeroProduct } from "@/lib/buyer/homepage";
 
 /**
  * Home hero — Design System v2 §09 B-01.
  *
- * Two modes:
+ * Three modes (in priority order):
  *
- *   1. Featured product (preferred, when data is available) — overlay
- *      templates from a real published, GI-certified product: seller +
- *      region drive the editorial copy, photo backs the full bleed,
- *      "Bring this home" routes to the product page.
+ *   1. Featured collection (preferred when one is published) —
+ *      magazine-cover treatment driving buyers into a curator's view.
+ *      "Explore the collection" → /collections/[slug].
+ *   2. Featured product (fallback) — full-bleed photo + overlay
+ *      templated from {seller, region, location}. "Bring this home"
+ *      → /products/[slug]. The Phase-3 P3.C076 rule before
+ *      collections shipped; kept as a graceful step-down.
+ *   3. Static fallback (catalogue empty / collections-less) —
+ *      bone-darker canvas + "Stories woven by hand." + Browse button.
  *
- *   2. Fallback (no eligible product yet) — typography-forward on a
- *      bone-darker canvas with a single ink CTA to the catalogue.
- *      Keeps the surface honest when the catalogue is empty.
- *
- * featured_collections-driven hero (CMS-lite, P6.C016-020) replaces
- * mode 1 once the collections schema lands. The shape of this component
- * doesn't change.
+ * Collection vs product is decided by `loadHomepageData` — the page
+ * passes both; this picks the first that exists.
  */
-export function Hero({ featured }: { featured: HeroProduct | null }) {
-  if (!featured) {
-    return (
-      <section className="bg-bone-d relative flex min-h-[60vh] items-end overflow-hidden">
-        <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
-          <p className="text-label text-stone mb-4 uppercase">Made in India</p>
-          <h1 className="font-serif text-hero text-ink max-w-3xl leading-[0.95] tracking-[-3px]">
-            Stories woven by hand.
-          </h1>
-          <p className="text-stone mt-6 max-w-xl font-serif text-[20px] italic">
-            A premium global marketplace that happens to specialise in India.
-          </p>
-          <div className="mt-8">
-            <Button asChild size="lg">
-              <Link href="/c/handwoven-textiles">Browse the haat</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-    );
+export function Hero({
+  featuredCollection,
+  featuredProduct,
+}: {
+  featuredCollection: HeroCollection | null;
+  featuredProduct: HeroProduct | null;
+}) {
+  if (featuredCollection) {
+    return <CollectionHero featured={featuredCollection} />;
   }
+  if (featuredProduct) {
+    return <ProductHero featured={featuredProduct} />;
+  }
+  return <StaticHero />;
+}
 
+function CollectionHero({ featured }: { featured: HeroCollection }) {
+  const photoUrl = featured.heroImageUrl;
+  const tint = featured.heroOverlayTint ?? "var(--color-bone-d)";
+  return (
+    <section
+      className="relative flex min-h-[70vh] items-end overflow-hidden"
+      style={
+        photoUrl
+          ? {
+              backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05)), url(${photoUrl})`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }
+          : { backgroundColor: tint }
+      }
+    >
+      <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
+        <p className={`text-label mb-4 uppercase ${photoUrl ? "text-paper/80" : "text-stone"}`}>
+          {featured.kicker ?? "Collection"}
+        </p>
+        <h1
+          className={`font-serif text-hero max-w-3xl leading-[0.95] tracking-[-3px] ${
+            photoUrl ? "text-paper" : "text-ink"
+          }`}
+        >
+          {featured.nameEn}
+        </h1>
+        {featured.introEn && (
+          <p
+            className={`mt-6 max-w-xl font-serif text-[20px] italic line-clamp-3 ${
+              photoUrl ? "text-paper/90" : "text-stone"
+            }`}
+          >
+            {featured.introEn}
+          </p>
+        )}
+        <div className="mt-8">
+          <Button asChild size="lg">
+            <Link href={`/collections/${featured.slug}`}>Explore the collection</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ProductHero({ featured }: { featured: HeroProduct }) {
   const location =
     featured.sellerCity && featured.sellerState
       ? `${featured.sellerCity}, ${featured.sellerState}`
@@ -85,6 +126,27 @@ export function Hero({ featured }: { featured: HeroProduct | null }) {
         <div className="mt-8">
           <Button asChild size="lg">
             <Link href={`/products/${featured.slug}`}>Bring this home</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StaticHero() {
+  return (
+    <section className="bg-bone-d relative flex min-h-[60vh] items-end overflow-hidden">
+      <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
+        <p className="text-label text-stone mb-4 uppercase">Made in India</p>
+        <h1 className="font-serif text-hero text-ink max-w-3xl leading-[0.95] tracking-[-3px]">
+          Stories woven by hand.
+        </h1>
+        <p className="text-stone mt-6 max-w-xl font-serif text-[20px] italic">
+          A premium global marketplace that happens to specialise in India.
+        </p>
+        <div className="mt-8">
+          <Button asChild size="lg">
+            <Link href="/c/handwoven-textiles">Browse the haat</Link>
           </Button>
         </div>
       </div>

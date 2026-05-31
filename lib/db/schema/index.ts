@@ -14,6 +14,8 @@ export * from "./audit-logs";
 export * from "./bank-accounts";
 export * from "./carts";
 export * from "./categories";
+export * from "./collection-products";
+export * from "./collections";
 export * from "./escrow-holds";
 export * from "./mailing-list";
 export * from "./order-items";
