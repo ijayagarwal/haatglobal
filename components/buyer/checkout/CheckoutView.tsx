@@ -24,14 +24,17 @@
  * P3.C051-055" notice sits below the CTA so a tester knows it's a stub.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
+import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
 import { ShippingOptionCards } from "@/components/buyer/checkout/ShippingOptionCards";
 import { toast } from "@/components/ui/Toaster";
 import { loadCartView } from "@/lib/cart/server-view";
 import { useCart, useCartCount } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
+import { cardSchema } from "@/lib/checkout/card-schema";
+import { payCheckout } from "@/lib/checkout/pay-action";
 import {
   buildCheckoutDefaults,
   type CheckoutCountry,
@@ -55,8 +58,20 @@ export function CheckoutView({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
 
+  const [card, setCard] = useState<CardFormValues>(() => ({
+    holderName: "",
+    cardNumber: "",
+    expiry: "",
+    cvc: "",
+    postalCode: "",
+  }));
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
+
   const [view, setView] = useState<CartView | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const clear = useCart((s) => s.clear);
+  const [isPaying, startPay] = useTransition();
 
   // Re-hydrate the right-column summary on items + form-country change.
   useEffect(() => {
@@ -88,21 +103,58 @@ export function CheckoutView({
   }, [items, values.shipTo.country, buyerCurrency]);
 
   function onSubmit() {
-    const result = checkoutSchema.safeParse(values);
-    if (!result.success) {
+    // Address + contact first.
+    const checkoutResult = checkoutSchema.safeParse(values);
+    if (!checkoutResult.success) {
       setShowErrors(true);
       const flat: Record<string, string> = {};
-      for (const issue of result.error.issues) {
+      for (const issue of checkoutResult.error.issues) {
         const path = issue.path.join(".");
         if (!flat[path]) flat[path] = issue.message;
       }
       setErrors(flat);
-      toast.error("Fix the highlighted fields and try again.");
+      toast.error("Fix the highlighted fields above.");
       return;
     }
     setErrors({});
-    // Payment wires in P3.C051-C055 — until then, an honest stub.
-    toast.info("Payment wires in P3.C051-055 — your shipping info is ready when it does.");
+
+    // Card next.
+    const cardWithFallback = {
+      ...card,
+      postalCode: card.postalCode || values.shipTo.postalCode,
+    };
+    const cardResult = cardSchema.safeParse(cardWithFallback);
+    if (!cardResult.success) {
+      setShowErrors(true);
+      const flat: Record<string, string> = {};
+      for (const issue of cardResult.error.issues) {
+        const path = issue.path.join(".");
+        if (!flat[path]) flat[path] = issue.message;
+      }
+      setCardErrors(flat);
+      toast.error("Check your card details and try again.");
+      return;
+    }
+    setCardErrors({});
+
+    if (!view) return;
+    startPay(async () => {
+      const result = await payCheckout({
+        checkout: checkoutResult.data,
+        amountMinor: view.totalMinor,
+        currency: view.currency,
+        card: cardResult.data,
+      });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      // Order persistence + redirect to /orders/[orderNumber] is P3.C057.
+      // Until then: clear the cart so the success looks real + surface the
+      // intent ID so testers can verify the round-trip.
+      toast.success(`Payment authorised — intent ${result.intentId}.`);
+      clear();
+    });
   }
 
   // Resolve the Standard-option label + ETA from the summary's first bundle
@@ -141,19 +193,25 @@ export function CheckoutView({
         <section>
           <h2 className="font-serif text-h3 mb-1">Payment</h2>
           <p className="text-body-sm text-stone mb-5">
-            Card, Apple Pay, Google Pay, PayPal — wires in P3.C051-055 with mock providers, then
-            real Razorpay International (P4.C001+).
+            Mocked provider today — real Razorpay International / Stripe land in Phase 4. Payment is
+            held in escrow until you confirm delivery.
           </p>
-          <div className="border-mist bg-bone-d rounded-card border border-dashed p-6">
-            <p className="text-body-sm text-stone italic">
-              Payment surface lands next stretch. Until then, "Pay" validates your shipping info and
-              surfaces any issues inline.
-            </p>
-          </div>
+          <PaymentForm
+            values={card}
+            errors={cardErrors}
+            onChange={setCard}
+            showErrors={showErrors}
+            prefillPostalCode={values.shipTo.postalCode}
+          />
         </section>
       </div>
 
-      <CheckoutSummary view={view} loading={loading} onPay={onSubmit} payDisabled={count === 0} />
+      <CheckoutSummary
+        view={view}
+        loading={loading || isPaying}
+        onPay={onSubmit}
+        payDisabled={count === 0}
+      />
     </div>
   );
 }
