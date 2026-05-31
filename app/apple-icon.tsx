@@ -30,6 +30,11 @@ export default function AppleIcon() {
     >
       <div
         style={{
+          // Satori (the engine behind ImageResponse) requires explicit
+          // display on every element with >1 child, even when children
+          // are absolutely positioned. Without this the production
+          // build fails with a prerender error on /apple-icon.
+          display: "flex",
           position: "relative",
           width: 144,
           height: 144,

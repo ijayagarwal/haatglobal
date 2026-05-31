@@ -122,6 +122,15 @@
   --text-price--line-height: 1;
   --text-price--letter-spacing: -1px;
 
+  /* `text-display` — the editorial page-title used across the storefront
+     hero blocks (Hold what you love · Almost yours · Thank you · Your
+     saved · etc.). Scales fluidly: ~36px on a 360 phone, ~64px on a wide
+     desktop. Without this token the h1s using `text-display` fall back
+     to the browser default (2em) and look unintentional on mobile. */
+  --text-display: clamp(36px, 5vw + 1rem, 64px);
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -1.5px;
+
   /* ---------- Border radius ---------- (Design System v2 §07) */
 
   --radius-xs: 2px; /* GI Tag stamps */

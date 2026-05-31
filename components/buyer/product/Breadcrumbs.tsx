@@ -22,7 +22,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   if (items.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb" className="text-caption text-stone mb-6 md:mb-8">
-      <ol className="flex flex-wrap items-center gap-1.5">
+      <ol className="flex flex-nowrap items-center gap-1.5 overflow-hidden md:flex-wrap">
         {items.map((item, i) => {
           const isLast = i === items.length - 1;
           // The trail can include duplicate labels in pathological cases
@@ -30,9 +30,28 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
           // for the last item we fall back to the label itself.
           const key = item.href ?? `tail-${item.label}`;
           return (
-            <li key={key} className="flex items-center gap-1.5">
+            <li
+              key={key}
+              // On mobile (no wrap) the current-page tail can be very
+              // long; let only the last segment grow + truncate so the
+              // upstream links stay visible. min-w-0 is the flex trick
+              // that lets truncate actually clip.
+              className={
+                isLast
+                  ? "flex min-w-0 flex-1 items-center gap-1.5 md:flex-initial"
+                  : "flex shrink-0 items-center gap-1.5"
+              }
+            >
               {isLast || !item.href ? (
-                <span aria-current={isLast ? "page" : undefined} className="text-stone/80">
+                <span
+                  aria-current={isLast ? "page" : undefined}
+                  className={
+                    isLast
+                      ? "text-stone/80 truncate md:overflow-visible md:whitespace-normal"
+                      : "text-stone/80"
+                  }
+                  title={isLast ? item.label : undefined}
+                >
                   {item.label}
                 </span>
               ) : (
@@ -44,7 +63,12 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
                 </Link>
               )}
               {!isLast && (
-                <CaretRight size={10} weight="bold" className="text-stone/50" aria-hidden />
+                <CaretRight
+                  size={10}
+                  weight="bold"
+                  className="text-stone/50 shrink-0"
+                  aria-hidden
+                />
               )}
             </li>
           );

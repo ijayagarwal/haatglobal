@@ -100,7 +100,7 @@ export function WishlistButton({
         aria-label={
           saved ? `Remove "${productTitle}" from your saved` : `Save "${productTitle}" for later`
         }
-        className="bg-paper/85 hover:bg-paper text-ink absolute end-3 top-3 rounded-pill p-2 backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder"
+        className="bg-paper/85 hover:bg-paper text-ink absolute end-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-pill backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder"
       >
         <Heart size={18} weight={saved ? "fill" : "light"} aria-hidden />
       </button>
