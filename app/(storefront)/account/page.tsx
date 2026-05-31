@@ -52,6 +52,9 @@ export default async function AccountPage() {
         </Card>
 
         <nav className="mt-8 flex flex-wrap items-center gap-4 text-body-sm">
+          <Link href="/account/orders" className="text-ink underline-offset-4 hover:underline">
+            Your orders →
+          </Link>
           <Link href="/account/wishlist" className="text-ink underline-offset-4 hover:underline">
             Your saved pieces →
           </Link>
