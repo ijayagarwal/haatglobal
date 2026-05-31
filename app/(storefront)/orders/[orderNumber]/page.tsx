@@ -2,8 +2,20 @@ import { asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FromTheMaker } from "@/components/buyer/orders/FromTheMaker";
+import { OrderItemActions } from "@/components/buyer/orders/OrderItemActions";
+import { ShipmentTimeline } from "@/components/buyer/orders/ShipmentTimeline";
 import { db } from "@/lib/db/client";
-import { escrowHolds, orderItems, orders, sellers, shipments, users } from "@/lib/db/schema";
+import {
+  escrowHolds,
+  orderItems,
+  orders,
+  products,
+  sellerStories,
+  sellers,
+  shipments,
+  users,
+} from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 
 type Params = Promise<{ orderNumber: string }>;
@@ -12,27 +24,32 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { orderNumber } = await params;
   return {
     title: `Order ${orderNumber}`,
-    description: "Your haat order confirmation.",
+    description: "Your haat order — track shipments + leave reviews.",
     robots: { index: false, follow: false },
   };
 }
 
 /**
- * /orders/[orderNumber] — confirmation page (Spec §B-05 stub).
+ * /orders/[orderNumber] — Design System v2 §09 B-05 order tracking.
  *
- * Open by order number. Anyone with the order number can view it today —
- * that's intentional for guest checkout (the buyer's email + the order
- * number are the recovery handle). Per-user auth gating + a hardened
- * /account/orders list land in P3.C066-070.
+ * One shareable URL covers the confirmation moment + ongoing tracking.
+ * Open by order number (guest-checkout friendly). Per-user auth gating
+ * + a hardened /account/orders list land in P3.C066-070.
  *
- * Shape:
- *   • Big Fraunces "Thank you, {first name}." + order number on its own line.
- *   • Per-seller bundle: items + shipping line + ETA window. "Track your
- *     order" CTA per bundle is a placeholder until the seller marks-packed
- *     flow lands in Phase 4.
- *   • Totals stack + "From the maker" callout strip on the right.
+ * Hero copy is status-aware:
+ *   • Any shipment still in pending_pack → "Thank you, {firstName}."
+ *     + "Ships in N-M business days" promise.
+ *   • Every shipment shipped → "On its way."
+ *   • Every shipment delivered → "Delivered." with delivery dates.
+ *   • Any shipment in exception/cancelled → amber banner above.
+ *
+ * Per per-seller bundle: header + lines (photo + title + variant + qty
+ * + line total + per-item actions row) + vertical ShipmentTimeline +
+ * a small FromTheMaker callout.
+ *
+ * Right column: totals + escrow line + ship-to summary.
  */
-export default async function OrderConfirmationPage({ params }: { params: Params }) {
+export default async function OrderTrackingPage({ params }: { params: Params }) {
   const { orderNumber } = await params;
 
   const [order] = await db
@@ -46,10 +63,10 @@ export default async function OrderConfirmationPage({ params }: { params: Params
     db
       .select({
         id: orderItems.id,
-        orderId: orderItems.orderId,
+        productId: orderItems.productId,
+        productSlug: products.slug,
         sellerId: orderItems.sellerId,
         qty: orderItems.qty,
-        unitPriceInrMinor: orderItems.unitPriceInrMinor,
         lineSubtotalMinor: orderItems.lineSubtotalMinor,
         titleSnapshot: orderItems.titleSnapshot,
         photoUrlSnapshot: orderItems.photoUrlSnapshot,
@@ -58,41 +75,54 @@ export default async function OrderConfirmationPage({ params }: { params: Params
         sellerBusinessName: sellers.businessName,
         sellerCity: sellers.city,
         sellerState: sellers.state,
+        sellerCraft: sellerStories.craft,
+        sellerStorySlug: sellerStories.slug,
+        sellerWorkshopPhotos: sellerStories.workshopPhotos,
       })
       .from(orderItems)
+      .leftJoin(products, eq(products.id, orderItems.productId))
       .leftJoin(sellers, eq(sellers.id, orderItems.sellerId))
       .leftJoin(users, eq(users.id, sellers.userId))
+      .leftJoin(sellerStories, eq(sellerStories.sellerId, sellers.id))
       .where(eq(orderItems.orderId, order.id))
       .orderBy(asc(orderItems.id)),
     db.select().from(shipments).where(eq(shipments.orderId, order.id)).orderBy(asc(shipments.id)),
     db.select().from(escrowHolds).where(eq(escrowHolds.orderId, order.id)),
   ]);
 
-  // Group items by seller.
-  const bySeller = new Map<
-    string,
-    {
-      sellerId: string;
-      sellerName: string;
-      sellerLocation: string | null;
-      lines: typeof items;
-      shipment: (typeof shipmentRows)[number] | null;
-    }
-  >();
+  // Group by seller — each group gets a bundle card.
+  type Group = {
+    sellerId: string;
+    sellerName: string;
+    sellerLocation: string | null;
+    sellerCraft: string | null;
+    storySlug: string | null;
+    portraitUrl: string | null;
+    lines: typeof items;
+    shipment: (typeof shipmentRows)[number] | null;
+  };
+  const bySeller = new Map<string, Group>();
   for (const item of items) {
     const sellerId = item.sellerId ?? "unknown";
-    const group = bySeller.get(sellerId) ?? {
+    const first = bySeller.get(sellerId);
+    if (first) {
+      first.lines.push(item);
+      continue;
+    }
+    const path = item.sellerWorkshopPhotos?.[0]?.path ?? null;
+    bySeller.set(sellerId, {
       sellerId,
       sellerName: item.sellerName ?? item.sellerBusinessName ?? "Artisan",
       sellerLocation:
         item.sellerCity && item.sellerState
           ? `${item.sellerCity}, ${item.sellerState}`
           : (item.sellerCity ?? item.sellerState ?? null),
-      lines: [] as typeof items,
-      shipment: null as (typeof shipmentRows)[number] | null,
-    };
-    group.lines.push(item);
-    bySeller.set(sellerId, group);
+      sellerCraft: item.sellerCraft,
+      storySlug: item.sellerStorySlug,
+      portraitUrl: path && /^https?:\/\//.test(path) ? path : null,
+      lines: [item],
+      shipment: null,
+    });
   }
   for (const s of shipmentRows) {
     const key = s.sellerId ?? "unknown";
@@ -100,46 +130,90 @@ export default async function OrderConfirmationPage({ params }: { params: Params
     if (group) group.shipment = s;
   }
 
+  const groups = Array.from(bySeller.values());
   const firstName = order.shipTo.fullName.split(/\s+/)[0] ?? order.shipTo.fullName;
   const fmt = (n: number) => formatCurrency(n, order.currency, { fromMinor: true });
-  const groups = Array.from(bySeller.values());
+
+  // Status-aware hero copy. We summarise across bundles — every-delivered
+  // is the "celebrate" state; any-exception is the "alert" state; default
+  // is the post-checkout "thank you" copy.
+  const everyDelivered =
+    groups.length > 0 && groups.every((g) => g.shipment?.status === "delivered");
+  const anyException = groups.some(
+    (g) => g.shipment?.status === "exception" || g.shipment?.status === "cancelled",
+  );
+  const anyShipped = groups.some((g) => {
+    const s = g.shipment?.status;
+    return s === "shipped" || s === "in_transit" || s === "out_for_delivery" || s === "delivered";
+  });
+
+  const heroKicker = everyDelivered ? "Delivered" : anyShipped ? "On its way" : "Order confirmed";
+  const heroHeadline = everyDelivered
+    ? `Delivered to you, ${firstName}.`
+    : anyShipped
+      ? `On its way, ${firstName}.`
+      : `Thank you, ${firstName}.`;
 
   return (
     <main className="mx-auto max-w-[1080px] px-6 py-12 md:px-8 md:py-16">
       <header className="mb-10">
-        <p className="text-label text-sage mb-3 uppercase tracking-[2px]">Order confirmed</p>
+        <p
+          className={
+            everyDelivered
+              ? "text-label text-sage mb-3 uppercase tracking-[2px]"
+              : anyShipped
+                ? "text-label text-indigo mb-3 uppercase tracking-[2px]"
+                : "text-label text-sage mb-3 uppercase tracking-[2px]"
+          }
+        >
+          {heroKicker}
+        </p>
         <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px]">
-          Thank you, {firstName}.
+          {heroHeadline}
         </h1>
         <p className="text-body text-stone mt-3 max-w-prose">
-          {groups.length === 1 ? (
-            <>One seller will pack and ship your piece.</>
+          {everyDelivered ? (
+            <>Everything you ordered has landed. Leave a review when you have a moment.</>
+          ) : groups.length === 1 ? (
+            <>One seller is packing and shipping your piece.</>
           ) : (
-            <>{groups.length} sellers will pack and ship their pieces separately.</>
+            <>{groups.length} sellers ship their pieces separately.</>
           )}{" "}
-          We've emailed the confirmation to{" "}
-          <span className="text-ink font-medium">{order.buyerEmail}</span>.
+          We've emailed updates to <span className="text-ink font-medium">{order.buyerEmail}</span>.
         </p>
         <p className="text-caption text-stone mt-3 font-mono">Order {order.orderNumber}</p>
+
+        {anyException && (
+          <div className="border-amber bg-amber-l mt-6 rounded-card border p-4 text-body-sm">
+            <p className="text-amber font-medium">A shipment hit a snag.</p>
+            <p className="text-ink/80 mt-1">
+              Use the "Issue with item" link below the affected line — we'll sort it within one
+              business day.
+            </p>
+          </div>
+        )}
       </header>
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_320px] md:gap-12">
         <section className="flex flex-col gap-6">
           {groups.map((group) => (
             <article key={group.sellerId} className="border-mist bg-paper rounded-card border p-5">
-              <header className="mb-3 flex items-baseline justify-between gap-3">
-                <h2 className="font-serif text-h4 text-ink">{group.sellerName}</h2>
+              <header className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-h4 text-ink">{group.sellerName}</h2>
+                  {group.sellerLocation && (
+                    <p className="text-caption text-stone mt-0.5">From {group.sellerLocation}</p>
+                  )}
+                </div>
                 {group.shipment?.etaBusinessDaysFrom !== null &&
-                  group.shipment?.etaBusinessDaysTo !== null && (
+                  group.shipment?.etaBusinessDaysTo !== null &&
+                  group.shipment && (
                     <p className="text-caption text-stone">
-                      Ships in {group.shipment?.etaBusinessDaysFrom}–
-                      {group.shipment?.etaBusinessDaysTo} business days
+                      Window: {group.shipment.etaBusinessDaysFrom}–
+                      {group.shipment.etaBusinessDaysTo} business days
                     </p>
                   )}
               </header>
-              {group.sellerLocation && (
-                <p className="text-caption text-stone mb-3">From {group.sellerLocation}</p>
-              )}
 
               <ul className="flex flex-col">
                 {group.lines.map((line) => (
@@ -168,6 +242,14 @@ export default async function OrderConfirmationPage({ params }: { params: Params
                         </p>
                       )}
                       <p className="text-caption text-stone mt-1">Qty {line.qty}</p>
+                      {line.productSlug && (
+                        <OrderItemActions
+                          productSlug={line.productSlug}
+                          productTitle={line.titleSnapshot}
+                          orderNumber={order.orderNumber}
+                          isDelivered={group.shipment?.status === "delivered"}
+                        />
+                      )}
                     </div>
                     <p className="text-ink font-serif text-h4 tabular-nums">
                       {fmt(line.lineSubtotalMinor)}
@@ -176,9 +258,29 @@ export default async function OrderConfirmationPage({ params }: { params: Params
                 ))}
               </ul>
 
-              <p className="text-caption text-stone mt-4">
-                Tracking goes live once {group.sellerName} marks this bundle packed (Phase 4).
-              </p>
+              {group.shipment && (
+                <div className="border-mist mt-5 border-t pt-5">
+                  <h3 className="text-label text-stone mb-4 uppercase tracking-[1.5px]">
+                    Progress
+                  </h3>
+                  <ShipmentTimeline
+                    status={group.shipment.status}
+                    packedAt={group.shipment.packedAt}
+                    shippedAt={group.shipment.shippedAt}
+                    deliveredAt={group.shipment.deliveredAt}
+                  />
+                </div>
+              )}
+
+              <div className="mt-5">
+                <FromTheMaker
+                  sellerName={group.sellerName}
+                  sellerCraft={group.sellerCraft}
+                  sellerLocation={group.sellerLocation}
+                  storySlug={group.storySlug}
+                  portraitUrl={group.portraitUrl}
+                />
+              </div>
             </article>
           ))}
         </section>
