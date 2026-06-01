@@ -56,6 +56,14 @@ export const sellers = pgTable(
       onDelete: "set null",
     }),
 
+    // RazorpayX-side fund account id (e.g. "fa_xxxxx"). Created during
+    // bank verification + ownership confirmation; required before this
+    // seller can receive a payout. NULL means the daily payout batch
+    // skips them + writes a "missing_fund_account" log line for ops.
+    // The full onboarding flow (contact creation + fund-account
+    // verification webhook) wires in P4.C075 / P6.C014.
+    razorpayxFundAccountId: text("razorpayx_fund_account_id"),
+
     // Location
     city: text("city"),
     state: text("state"),

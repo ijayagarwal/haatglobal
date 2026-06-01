@@ -103,3 +103,19 @@ export const shipmentStatusEnum = pgEnum("shipment_status", [
 ]);
 
 export const escrowStatusEnum = pgEnum("escrow_status", ["held", "released", "refunded"]);
+
+/**
+ * Payout state machine. `scheduled` is the haat-side row created
+ * before we hit the payout provider; flips to `processing` once the
+ * provider has accepted the request, then `paid` on success (UTR
+ * available) or `failed` on rejection. `reversed` is the rare path
+ * when a paid payout bounces (bad account); we treat it as a fresh
+ * scheduled payout in the next batch.
+ */
+export const payoutStatusEnum = pgEnum("payout_status", [
+  "scheduled",
+  "processing",
+  "paid",
+  "failed",
+  "reversed",
+]);

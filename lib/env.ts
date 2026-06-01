@@ -57,6 +57,7 @@ const serverSchema = z
     // Provider switches
     KYC_PROVIDER: providerEnum.default("mock"),
     PAYMENT_PROVIDER: paymentProviderEnum.default("mock"),
+    PAYOUT_PROVIDER: z.enum(["mock", "razorpayx"]).default("mock"),
     LOGISTICS_PROVIDER: providerEnum.default("mock"),
     EMBEDDING_PROVIDER: providerEnum.default("mock"),
 
@@ -103,6 +104,16 @@ const serverSchema = z
     PAYPAL_WEBHOOK_ID: z.string().optional(),
     PAYPAL_ENV: paypalEnvEnum.default("sandbox"),
     NEXT_PUBLIC_PAYPAL_CLIENT_ID: z.string().optional(),
+
+    // RazorpayX payouts (P4.C021). The account number is the haat-side
+    // RazorpayX virtual account from which payouts debit; key id +
+    // secret authenticate the API; webhook secret HMAC-verifies status
+    // updates. The env-bound factory throws if creds are missing when
+    // PAYOUT_PROVIDER=razorpayx.
+    RAZORPAYX_ACCOUNT_NUMBER: z.string().optional(),
+    RAZORPAYX_KEY_ID: z.string().optional(),
+    RAZORPAYX_KEY_SECRET: z.string().optional(),
+    RAZORPAYX_WEBHOOK_SECRET: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     function require(provider: typeof data.PAYMENT_PROVIDER, keys: Array<keyof typeof data>) {
@@ -134,6 +145,27 @@ const serverSchema = z
       "PAYPAL_WEBHOOK_ID",
       "NEXT_PUBLIC_PAYPAL_CLIENT_ID",
     ]);
+    // RazorpayX is its own switch (it can run regardless of payment
+    // provider — sellers settle in INR via RazorpayX even when buyers
+    // pay through Stripe). When PAYOUT_PROVIDER=razorpayx, the four
+    // credentials below must all exist.
+    if (data.PAYOUT_PROVIDER === "razorpayx") {
+      const required: Array<keyof typeof data> = [
+        "RAZORPAYX_ACCOUNT_NUMBER",
+        "RAZORPAYX_KEY_ID",
+        "RAZORPAYX_KEY_SECRET",
+        "RAZORPAYX_WEBHOOK_SECRET",
+      ];
+      for (const key of required) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when PAYOUT_PROVIDER=razorpayx`,
+          });
+        }
+      }
+    }
   });
 
 const clientSchema = z.object({

@@ -17,6 +17,7 @@ import { relations } from "drizzle-orm";
 import { bigint, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { escrowStatusEnum, primaryId, timestamps } from "./_shared";
 import { orders } from "./orders";
+import { payouts } from "./payouts";
 import { sellers } from "./sellers";
 
 export const escrowHolds = pgTable(
@@ -39,18 +40,30 @@ export const escrowHolds = pgTable(
     releasedAt: timestamp("released_at", { withTimezone: true }),
     refundedAt: timestamp("refunded_at", { withTimezone: true }),
 
+    /**
+     * Payout that consumed this hold. NULL means "released but not yet
+     * paid out" — the batched payout cron (P4.C023) picks exactly that
+     * set up + bundles per seller. After a payout flips to `paid`, the
+     * hold's amount counts toward the seller's lifetime GMV.
+     */
+    payoutId: uuid("payout_id").references(() => payouts.id, {
+      onDelete: "set null",
+    }),
+
     ...timestamps,
   },
   (t) => [
     index("escrow_holds_order_idx").on(t.orderId),
     index("escrow_holds_seller_idx").on(t.sellerId),
     index("escrow_holds_status_idx").on(t.status),
+    index("escrow_holds_payout_idx").on(t.payoutId),
   ],
 );
 
 export const escrowHoldsRelations = relations(escrowHolds, ({ one }) => ({
   order: one(orders, { fields: [escrowHolds.orderId], references: [orders.id] }),
   seller: one(sellers, { fields: [escrowHolds.sellerId], references: [sellers.id] }),
+  payout: one(payouts, { fields: [escrowHolds.payoutId], references: [payouts.id] }),
 }));
 
 export type EscrowHold = typeof escrowHolds.$inferSelect;

@@ -19,6 +19,7 @@ const blank: Seller = {
   gstVerified: false,
   iecVerified: false,
   bankAccountId: null,
+  razorpayxFundAccountId: null,
   city: null,
   state: null,
   pincode: null,
