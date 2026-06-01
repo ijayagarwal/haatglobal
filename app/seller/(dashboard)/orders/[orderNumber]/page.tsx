@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orderItems, orders, sellers, shipments } from "@/lib/db/schema";
+import { signOrderDocUrl } from "@/lib/docs/store";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
 import { MarkPackedForm } from "./MarkPackedForm";
@@ -85,12 +86,35 @@ export default async function SellerOrderDetailPage({
       packedAt: shipments.packedAt,
       shippedAt: shipments.shippedAt,
       deliveredAt: shipments.deliveredAt,
+      commercialInvoicePath: shipments.commercialInvoicePath,
+      packingListPath: shipments.packingListPath,
+      certificateOfOriginPath: shipments.certificateOfOriginPath,
     })
     .from(shipments)
     .where(and(eq(shipments.orderId, order.id), eq(shipments.sellerId, seller.id)))
     .limit(1);
 
   const sellerSubtotalMinor = items.reduce((s, l) => s + Number(l.lineSubtotalMinor), 0);
+
+  // Mint signed download URLs (5-min TTL) for whichever customs docs
+  // have been generated. Server-render the hrefs so the seller's
+  // browser fetches the PDF directly from Supabase Storage.
+  const docCandidates: Array<{ label: string; path: string | null }> = shipment
+    ? [
+        { label: "Commercial invoice", path: shipment.commercialInvoicePath },
+        { label: "Packing list", path: shipment.packingListPath },
+        { label: "Certificate of origin", path: shipment.certificateOfOriginPath },
+      ]
+    : [];
+  const docSignings = await Promise.all(
+    docCandidates.map(async (c) =>
+      c.path ? { label: c.label, url: await signOrderDocUrl(c.path) } : null,
+    ),
+  );
+  const availableDocs: Array<{ label: string; url: string }> = [];
+  for (const d of docSignings) {
+    if (d?.url) availableDocs.push({ label: d.label, url: d.url });
+  }
 
   return (
     <div>
@@ -125,6 +149,35 @@ export default async function SellerOrderDetailPage({
               </p>
             )}
           </Card>
+
+          {shipment && shipment.status !== "pending_pack" && (
+            <Card>
+              <h2 className="font-serif text-h3 mb-3">Customs docs</h2>
+              {availableDocs.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {availableDocs.map((d) => (
+                    <li key={d.label}>
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-body-sm text-ink hover:text-indigo inline-flex items-center gap-2 underline-offset-2 hover:underline"
+                      >
+                        <span aria-hidden>↓</span>
+                        {d.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-body-sm text-stone">
+                  Docs are being generated. Refresh in a few seconds — commercial invoice, packing
+                  list, and certificate of origin will appear here.
+                </p>
+              )}
+              <p className="text-caption text-stone mt-3">Download links expire after 5 minutes.</p>
+            </Card>
+          )}
 
           <Card>
             <h2 className="font-serif text-h3 mb-3">Ship to</h2>

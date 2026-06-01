@@ -70,6 +70,14 @@ export const shipments = pgTable(
     packReminderSentAt: timestamp("pack_reminder_sent_at", { withTimezone: true }),
     packEscalatedAt: timestamp("pack_escalated_at", { withTimezone: true }),
 
+    // P4.C053: canonical Supabase Storage paths for the three customs
+    // docs generated at mark-packed time. Reads go through a 5-minute
+    // signed URL (see lib/docs/store.ts) — paths stay private until
+    // requested by an authorised seller view.
+    commercialInvoicePath: text("commercial_invoice_path"),
+    packingListPath: text("packing_list_path"),
+    certificateOfOriginPath: text("certificate_of_origin_path"),
+
     ...timestamps,
   },
   (t) => [

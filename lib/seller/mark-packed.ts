@@ -29,6 +29,7 @@ import { revalidatePath } from "next/cache";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orders, type ShipmentEvent, sellers, shipments, users } from "@/lib/db/schema";
+import { generateCustomsDocsForShipment } from "@/lib/docs/customs-docs";
 import { sendOrderShippedEmail } from "@/lib/email/senders";
 import { getLogisticsProvider } from "@/lib/integrations/logistics";
 import { log } from "@/lib/log";
@@ -201,6 +202,14 @@ export async function markShipmentPacked(
     },
     "shipment packed",
   );
+
+  // Generate customs docs (commercial invoice + packing list + CoO).
+  // Non-fatal: if doc generation hiccups, the seller still has a
+  // booked shipment + working label — they can re-trigger from the
+  // order detail page via the "Regenerate docs" CTA.
+  generateCustomsDocsForShipment(shipment.id).catch((err) => {
+    captureException(err, { tags: { area: "docs", action: "mark-packed" } });
+  });
 
   revalidatePath(`/seller/orders/${order.orderNumber}`);
   revalidatePath("/seller/orders");

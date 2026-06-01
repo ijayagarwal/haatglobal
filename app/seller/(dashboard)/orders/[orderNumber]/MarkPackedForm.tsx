@@ -23,7 +23,7 @@ export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
       >
         {pending ? "Booking carrier…" : "Mark packed"}
       </button>
-      {state && state.message && (
+      {state?.message && (
         <p
           className={`text-body-sm ${state.ok ? "text-sage" : "text-madder"}`}
           role={state.ok ? "status" : "alert"}
