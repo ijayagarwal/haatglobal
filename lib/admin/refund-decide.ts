@@ -26,7 +26,9 @@ import { db } from "@/lib/db/client";
 import { refundRequests } from "@/lib/db/schema";
 import { refundEscrowHold } from "@/lib/escrow/refund";
 import { log } from "@/lib/log";
+import { captureException } from "@/lib/observability/capture";
 import { recordRefundEvent } from "@/lib/refunds/audit";
+import { recomputeAndApplyTier } from "@/lib/seller/tier-apply";
 
 export type AdminDecideState = {
   ok: boolean;
@@ -61,6 +63,7 @@ export async function decideRefundRequest(
     .select({
       id: refundRequests.id,
       status: refundRequests.status,
+      sellerId: refundRequests.sellerId,
       escrowHoldId: refundRequests.escrowHoldId,
       lineAmountMinor: refundRequests.lineAmountMinor,
       refundedAmountMinor: refundRequests.refundedAmountMinor,
@@ -160,6 +163,18 @@ export async function decideRefundRequest(
     },
     "admin refund decision recorded",
   );
+
+  // Tier rollup recompute + evaluation (P5.C011). The refund just
+  // moved this seller's refundRate — let the tier engine consider
+  // a demotion warning or clear an outstanding warning.
+  if (request.sellerId) {
+    recomputeAndApplyTier(request.sellerId).catch((err) => {
+      captureException(err, {
+        tags: { area: "tier", trigger: "refund-resolved" },
+        extra: { sellerId: request.sellerId },
+      });
+    });
+  }
 
   // Notify both parties — BACKLOG templated emails. The admin queue
   // + the seller order detail page reflect the new state.

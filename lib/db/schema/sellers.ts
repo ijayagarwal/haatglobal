@@ -98,6 +98,15 @@ export const sellers = pgTable(
     totalOrders: integer("total_orders").notNull().default(0),
     totalGmvInr: bigint("total_gmv_inr", { mode: "number" }).notNull().default(0),
 
+    // Tier-demotion 7-day warning (P5.C013). When the rollup recompute
+    // says the seller no longer qualifies for their current tier, we
+    // write tierDemotionWarnedAt + tierDemotionWarnedTo and email
+    // them. The hourly demotion cron checks for warned >= 7d and the
+    // re-evaluation still says demote → applies. If the seller fixes
+    // the issue during the window, both columns clear.
+    tierDemotionWarnedAt: timestamp("tier_demotion_warned_at", { withTimezone: true }),
+    tierDemotionWarnedTo: sellerTierEnum("tier_demotion_warned_to"),
+
     ...timestamps,
   },
   (t) => [

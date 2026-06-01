@@ -14,6 +14,7 @@ import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
+import { SellerTierChange } from "@/emails/SellerTierChange";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
 import { env } from "@/lib/env";
@@ -214,5 +215,48 @@ export function sendOrderDeliveredEmail(input: SendOrderDeliveredInput) {
     kind: "transactional",
     template: "order-delivered",
     idempotencyKey: `order-delivered:${input.shipmentId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Seller tier change — promotion / warning / demotion (P5.C012-013)
+// ---------------------------------------------------------------------------
+
+export type SendSellerTierEmailInput = {
+  to: string;
+  sellerFirstName?: string | null;
+  kind: "promoted" | "warned" | "demoted";
+  targetTier: "new" | "verified" | "trade";
+  reason?: string | null;
+};
+
+const TIER_KIND_SUBJECT: Record<
+  SendSellerTierEmailInput["kind"],
+  (tier: SendSellerTierEmailInput["targetTier"]) => string
+> = {
+  promoted: (tier) =>
+    tier === "trade" ? "You've earned Trade on haat" : "You've earned haat verified",
+  warned: () => "A heads-up on your haat tier",
+  demoted: (tier) =>
+    `Your haat tier moved to ${tier === "verified" ? "haat verified" : tier === "new" ? "New" : "Trade"}`,
+};
+
+export function sendSellerTierEmail(input: SendSellerTierEmailInput) {
+  return sendEmail({
+    to: input.to,
+    subject: TIER_KIND_SUBJECT[input.kind](input.targetTier),
+    react: SellerTierChange({
+      sellerFirstName: input.sellerFirstName,
+      kind: input.kind,
+      targetTier: input.targetTier,
+      dashboardUrl: `${APP}/seller`,
+      reason: input.reason ?? null,
+    }),
+    kind: "transactional",
+    template: `seller-tier-${input.kind}`,
+    // Keyed on (kind, target) so a re-warn during the 7d window
+    // doesn't re-send; the underlying applyTierEvaluation guard
+    // also stops the second issue, but this is belt-and-braces.
+    idempotencyKey: `seller-tier-${input.kind}-${input.targetTier}:${input.to}`,
   });
 }

@@ -29,6 +29,7 @@ import { scheduleEscrowReleaseOnDelivery } from "@/lib/escrow/release-schedule";
 import type { CarrierName } from "@/lib/integrations/logistics/types";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { recomputeAndApplyTier } from "@/lib/seller/tier-apply";
 import {
   type CanonicalShipmentStatus,
   normaliseCarrierStatus,
@@ -195,6 +196,16 @@ async function onDelivered(input: {
       "escrow release already scheduled (or hold not held) — no-op",
     );
   }
+
+  // Tier rollup recompute + evaluation (P5.C011). The seller just
+  // earned another delivered order; let the tier engine consider
+  // a promotion or clear a pending demotion warning.
+  recomputeAndApplyTier(input.sellerId).catch((err) => {
+    captureException(err, {
+      tags: { area: "tier", trigger: "shipment-delivered" },
+      extra: { sellerId: input.sellerId },
+    });
+  });
 
   // Buyer review-prompt email — bundleUsdEquivalent computation is
   // BACKLOG (needs the bundle's USD-equivalent at order time, which

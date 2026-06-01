@@ -29,6 +29,7 @@ import {
 import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
+import { recomputeAndApplyTier } from "@/lib/seller/tier-apply";
 import { moderateReview, nextStatusFromModeration } from "./moderation";
 
 export type SubmitReviewState = {
@@ -197,6 +198,18 @@ export async function submitReview(
       hasVideo: input.videoUrls.length > 0,
     },
   });
+
+  // Tier rollup recompute + evaluation (P5.C011). Only fire on
+  // published reviews — a pending/flagged/rejected review shouldn't
+  // sway the avg-rating math.
+  if (nextStatus === "published") {
+    recomputeAndApplyTier(row.sellerId).catch((err) => {
+      captureException(err, {
+        tags: { area: "tier", trigger: "review-submitted" },
+        extra: { sellerId: row.sellerId },
+      });
+    });
+  }
 
   // Always revalidate the product page so a published review surfaces
   // immediately. Flagged + rejected still need the buyer's outcome

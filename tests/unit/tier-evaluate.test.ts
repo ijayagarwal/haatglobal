@@ -20,6 +20,8 @@ const blank: Seller = {
   iecVerified: false,
   bankAccountId: null,
   razorpayxFundAccountId: null,
+  tierDemotionWarnedAt: null,
+  tierDemotionWarnedTo: null,
   city: null,
   state: null,
   pincode: null,

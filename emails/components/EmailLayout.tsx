@@ -28,6 +28,8 @@ const INK = "#14110C";
 const STONE = "#7A7268";
 const MIST = "#D4CFC4";
 const MADDER = "#8B4A3C";
+const SAGE = "#5C7F5C";
+const AMBER = "#B8860B";
 
 export function EmailLayout({ preview, children }: { preview: string; children: ReactNode }) {
   return (
@@ -92,4 +94,4 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
   );
 }
 
-export const emailStyles = { BONE, PAPER, INK, STONE, MIST, MADDER };
+export const emailStyles = { BONE, PAPER, INK, STONE, MIST, MADDER, SAGE, AMBER };
