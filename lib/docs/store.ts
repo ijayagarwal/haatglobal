@@ -80,3 +80,25 @@ export async function signOrderDocUrl(canonicalPath: string): Promise<string | n
 
 export const DOCS_BUCKET = BUCKET;
 export const DOCS_SIGNED_URL_TTL_SECONDS = SIGNED_URL_TTL_SECONDS;
+
+/**
+ * Seller-namespace upload — used by monthly statements + FIRCs
+ * (P4.C073, P4.C074). Path: `sellers/{sellerId}/{filename}`. Same
+ * private bucket as order docs; same 5-minute signed-URL TTL.
+ */
+export async function uploadSellerDoc(sellerId: string, doc: GeneratedDoc): Promise<UploadedDoc> {
+  await ensureDocsBucket();
+  const objectKey = `sellers/${sellerId}/${doc.filename}`;
+  const supabase = createSupabaseServiceClient();
+  const { error } = await supabase.storage.from(BUCKET).upload(objectKey, doc.bytes, {
+    contentType: "application/pdf",
+    upsert: true,
+  });
+  if (error) {
+    throw new Error(`Could not upload ${doc.filename}: ${error.message}`);
+  }
+  return {
+    filename: doc.filename,
+    path: `${BUCKET}/${objectKey}`,
+  };
+}

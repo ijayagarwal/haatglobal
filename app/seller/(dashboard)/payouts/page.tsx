@@ -1,9 +1,12 @@
 import { ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
 import { redirect } from "next/navigation";
 import { requireSeller } from "@/lib/auth/session";
+import { signOrderDocUrl } from "@/lib/docs/store";
 import { formatCurrency } from "@/lib/i18n/format";
 import { loadSellerPayoutsView } from "@/lib/payouts/query";
+import { payoutCycleLabel } from "@/lib/payouts/schedule";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
+import { MonthlyStatementForm } from "./MonthlyStatementForm";
 
 export const metadata = { title: "Payouts" };
 
@@ -33,13 +36,25 @@ export default async function SellerPayoutsPage() {
   const view = await loadSellerPayoutsView(seller.id);
   const inr = (paise: number) => formatCurrency(paise, "INR", { fromMinor: true });
 
+  // Sign FIRC URLs server-side. Canonical paths are in the docs
+  // bucket; 5-minute signed URLs (P4.C053 pattern) keep buyer PII +
+  // bank details private. NULL fircUrl renders "FIRC pending".
+  const fircSignedByPayout = new Map<string, string>();
+  for (const p of view.paid) {
+    if (!p.fircUrl) continue;
+    const signed = await signOrderDocUrl(p.fircUrl);
+    if (signed) fircSignedByPayout.set(p.id, signed);
+  }
+
   return (
     <div className="flex flex-col gap-10">
       <header>
         <h1 className="font-serif text-h1 text-ink">Payouts</h1>
         <p className="text-body-sm text-stone mt-2 max-w-prose">
           You sell in USD/EUR/GBP/AED; we settle to your Indian bank account in INR. Payouts run
-          daily — anything above the ₹100 floor goes out the next morning.
+          daily — anything above the ₹100 floor goes out the next morning. Your tier sets the cycle:{" "}
+          <span className="text-ink font-medium">{payoutCycleLabel(seller.tier)}</span> after the
+          buyer confirms delivery.
         </p>
         {!seller.razorpayxFundAccountId && (
           <div className="border-amber bg-amber-l mt-4 rounded-card border p-4 text-body-sm">
@@ -146,9 +161,11 @@ export default async function SellerPayoutsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {p.fircUrl ? (
+                  {fircSignedByPayout.has(p.id) ? (
                     <a
-                      href={p.fircUrl}
+                      href={fircSignedByPayout.get(p.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="text-stone hover:text-ink text-caption inline-flex items-center gap-1 underline-offset-4 hover:underline"
                     >
                       FIRC PDF <ArrowSquareOut size={12} weight="bold" aria-hidden />
@@ -161,6 +178,16 @@ export default async function SellerPayoutsPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      {/* Monthly statement download (P4.C073) */}
+      <section className="border-mist bg-paper rounded-card border p-5">
+        <h2 className="font-serif text-h3 text-ink mb-2">Monthly statement</h2>
+        <p className="text-body-sm text-stone mb-3 max-w-prose">
+          Pick a month and we'll generate a PDF reconciling every order, the haat fee, refunds, and
+          the net that landed in your bank. Useful for your accountant + GST filings.
+        </p>
+        <MonthlyStatementForm />
       </section>
     </div>
   );

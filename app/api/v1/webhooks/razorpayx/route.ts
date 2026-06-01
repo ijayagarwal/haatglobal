@@ -28,6 +28,7 @@ import { getPayoutProvider } from "@/lib/integrations/payouts";
 import { RazorpayXPayoutProvider } from "@/lib/integrations/payouts/razorpayx";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { generateFircForPayout } from "@/lib/payouts/firc";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,15 @@ export async function POST(req: NextRequest) {
         .set({ status: "paid", utr: event.utr, settledAt: new Date() })
         .where(eq(payouts.id, existing.id));
       log.info({ payoutId: existing.id, utr: event.utr }, "razorpayx webhook → payout paid");
+      // Fire-and-forget FIRC generation (P4.C074). Non-fatal — a
+      // failed PDF render doesn't unwind the paid flip; the next
+      // download attempt regenerates.
+      generateFircForPayout(existing.id).catch((err) => {
+        captureException(err, {
+          tags: { area: "payouts", action: "firc-on-paid" },
+          extra: { payoutId: existing.id },
+        });
+      });
     } else if (event.type === "payout.failed" && existing.status !== "failed") {
       await db
         .update(payouts)

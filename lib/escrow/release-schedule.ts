@@ -17,8 +17,9 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { escrowHolds } from "@/lib/db/schema";
+import { escrowHolds, sellers } from "@/lib/db/schema";
 import { escrowReleaseAt } from "@/lib/escrow/release-window";
+import { payoutWindowDays } from "@/lib/payouts/schedule";
 
 // Re-export the pure helpers so existing callers keep working. Tests
 // import directly from release-window to avoid pulling Drizzle + env
@@ -44,7 +45,17 @@ export async function scheduleEscrowReleaseOnDelivery(input: {
   sellerId: string;
   deliveredAt: Date;
 }): Promise<number> {
-  const releaseAt = escrowReleaseAt(input.deliveredAt);
+  // Tier-aware payout window (P4.C071): new=T+10, verified=T+7,
+  // trade=T+3. The faster tiers are an incentive baked into the
+  // tier system itself. We look up the tier here so the release-at
+  // timestamp is always honest at scheduling time.
+  const [seller] = await db
+    .select({ tier: sellers.tier })
+    .from(sellers)
+    .where(eq(sellers.id, input.sellerId))
+    .limit(1);
+  const windowDays = payoutWindowDays(seller?.tier);
+  const releaseAt = escrowReleaseAt(input.deliveredAt, windowDays);
   // RETURNING the row id so we have a portable + driver-agnostic row
   // count. Drizzle's postgres-js driver doesn't expose `rowCount` on a
   // bare UPDATE — RETURNING gives us an array we can `.length`.

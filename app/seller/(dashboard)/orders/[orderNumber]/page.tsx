@@ -9,6 +9,7 @@ import { signOrderDocUrl } from "@/lib/docs/store";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
 import { REFUND_CONTEST_WINDOW_HOURS } from "@/lib/refunds/contest-window";
 import { REFUND_REASON_LABELS } from "@/lib/refunds/types";
+import { commissionMinor, commissionRateLabel, netInrMinor } from "@/lib/seller/commission";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
 import { ContestRefundForm } from "./ContestRefundForm";
 import { MarkPackedForm } from "./MarkPackedForm";
@@ -66,6 +67,7 @@ export default async function SellerOrderDetailPage({
       variantLabelSnapshot: orderItems.variantLabelSnapshot,
       photoUrlSnapshot: orderItems.photoUrlSnapshot,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
+      unitPriceInrMinor: orderItems.unitPriceInrMinor,
     })
     .from(orderItems)
     .where(and(eq(orderItems.orderId, order.id), eq(orderItems.sellerId, seller.id)))
@@ -119,6 +121,11 @@ export default async function SellerOrderDetailPage({
     .limit(1);
 
   const sellerSubtotalMinor = items.reduce((s, l) => s + Number(l.lineSubtotalMinor), 0);
+  // Seller-side INR ledger: every line's unit price × qty in paise.
+  // Commission + net are pure functions of that (P4.C072).
+  const sellerSubtotalInrMinor = items.reduce((s, l) => s + Number(l.unitPriceInrMinor) * l.qty, 0);
+  const haatCommissionInrMinor = commissionMinor(sellerSubtotalInrMinor);
+  const sellerNetInrMinor = netInrMinor(sellerSubtotalInrMinor);
 
   // Mint signed download URLs (5-min TTL) for whichever customs docs
   // have been generated. Server-render the hrefs so the seller's
@@ -262,13 +269,36 @@ export default async function SellerOrderDetailPage({
 
           <div className="border-mist mt-4 border-t pt-4">
             <div className="text-body-sm flex justify-between">
-              <span className="text-stone">Your bundle subtotal</span>
+              <span className="text-stone">Buyer paid</span>
               <span className="tabular-nums font-medium">
                 {formatCurrency(sellerSubtotalMinor, order.currency, { fromMinor: true })}
               </span>
             </div>
+            <div className="border-mist mt-3 border-t pt-3">
+              <p className="text-label text-stone uppercase tracking-[1.5px] mb-2">
+                Your INR ledger
+              </p>
+              <div className="text-body-sm flex justify-between">
+                <span className="text-stone">Gross (INR)</span>
+                <span className="tabular-nums">
+                  {formatCurrency(sellerSubtotalInrMinor, "INR", { fromMinor: true })}
+                </span>
+              </div>
+              <div className="text-body-sm mt-1 flex justify-between">
+                <span className="text-stone">haat fee · {commissionRateLabel()}</span>
+                <span className="tabular-nums text-madder">
+                  − {formatCurrency(haatCommissionInrMinor, "INR", { fromMinor: true })}
+                </span>
+              </div>
+              <div className="text-body mt-2 flex justify-between border-t border-mist pt-2 font-medium">
+                <span>Your net (INR)</span>
+                <span className="tabular-nums">
+                  {formatCurrency(sellerNetInrMinor, "INR", { fromMinor: true })}
+                </span>
+              </div>
+            </div>
             {shipment && (
-              <div className="text-body-sm mt-2 flex justify-between">
+              <div className="text-body-sm mt-3 flex justify-between">
                 <span className="text-stone">Bundle weight</span>
                 <span className="tabular-nums">{shipment.totalWeightG} g</span>
               </div>
