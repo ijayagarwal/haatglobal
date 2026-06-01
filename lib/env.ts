@@ -146,6 +146,13 @@ const serverSchema = z
     INDIAPOST_API_KEY: z.string().optional(),
     INDIAPOST_BASE_URL: z.string().url().optional(),
 
+    // Logistics tracking webhook secret (P4.C046). Single shared
+    // secret across all carrier webhook routes for MVP — every carrier
+    // POSTs `Authorization: Bearer ${LOGISTICS_WEBHOOK_SECRET}` plus a
+    // body the route's HMAC-verifies. Per-carrier secrets land when we
+    // turn on each carrier's real webhook in their dashboard.
+    LOGISTICS_WEBHOOK_SECRET: z.string().optional(),
+
     // Job infra — BullMQ + Upstash Redis (P4.C026). Optional at MVP:
     // when JOBS_ENABLED=false (default), enqueue helpers fall back to
     // inline execution (same fire-and-forget pattern Phase 3 used).
