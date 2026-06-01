@@ -4,7 +4,7 @@
 
 A premium global e-commerce platform that enables verified Indian sellers to reach buyers in 75+ countries — handling language, compliance, payments, and logistics so makers can focus on their craft.
 
-**Status:** Phase 1 (Foundations) complete — see `docs/adr/ADR-PHASE-1-EXIT.md`. Tagged `v0.1-phase1`.
+**Status:** Phase 4 (orders, payments, fulfillment, compliance) complete — see `docs/adr/ADR-PHASE-4-EXIT.md`. Tagged `v0.4-phase4`.
 **Audience:** internal engineering only. See `docs/`, `AGENTS.md`, and `CLAUDE.md` for working context.
 
 ---
@@ -81,6 +81,68 @@ Full walkthrough: [`docs/runbooks/local-dev.md`](./docs/runbooks/local-dev.md).
 - **Branding**: see the Design System v2 doc. India lives in colour *names* (madder, brass, indigo, sage) — never in saturation. The wordmark is ink-only.
 - **Server boundaries**: any module that must not be imported client-side opens with `import "server-only"`.
 - **Mocked integrations live behind interfaces**: payment, logistics, KYC are mocked at MVP; swapping to real is a one-file change.
+
+## Phase 4 integrations — env + webhook setup
+
+The payment, payout, and logistics provider seams are all
+env-switchable. The `mock` value of each works locally without
+any third-party signup. Real providers wire in via per-provider
+env blocks documented in `.env.example`.
+
+### Payment providers
+
+`PAYMENT_PROVIDER=mock|razorpay|stripe|paypal` selects the
+active PaymentProvider. All four implement the same
+Stripe-shaped `createIntent → confirmIntent → webhookHandler`
+lifecycle.
+
+- **Razorpay International (test mode)**: `RAZORPAY_KEY_ID`,
+  `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+  `NEXT_PUBLIC_RAZORPAY_KEY_ID`. Webhook URL: `/api/v1/webhooks/razorpay`.
+- **Stripe (test mode)**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. Webhook URL:
+  `/api/v1/webhooks/stripe`.
+- **PayPal (sandbox)**: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`,
+  `PAYPAL_WEBHOOK_ID`, `NEXT_PUBLIC_PAYPAL_CLIENT_ID`, `PAYPAL_ENV=sandbox`.
+  Webhook URL: `/api/v1/webhooks/paypal`.
+
+### Payout provider (seller settlement)
+
+`PAYOUT_PROVIDER=mock|razorpayx`. RazorpayX needs
+`RAZORPAYX_ACCOUNT_NUMBER`, `RAZORPAYX_KEY_ID`,
+`RAZORPAYX_KEY_SECRET`, `RAZORPAYX_WEBHOOK_SECRET`. Webhook URL:
+`/api/v1/webhooks/razorpayx`.
+
+### Logistics providers
+
+`LOGISTICS_PROVIDER=mock|xindus|dhl|fedex|indiapost|multi`. The
+`multi` value fans rate quotes across every carrier with full
+credentials in env and picks the cheapest valid quote. Webhook
+URL: `/api/v1/webhooks/logistics/[carrier]` (single dynamic
+route accepting `dhl|fedex|indiapost|xindus|mock`), guarded by
+`LOGISTICS_WEBHOOK_SECRET` shared across carriers at MVP.
+
+### Cron endpoints
+
+All `/api/v1/cron/*` POST routes are guarded by `CRON_SECRET`
+(optional in dev, required in production). Routes:
+
+- `escrow-release` — releases held escrow funds past the buyer
+  cooling-off window
+- `payouts-batch` — daily seller payout creation
+- `pack-reminders` — 48h pack nudges + 72h support escalation
+
+### Local webhook testing (ngrok)
+
+PSP and carrier webhooks need a public URL. The recommended
+local-dev pattern is [ngrok](https://ngrok.com/):
+
+```sh
+ngrok http 3000
+# Use the https://*.ngrok-free.app URL in each provider's
+# dashboard as the webhook destination. The signing secret
+# the dashboard generates goes into .env.local.
+```
 
 ## Surfaces
 

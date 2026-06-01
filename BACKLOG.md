@@ -245,6 +245,74 @@ struck through are done.
   + ERS scores via `npm run db:seed:phase2`; idempotent (P2.C096).
 - E2E gate + seeded-product test (P2.C097).
 
+## Phase 4 deferrals (new — picked up in Phase 5/6 or beyond)
+
+### Payments + payouts
+- [ ] **PA-CB partner selection (Open question §22)** — haat needs a
+  Payment Aggregator Cross-Border partner for INR settlement +
+  upstream FIRC issuance. Candidates: Razorpay PA-CB, PayPal PE,
+  Skydo, Cashfree. Decision blocks real (vs mock) FIRC PDFs
+  superseding the haat-issued provisional certificate. → **Pre-soft-launch**
+- [ ] **PayPal refunds** — needs the capture_id we don't persist at
+  MVP. `PayPalProvider.refundIntent` returns `not_supported` until
+  this lands. → **P5 / P6**
+- [ ] **Differential commission by tier** — currently 8% flat. Trade
+  tier wants 4%, verified 6% to match the spec's "rewards behaviour"
+  framing. → **P5.C011-015** (tier evaluation)
+- [ ] **Quick-charge with saved card** — saved methods picker is
+  rendered on /checkout but the actual charge-with-vault flow isn't
+  wired. Charge happens through one-off card form for now. → **P5**
+
+### Logistics + customs
+- [ ] **Per-carrier webhook signature verification** — single shared
+  `LOGISTICS_WEBHOOK_SECRET` at MVP. Each carrier's real webhook
+  uses its own scheme (DHL HMAC on a subset of headers, FedEx JWS,
+  etc.). Per-carrier secrets land per real-integration runbook. → **P6**
+- [ ] **Customs HS-code roll-up** — `mark-packed` defaults the
+  shipment-level HS code to `000000`. The real path picks the most
+  restrictive HS code across the bundle's lines. → **P6.C081-085**
+- [ ] **Variant-stock FOR UPDATE in createOrder tx** — covers the
+  theoretical oversell race (P4.C092 audit). → **P6.C091-095**
+
+### Compliance + data
+- [ ] **Real GSTR-8 JSON upload (not CSV)** — GSTN portal accepts a
+  specific JSON schema; the CSV ops downloads is a stop-gap for
+  CA-assisted filing. → **P6.C076-080**
+- [ ] **GDPR data-export rate limit** — currently 1-per-request, no
+  per-user-per-day cap. Needs Redis. → **P5.C026-030**
+- [ ] **GDPR delete-account flow** — soft delete + 90d hard purge.
+  Plan §P6.C064 covers this. → **P6.C061-065**
+- [ ] **Cookie-consent re-prompt on v2 bump** — the version byte is
+  there; the re-prompt UI isn't. → **P5/P6 polish**
+- [ ] **DPDP (India) granular consent surfaces** — separate consent
+  records for marketing vs analytics tied to the user record (not
+  just the cookie). → **P6.C051-055**
+
+### Security
+- [ ] **Real AWS KMS swap for envelope encryption** — current
+  `wrapKey/unwrapKey` use the env-loaded master key. KMS Encrypt /
+  Decrypt are the one-file swap. → **Pre-soft-launch**
+- [ ] **Redis-backed rate limiter** — in-memory works at MVP scale +
+  single Node region. The interface is the same. → **P6.C081-085**
+- [ ] **Per-device sessions list** — same item as Phase 3's BACKLOG;
+  bundled with passkey / WebAuthn support. → **P6.C056-060**
+
+### Observability
+- [ ] **Real Sentry + sourcemap upload** — capture seam already
+  abstracts; just needs SENTRY_DSN + the CLI step in the deploy
+  pipeline. → **Pre-soft-launch**
+- [ ] **Real Langfuse SDK** — `withLangfuseTrace` wrapper currently
+  logs structured JSON; swap to the Node SDK when keys land. → **P5**
+- [ ] **Real Mixpanel SDK** — `track()` dispatcher swaps. → **P5**
+- [ ] **Admin Today: AI cost tile** — needs the Langfuse webhook
+  feed or a local `ai_calls` rollup table. → **P6.C086-090**
+
+### Stress + perf
+- [ ] **pg_stat_statements + EXPLAIN ANALYZE sweep** — full
+  production-grade query review. → **P6.C091-095**
+- [ ] **k6 / autocannon CI gate** — adopt one and pin p95 thresholds
+  on PR. → **P6.C091-095**
+
 ## Done in Phase 1 (kept for the audit trail)
 - Tooling (Next 16, Biome, Husky), design tokens → Tailwind 4, brand atoms +
   brass-guard, Supabase + Drizzle + env validation, core schema (users, sellers,
