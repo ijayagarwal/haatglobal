@@ -45,6 +45,7 @@ import {
 } from "@/lib/db/schema";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
+import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { tcsMinor } from "@/lib/tax/tcs";
 import { nextOrderNumber } from "./order-number";
@@ -275,6 +276,18 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // order back from the DB inside the IIFE, so we don't have to
     // build email props here anymore.
     void enqueueEmailSend({ kind: "order_confirmation", orderNumber });
+
+    track({
+      event: "order_placed",
+      distinctId: profile?.id ?? null,
+      properties: {
+        orderNumber,
+        currency: view.currency,
+        totalMinor: view.totalMinor,
+        bundleCount: view.bundles.length,
+        guestCheckout: !profile,
+      },
+    });
 
     return { ok: true, orderNumber, orderId: createdOrderId };
   } catch (err) {

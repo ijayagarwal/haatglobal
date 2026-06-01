@@ -24,6 +24,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { env } from "@/lib/env";
+import { withLangfuseTrace } from "@/lib/observability/langfuse";
 import type {
   LlmCompleteOptions,
   LlmContent,
@@ -78,56 +79,74 @@ export class AnthropicProvider implements LlmProvider {
     const client = getClient();
     const model = MODEL_BY_TIER[opts.tier ?? "balanced"];
 
-    const response = await client.messages.create({
+    const traced = await withLangfuseTrace({
+      name: opts.traceName ?? "ai.complete",
       model,
-      max_tokens: opts.maxTokens ?? 4000,
-      ...(opts.think === false ? {} : { thinking: { type: "adaptive" } }),
-      system: [
-        {
-          type: "text",
-          text: opts.system,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [{ role: "user", content: toApiContent(opts.user) }],
+      metadata: { tier: opts.tier ?? "balanced", maxTokens: opts.maxTokens ?? 4000 },
+      run: async () => {
+        const response = await client.messages.create({
+          model,
+          max_tokens: opts.maxTokens ?? 4000,
+          ...(opts.think === false ? {} : { thinking: { type: "adaptive" } }),
+          system: [
+            {
+              type: "text",
+              text: opts.system,
+              cache_control: { type: "ephemeral" },
+            },
+          ],
+          messages: [{ role: "user", content: toApiContent(opts.user) }],
+        });
+
+        const text = response.content
+          .filter((b): b is Anthropic.TextBlock => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+
+        return { text, usage: extractUsage(response.usage) };
+      },
     });
 
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n");
-
-    return { text, usage: extractUsage(response.usage) };
+    return traced.result;
   }
 
   async completeJson<T>(opts: LlmJsonOptions<T>): Promise<{ data: T; usage: LlmUsage }> {
     const client = getClient();
     const model = MODEL_BY_TIER[opts.tier ?? "balanced"];
 
-    const response = await client.messages.parse({
+    const traced = await withLangfuseTrace({
+      name: opts.traceName ?? "ai.completeJson",
       model,
-      max_tokens: opts.maxTokens ?? 4000,
-      ...(opts.think === false ? {} : { thinking: { type: "adaptive" } }),
-      system: [
-        {
-          type: "text",
-          text: opts.system,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [{ role: "user", content: toApiContent(opts.user) }],
-      output_config: { format: zodOutputFormat(opts.schema) },
+      metadata: { tier: opts.tier ?? "balanced", maxTokens: opts.maxTokens ?? 4000 },
+      run: async () => {
+        const response = await client.messages.parse({
+          model,
+          max_tokens: opts.maxTokens ?? 4000,
+          ...(opts.think === false ? {} : { thinking: { type: "adaptive" } }),
+          system: [
+            {
+              type: "text",
+              text: opts.system,
+              cache_control: { type: "ephemeral" },
+            },
+          ],
+          messages: [{ role: "user", content: toApiContent(opts.user) }],
+          output_config: { format: zodOutputFormat(opts.schema) },
+        });
+
+        if (!response.parsed_output) {
+          throw new Error(
+            `AnthropicProvider.completeJson: model returned no parseable output (stop_reason=${response.stop_reason}).`,
+          );
+        }
+
+        return {
+          data: response.parsed_output as T,
+          usage: extractUsage(response.usage),
+        };
+      },
     });
 
-    if (!response.parsed_output) {
-      throw new Error(
-        `AnthropicProvider.completeJson: model returned no parseable output (stop_reason=${response.stop_reason}).`,
-      );
-    }
-
-    return {
-      data: response.parsed_output as T,
-      usage: extractUsage(response.usage),
-    };
+    return traced.result;
   }
 }

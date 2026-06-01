@@ -25,6 +25,7 @@ import { getFxProvider } from "@/lib/fx";
 import { convertMinor } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
 import { log } from "@/lib/log";
+import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { recordRefundEvent } from "./audit";
 import { refundedAmountMinor, routeRefund } from "./routing";
@@ -185,6 +186,18 @@ export async function submitRefundRequest(
     refundRequestId: inserted.id,
     action: "refund.submit",
     payload: {
+      orderNumber: order.orderNumber,
+      reason: input.reason,
+      tier: decision.tier,
+      resolution: decision.resolution,
+      autoApprove: decision.autoApprove,
+    },
+  });
+
+  track({
+    event: "refund_requested",
+    distinctId: profile?.id ?? null,
+    properties: {
       orderNumber: order.orderNumber,
       reason: input.reason,
       tier: decision.tier,

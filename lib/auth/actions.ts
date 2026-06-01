@@ -15,6 +15,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sendWelcomeBuyerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
+import { track } from "@/lib/observability/analytics";
 import { resolveClientIp } from "@/lib/security/client-ip";
 import { AUTH_RATE_LIMIT, checkRateLimit } from "@/lib/security/rate-limit";
 import { type AuthActionState, buyerSignupSchema, loginSchema, magicLinkSchema } from "./schemas";
@@ -91,6 +92,11 @@ export async function signUpBuyer(
   }
 
   await ensureProfile(data.user, { type: "buyer", name });
+  track({
+    event: "signup_completed",
+    distinctId: data.user.id,
+    properties: { surface: "buyer", method: "email_password" },
+  });
   // Welcome email (never throws). Moves to a background queue in P4.C029.
   await sendWelcomeBuyerEmail(email, name);
 

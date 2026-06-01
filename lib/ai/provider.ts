@@ -55,6 +55,10 @@ export type LlmCompleteOptions = {
   maxTokens?: number;
   /** Adaptive thinking is on by default; pass `false` to disable. */
   think?: boolean;
+  /** Trace-name override for the Langfuse wrapper (P4.C087). When
+   *  unset, the provider falls back to "ai.complete" / "ai.completeJson".
+   *  Listing-creator paths pass "ai.listing.generate" etc. */
+  traceName?: string;
 };
 
 export type LlmJsonOptions<T> = LlmCompleteOptions & {

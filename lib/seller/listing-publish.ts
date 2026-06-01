@@ -29,6 +29,7 @@ import { products, sellers } from "@/lib/db/schema";
 import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
+import { track } from "@/lib/observability/analytics";
 import { recordProductEvent } from "./audit";
 import { saveListingEditsSchema } from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
@@ -242,6 +243,16 @@ export async function publishListing(
   } catch (e) {
     console.error("ERS recompute failed after publish", e);
   }
+
+  track({
+    event: "listing_published",
+    distinctId: profile.id,
+    properties: {
+      productId: owned.productId,
+      slug,
+      basePriceInr: parsed.data.basePriceInr,
+    },
+  });
 
   redirect("/seller/listings");
 }
