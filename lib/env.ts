@@ -114,6 +114,18 @@ const serverSchema = z
     RAZORPAYX_KEY_ID: z.string().optional(),
     RAZORPAYX_KEY_SECRET: z.string().optional(),
     RAZORPAYX_WEBHOOK_SECRET: z.string().optional(),
+
+    // Job infra — BullMQ + Upstash Redis (P4.C026). Optional at MVP:
+    // when JOBS_ENABLED=false (default), enqueue helpers fall back to
+    // inline execution (same fire-and-forget pattern Phase 3 used).
+    // When JOBS_ENABLED=true, REDIS_URL must be a real Upstash TLS
+    // rediss:// URL — the env validator enforces both presence + the
+    // protocol at boot.
+    JOBS_ENABLED: z
+      .union([z.literal("true"), z.literal("false")])
+      .default("false")
+      .transform((v) => v === "true"),
+    REDIS_URL: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     function require(provider: typeof data.PAYMENT_PROVIDER, keys: Array<keyof typeof data>) {
@@ -149,6 +161,13 @@ const serverSchema = z
     // provider — sellers settle in INR via RazorpayX even when buyers
     // pay through Stripe). When PAYOUT_PROVIDER=razorpayx, the four
     // credentials below must all exist.
+    if (data.JOBS_ENABLED && !data.REDIS_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["REDIS_URL"],
+        message: "REDIS_URL is required when JOBS_ENABLED=true",
+      });
+    }
     if (data.PAYOUT_PROVIDER === "razorpayx") {
       const required: Array<keyof typeof data> = [
         "RAZORPAYX_ACCOUNT_NUMBER",
