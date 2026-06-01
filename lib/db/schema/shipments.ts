@@ -84,6 +84,9 @@ export const shipments = pgTable(
     index("shipments_order_idx").on(t.orderId),
     index("shipments_seller_idx").on(t.sellerId),
     index("shipments_status_idx").on(t.status),
+    // Composite for the seller-orders tab filter (P4.C041 / P4.C094) —
+    // the per-tab count + row query both filter on (seller_id, status).
+    index("shipments_seller_status_idx").on(t.sellerId, t.status),
   ],
 );
 

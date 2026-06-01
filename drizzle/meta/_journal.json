@@ -120,6 +120,13 @@
       "when": 1780326437969,
       "tag": "0016_regular_multiple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1780336676241,
+      "tag": "0017_organic_retro_girl",
+      "breakpoints": true
     }
   ]
 }

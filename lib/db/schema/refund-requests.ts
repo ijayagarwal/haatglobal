@@ -126,6 +126,10 @@ export const refundRequests = pgTable(
     index("refund_requests_seller_idx").on(t.sellerId),
     index("refund_requests_status_idx").on(t.status),
     index("refund_requests_user_idx").on(t.requestedByUserId),
+    // Composite for the seller-side refund card + the admin queue's
+    // contested/pending filter (P4.C062 / P4.C094) — both predicates
+    // touch (seller_id, status) or (status, *).
+    index("refund_requests_seller_status_idx").on(t.sellerId, t.status),
   ],
 );
 

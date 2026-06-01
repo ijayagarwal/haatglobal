@@ -1,0 +1,2 @@
+CREATE INDEX "refund_requests_seller_status_idx" ON "refund_requests" USING btree ("seller_id","status");--> statement-breakpoint
+CREATE INDEX "shipments_seller_status_idx" ON "shipments" USING btree ("seller_id","status");
