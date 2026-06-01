@@ -29,6 +29,8 @@ import { db } from "@/lib/db/client";
 import { products, productVariants } from "@/lib/db/schema";
 import { getFxProvider } from "@/lib/fx";
 import type { Currency } from "@/lib/fx/types";
+import { getLogisticsProvider } from "@/lib/integrations/logistics";
+import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
 import {
   calculateLandedCostPure,
   type LandedCostMiss,
@@ -71,6 +73,28 @@ export async function calculateLandedCost(input: LandedCostInput): Promise<Lande
 
   const fx = await getFxProvider().getRates();
 
+  // Pre-fetch the shipping quote via the active LogisticsProvider so
+  // Xindus / future real carriers flow through. Async happens here so
+  // the pure module stays sync + test-cheap. If the provider errors,
+  // we leave shippingQuoteOverride undefined and the pure module falls
+  // back to the mock matrix — the buyer's surface stays honest.
+  let shippingQuoteOverride: LogisticsRateResult | undefined;
+  if (product.weightG && product.weightG > 0) {
+    try {
+      shippingQuoteOverride = await getLogisticsProvider().getRate({
+        fromCountry: "IN",
+        toCountry: input.buyerCountry,
+        weightG: product.weightG * input.qty,
+        // Declared value drives carrier insurance — exact precision
+        // doesn't matter so we use base × qty (the pure module's
+        // variant-aware subtotal lands one step later).
+        declaredValueInrMinor: (product.basePriceInr ?? 0) * input.qty,
+      });
+    } catch {
+      // Network blip → fall through to the pure module's sync mock.
+    }
+  }
+
   return calculateLandedCostPure({
     product,
     variants,
@@ -79,6 +103,7 @@ export async function calculateLandedCost(input: LandedCostInput): Promise<Lande
     buyerCountry: input.buyerCountry,
     buyerCurrency: input.buyerCurrency,
     fx,
+    shippingQuoteOverride,
   });
 }
 

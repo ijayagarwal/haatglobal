@@ -29,6 +29,8 @@ import { db } from "@/lib/db/client";
 import { productMedia, products, productVariants, sellers, users } from "@/lib/db/schema";
 import { getFxProvider } from "@/lib/fx";
 import type { Currency } from "@/lib/fx/types";
+import { getLogisticsProvider } from "@/lib/integrations/logistics";
+import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
 import { calculateBundleLandedCost } from "@/lib/pricing/cart-landed";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import type { CartBundleView, CartLineInput, CartLineView, CartView } from "./view-types";
@@ -201,7 +203,27 @@ export async function loadCartView(input: {
   let totalMinor = 0;
   let allDdp = true;
 
+  const provider = getLogisticsProvider();
   for (const group of sellerGroups.values()) {
+    // Per-bundle pre-fetched shipping quote so Xindus / a future real
+    // carrier flows through. Computed against the bundle's total weight
+    // + declared value (rolled up from line subtotals). If the provider
+    // errors, calculateBundleLandedCost falls back to the sync mock.
+    const bundleWeightG = group.lines.reduce((s, l) => s + (l.weightG ?? 0) * l.qty, 0);
+    const bundleDeclaredInrMinor = group.lines.reduce((s, l) => s + l.unitPriceInrMinor * l.qty, 0);
+    let shippingQuoteOverride: LogisticsRateResult | undefined;
+    if (bundleWeightG > 0) {
+      try {
+        shippingQuoteOverride = await provider.getRate({
+          fromCountry: "IN",
+          toCountry: input.buyerCountry,
+          weightG: bundleWeightG,
+          declaredValueInrMinor: bundleDeclaredInrMinor,
+        });
+      } catch {
+        // fall back to mock via the pure module
+      }
+    }
     const result = calculateBundleLandedCost({
       sellerId: group.sellerId,
       buyerCountry: input.buyerCountry,
@@ -216,6 +238,7 @@ export async function loadCartView(input: {
         weightG: l.weightG ?? 0,
         hsCode: l.hsCode,
       })),
+      shippingQuoteOverride,
     });
 
     if (result.ok) {

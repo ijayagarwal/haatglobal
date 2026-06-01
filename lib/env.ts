@@ -58,7 +58,7 @@ const serverSchema = z
     KYC_PROVIDER: providerEnum.default("mock"),
     PAYMENT_PROVIDER: paymentProviderEnum.default("mock"),
     PAYOUT_PROVIDER: z.enum(["mock", "razorpayx"]).default("mock"),
-    LOGISTICS_PROVIDER: providerEnum.default("mock"),
+    LOGISTICS_PROVIDER: z.enum(["mock", "xindus"]).default("mock"),
     EMBEDDING_PROVIDER: providerEnum.default("mock"),
 
     // Razorpay International (P4.C001). All three are optional in dev with
@@ -115,6 +115,14 @@ const serverSchema = z
     RAZORPAYX_KEY_SECRET: z.string().optional(),
     RAZORPAYX_WEBHOOK_SECRET: z.string().optional(),
 
+    // Xindus logistics (P4.C031). Optional unless LOGISTICS_PROVIDER=xindus.
+    // - XINDUS_API_KEY: bearer token signed against the merchant account.
+    // - XINDUS_BASE_URL: sandbox vs prod base URL. Sandbox issues
+    //   non-billable shipments + returns valid AWB numbers we can pass
+    //   through our tracking surface for end-to-end smoke.
+    XINDUS_API_KEY: z.string().optional(),
+    XINDUS_BASE_URL: z.string().url().optional(),
+
     // Job infra — BullMQ + Upstash Redis (P4.C026). Optional at MVP:
     // when JOBS_ENABLED=false (default), enqueue helpers fall back to
     // inline execution (same fire-and-forget pattern Phase 3 used).
@@ -167,6 +175,18 @@ const serverSchema = z
         path: ["REDIS_URL"],
         message: "REDIS_URL is required when JOBS_ENABLED=true",
       });
+    }
+    if (data.LOGISTICS_PROVIDER === "xindus") {
+      const required: Array<keyof typeof data> = ["XINDUS_API_KEY", "XINDUS_BASE_URL"];
+      for (const key of required) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when LOGISTICS_PROVIDER=xindus`,
+          });
+        }
+      }
     }
     if (data.PAYOUT_PROVIDER === "razorpayx") {
       const required: Array<keyof typeof data> = [

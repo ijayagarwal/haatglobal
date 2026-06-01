@@ -45,9 +45,79 @@ export type LogisticsRateResult =
   | { ok: true; rate: LogisticsRate }
   | { ok: false; miss: LogisticsRateMiss };
 
+// ---------------------------------------------------------------------------
+// Shipment lifecycle (P4.C032). The seller order fulfillment flow
+// (P4.C041-045) calls these once "Mark packed" fires; the buyer's
+// tracking surface (P4.C046-050) consumes the events `track` returns.
+// ---------------------------------------------------------------------------
+
+export type BookShipmentInput = {
+  orderId: string;
+  /** Per-bundle ship-from address — seller's pickup location. */
+  pickupPincode: string;
+  pickupCity: string;
+  /** Buyer-side destination snapshot taken at order time. */
+  toCountry: string;
+  toCity: string;
+  toPostalCode: string;
+  toFullName: string;
+  weightG: number;
+  declaredValueInrMinor: number;
+  /** Single HS code per shipment — multi-item bundles roll up to the
+   *  most restrictive line's code (handled upstream). */
+  hsCode: string;
+};
+
+export type CarrierName = "mock" | "xindus" | "dhl" | "fedex" | "indiapost";
+
+export type BookShipmentResult =
+  | {
+      ok: true;
+      /** Provider's shipment id; persisted on shipments.providerShipmentId. */
+      providerShipmentId: string;
+      /** Air-waybill / tracking number the carrier issues. */
+      awb: string;
+      /** Direct URL to the carrier's shipping label PDF. */
+      labelUrl: string;
+      carrier: CarrierName;
+    }
+  | {
+      ok: false;
+      reason: "invalid_input" | "unserviceable" | "provider_error";
+      message: string;
+    };
+
+export type LabelResult =
+  | { ok: true; labelUrl: string }
+  | { ok: false; reason: "not_found" | "expired" | "provider_error"; message: string };
+
+export type TrackingEvent = {
+  /** ISO8601 timestamp from the carrier. */
+  at: string;
+  /** Carrier's status string — varies per provider; the route handler
+   *  maps to our canonical shipment_status enum before persisting. */
+  status: string;
+  /** Free-form description from the carrier scan event. */
+  note?: string;
+  location?: string;
+};
+
+export type TrackResult =
+  | { ok: true; events: TrackingEvent[] }
+  | { ok: false; reason: "not_found" | "provider_error"; message: string };
+
 export interface LogisticsProvider {
+  readonly name: CarrierName;
   /** Single-rate quote for a single shipment. */
   getRate(input: LogisticsRateInput): Promise<LogisticsRateResult>;
+  /** Book the actual shipment with the carrier. */
+  bookShipment(input: BookShipmentInput): Promise<BookShipmentResult>;
+  /** Refetch the label URL — used when the original expired or the
+   *  seller needs a fresh copy. */
+  getLabel(providerShipmentId: string): Promise<LabelResult>;
+  /** Pull the latest tracking events. The route handler maps to the
+   *  haat-canonical shipment_status enum. */
+  track(awb: string): Promise<TrackResult>;
   /** Currencies the provider returns rates against. (Reference; not used yet.) */
   readonly supportedQuoteCurrencies: readonly Currency[];
 }

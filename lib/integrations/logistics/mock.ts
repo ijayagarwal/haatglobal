@@ -15,7 +15,16 @@
  * doesn't ship internationally" rather than computing a fantasy rate.
  */
 
-import type { LogisticsProvider, LogisticsRateInput, LogisticsRateResult } from "./types";
+import { randomUUID } from "node:crypto";
+import type {
+  BookShipmentInput,
+  BookShipmentResult,
+  LabelResult,
+  LogisticsProvider,
+  LogisticsRateInput,
+  LogisticsRateResult,
+  TrackResult,
+} from "./types";
 
 const MAX_WEIGHT_G = 30_000;
 
@@ -73,9 +82,57 @@ export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
 }
 
 export class MockLogisticsProvider implements LogisticsProvider {
+  readonly name = "mock" as const;
   readonly supportedQuoteCurrencies = ["INR"] as const;
+
   async getRate(input: LogisticsRateInput): Promise<LogisticsRateResult> {
     return quoteMockRate(input);
+  }
+
+  async bookShipment(input: BookShipmentInput): Promise<BookShipmentResult> {
+    if (!TARIFFS[input.toCountry]) {
+      return {
+        ok: false,
+        reason: "unserviceable",
+        message: `Mock doesn't service ${input.toCountry}.`,
+      };
+    }
+    const id = randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
+    return {
+      ok: true,
+      providerShipmentId: `ship_mock_${id.toLowerCase()}`,
+      awb: `MOCK${id}`,
+      labelUrl: `https://example.test/labels/mock/${id}.pdf`,
+      carrier: "mock",
+    };
+  }
+
+  async getLabel(providerShipmentId: string): Promise<LabelResult> {
+    if (!providerShipmentId.startsWith("ship_mock_")) {
+      return { ok: false, reason: "not_found", message: "Not a mock shipment id." };
+    }
+    const id = providerShipmentId.replace("ship_mock_", "").toUpperCase();
+    return { ok: true, labelUrl: `https://example.test/labels/mock/${id}.pdf` };
+  }
+
+  async track(awb: string): Promise<TrackResult> {
+    if (!awb.startsWith("MOCK")) {
+      return { ok: false, reason: "not_found", message: "Not a mock AWB." };
+    }
+    // Deterministic synthetic timeline; useful for dev demos.
+    const now = Date.now();
+    return {
+      ok: true,
+      events: [
+        { at: new Date(now - 3 * 86400_000).toISOString(), status: "picked_up", location: "Delhi" },
+        {
+          at: new Date(now - 2 * 86400_000).toISOString(),
+          status: "in_transit",
+          location: "DEL hub",
+        },
+        { at: new Date(now - 1 * 86400_000).toISOString(), status: "customs_cleared" },
+      ],
+    };
   }
 }
 

@@ -24,6 +24,7 @@ import { convertInrMinor } from "@/lib/fx/rates";
 import type { Currency, FxRateSnapshot } from "@/lib/fx/types";
 import { MOCK_DUTY_PROFILES, US_DE_MINIMIS_INR_MINOR } from "@/lib/integrations/duty/mock";
 import { quoteMockRate } from "@/lib/integrations/logistics/mock";
+import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
 
 export type CartBundleLine = {
   /** Unique line key — usually `${productId}:${variantId ?? ""}`. */
@@ -42,6 +43,14 @@ export type CartBundleInput = {
   buyerCountry: string;
   buyerCurrency: Currency;
   fx: FxRateSnapshot;
+  /**
+   * Pre-fetched shipping quote for the whole bundle. The server-only
+   * `loadCartView` adapter calls the active LogisticsProvider (Xindus,
+   * mock, …) once per bundle + passes the result in. Omitted → the
+   * function falls back to the sync mock matrix so unit tests stay
+   * deterministic.
+   */
+  shippingQuoteOverride?: LogisticsRateResult;
 };
 
 export type CartBundleLineCost = {
@@ -110,12 +119,14 @@ export function calculateBundleLandedCost(input: CartBundleInput): CartBundleRes
   }
 
   // --- One shipping quote for the whole bundle ---
-  const shippingResult = quoteMockRate({
-    fromCountry: "IN",
-    toCountry: input.buyerCountry,
-    weightG: bundleWeightG,
-    declaredValueInrMinor: bundleSubtotalInrMinor,
-  });
+  const shippingResult =
+    input.shippingQuoteOverride ??
+    quoteMockRate({
+      fromCountry: "IN",
+      toCountry: input.buyerCountry,
+      weightG: bundleWeightG,
+      declaredValueInrMinor: bundleSubtotalInrMinor,
+    });
   if (!shippingResult.ok) {
     if (shippingResult.miss.reason === "unsupported_country") {
       return miss(input.sellerId, "unsupported_destination", shippingResult.miss.message);

@@ -16,6 +16,7 @@ import { convertInrMinor } from "@/lib/fx/rates";
 import type { Currency, FxRateSnapshot } from "@/lib/fx/types";
 import { quoteMockDuty } from "@/lib/integrations/duty/mock";
 import { quoteMockRate } from "@/lib/integrations/logistics/mock";
+import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
 
 export type LandedCostLine = {
   label: string;
@@ -74,6 +75,15 @@ export type LandedCostPureInput = {
   buyerCountry: string;
   buyerCurrency: Currency;
   fx: FxRateSnapshot;
+  /**
+   * Pre-fetched shipping quote. When supplied, the pure module uses
+   * it instead of `quoteMockRate`. The server-only `calculateLandedCost`
+   * adapter (lib/pricing/landed-cost.ts) pre-fetches via the active
+   * LogisticsProvider so Xindus (or any future real carrier) flows
+   * through. When omitted, the pure module falls back to the
+   * sync mock matrix — keeps unit tests + dev flows working.
+   */
+  shippingQuoteOverride?: LogisticsRateResult;
 };
 
 export function calculateLandedCostPure(input: LandedCostPureInput): LandedCostResult {
@@ -106,12 +116,14 @@ export function calculateLandedCostPure(input: LandedCostPureInput): LandedCostR
   if (subtotalInrMinor <= 0) return missOf("invalid_input", "Subtotal must be positive.");
 
   const totalWeightG = input.product.weightG * input.qty;
-  const shipping = quoteMockRate({
-    fromCountry: "IN",
-    toCountry: input.buyerCountry,
-    weightG: totalWeightG,
-    declaredValueInrMinor: subtotalInrMinor,
-  });
+  const shipping =
+    input.shippingQuoteOverride ??
+    quoteMockRate({
+      fromCountry: "IN",
+      toCountry: input.buyerCountry,
+      weightG: totalWeightG,
+      declaredValueInrMinor: subtotalInrMinor,
+    });
   if (!shipping.ok) {
     if (shipping.miss.reason === "unsupported_country")
       return missOf("unsupported_destination", shipping.miss.message);
