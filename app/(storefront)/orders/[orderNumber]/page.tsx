@@ -245,6 +245,7 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
                       <p className="text-caption text-stone mt-1">Qty {line.qty}</p>
                       {line.productSlug && (
                         <OrderItemActions
+                          orderItemId={line.id}
                           productSlug={line.productSlug}
                           productTitle={line.titleSnapshot}
                           orderNumber={order.orderNumber}

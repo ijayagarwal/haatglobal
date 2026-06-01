@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { siteInfo } from "@/lib/site-info";
 
 /**
  * Per-item action row on the order tracking page (Spec §B-05).
  *
- *   • Issue with item — mailto: handoff at MVP. The full
- *     refund_request flow (auto-routed Keep-It-Refund / partial / full
- *     return) lands in P4.C056-060; the mailto keeps the surface
- *     honest until then so the buyer is never stuck.
+ *   • Issue with item — Smart Returns flow (P4.C056-060). Routes to
+ *     /orders/[orderNumber]/issue/[itemId] where the auto-router
+ *     (Keep-It-Refund / partial / full return) lands the request.
  *   • Buy again — straight link to the product page; cart-add UI lives
  *     there.
  *   • Leave review — gated behind delivered. Pre-delivery it renders
@@ -15,27 +13,27 @@ import { siteInfo } from "@/lib/site-info";
  *     The /review flow itself is P5.C001-005.
  */
 export function OrderItemActions({
+  orderItemId,
   productSlug,
-  productTitle,
   orderNumber,
   isDelivered,
 }: {
+  orderItemId: string;
   productSlug: string;
   productTitle: string;
   orderNumber: string;
   isDelivered: boolean;
 }) {
-  const subject = encodeURIComponent(`Issue with order ${orderNumber} — ${productTitle}`);
-  const issueHref = `mailto:${siteInfo.email}?subject=${subject}`;
+  const issueHref = `/orders/${orderNumber}/issue/${orderItemId}`;
   const buyAgainHref = `/products/${productSlug}`;
   const reviewHref = `/orders/${orderNumber}/review?item=${encodeURIComponent(productSlug)}`;
 
   return (
     <ul className="text-caption text-stone mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
       <li>
-        <a href={issueHref} className="hover:text-ink underline-offset-4 hover:underline">
+        <Link href={issueHref} className="hover:text-ink underline-offset-4 hover:underline">
           Issue with item
-        </a>
+        </Link>
       </li>
       <Dot />
       <li>

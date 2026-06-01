@@ -59,3 +59,30 @@ export function convertInrMinor(
   }
   return Math.round(amountInrMinor * rate);
 }
+
+/**
+ * Convert an arbitrary buyer-currency minor amount to another
+ * currency via INR as the base. Used by the Smart Returns router
+ * (P4.C058) to express the buyer's line value in USD-equivalent
+ * regardless of which currency they paid in.
+ */
+export function convertMinor(
+  amountMinor: number,
+  from: Currency,
+  to: Currency,
+  snapshot: FxRateSnapshot,
+): number {
+  if (from === to) return amountMinor;
+  // Step 1: from → INR. (rate is target-per-INR, so divide.)
+  let amountInrMinor: number;
+  if (from === "INR") {
+    amountInrMinor = amountMinor;
+  } else {
+    const fromRate = snapshot.ratesPerInrMinor[from];
+    if (fromRate === undefined || fromRate === 0) {
+      throw new Error(`Unsupported FX source currency: ${from}`);
+    }
+    amountInrMinor = Math.round(amountMinor / fromRate);
+  }
+  return convertInrMinor(amountInrMinor, to, snapshot);
+}
