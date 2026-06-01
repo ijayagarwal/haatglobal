@@ -70,6 +70,14 @@ export type BookShipmentInput = {
 
 export type CarrierName = "mock" | "xindus" | "dhl" | "fedex" | "indiapost";
 
+/**
+ * Provider name on the LogisticsProvider seam. Wider than CarrierName
+ * because the multi-carrier router is also a LogisticsProvider but isn't
+ * itself a real carrier — every rate/book result still comes back stamped
+ * with one of the concrete CarrierName values.
+ */
+export type ProviderName = CarrierName | "multi";
+
 export type BookShipmentResult =
   | {
       ok: true;
@@ -107,7 +115,7 @@ export type TrackResult =
   | { ok: false; reason: "not_found" | "provider_error"; message: string };
 
 export interface LogisticsProvider {
-  readonly name: CarrierName;
+  readonly name: ProviderName;
   /** Single-rate quote for a single shipment. */
   getRate(input: LogisticsRateInput): Promise<LogisticsRateResult>;
   /** Book the actual shipment with the carrier. */

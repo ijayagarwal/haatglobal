@@ -12,21 +12,38 @@
  */
 
 import { env } from "@/lib/env";
+import { createDhlProviderFromEnv } from "./dhl-env";
+import { createFedExProviderFromEnv } from "./fedex-env";
+import { createIndiaPostProviderFromEnv } from "./indiapost-env";
 import { MockLogisticsProvider } from "./mock";
+import { createMultiCarrierRouterFromEnv } from "./multi-carrier-env";
 import type { LogisticsProvider } from "./types";
 import { createXindusProviderFromEnv } from "./xindus-env";
 
 let singleton: LogisticsProvider | null = null;
 
 /**
- * Return the active LogisticsProvider singleton. Until multi-carrier
- * routing lands, this is just an env switch.
+ * Return the active LogisticsProvider singleton. Multi-carrier routing
+ * (cheapest-valid carrier per shipment) is the production target; the
+ * single-carrier cases below remain for runbook / parity testing.
  */
 export function getLogisticsProvider(): LogisticsProvider {
   if (singleton) return singleton;
   switch (env.LOGISTICS_PROVIDER) {
     case "xindus":
       singleton = createXindusProviderFromEnv();
+      break;
+    case "dhl":
+      singleton = createDhlProviderFromEnv();
+      break;
+    case "fedex":
+      singleton = createFedExProviderFromEnv();
+      break;
+    case "indiapost":
+      singleton = createIndiaPostProviderFromEnv();
+      break;
+    case "multi":
+      singleton = createMultiCarrierRouterFromEnv();
       break;
     case "mock":
       singleton = new MockLogisticsProvider();

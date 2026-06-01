@@ -58,7 +58,9 @@ const serverSchema = z
     KYC_PROVIDER: providerEnum.default("mock"),
     PAYMENT_PROVIDER: paymentProviderEnum.default("mock"),
     PAYOUT_PROVIDER: z.enum(["mock", "razorpayx"]).default("mock"),
-    LOGISTICS_PROVIDER: z.enum(["mock", "xindus"]).default("mock"),
+    LOGISTICS_PROVIDER: z
+      .enum(["mock", "xindus", "dhl", "fedex", "indiapost", "multi"])
+      .default("mock"),
     EMBEDDING_PROVIDER: providerEnum.default("mock"),
 
     // Razorpay International (P4.C001). All three are optional in dev with
@@ -123,6 +125,27 @@ const serverSchema = z
     XINDUS_API_KEY: z.string().optional(),
     XINDUS_BASE_URL: z.string().url().optional(),
 
+    // DHL Express MyDHL API (P4.C036). Test endpoint differs from
+    // prod; the base URL captures which one we're hitting. Bearer-
+    // token auth via the merchant API key.
+    DHL_API_KEY: z.string().optional(),
+    DHL_BASE_URL: z.string().url().optional(),
+    DHL_ACCOUNT_NUMBER: z.string().optional(),
+
+    // FedEx Ship Manager API (P4.C036). Two-step OAuth: client
+    // credentials → access token; access token → API calls. FEDEX_
+    // ACCOUNT_NUMBER appears on the shipper block of every label.
+    FEDEX_API_KEY: z.string().optional(),
+    FEDEX_API_SECRET: z.string().optional(),
+    FEDEX_ACCOUNT_NUMBER: z.string().optional(),
+    FEDEX_BASE_URL: z.string().url().optional(),
+
+    // India Post / Pickrr aggregator (P4.C036). Pickrr is the
+    // sensible aggregator path until India Post's direct API
+    // stabilises; the env shape stays the same regardless.
+    INDIAPOST_API_KEY: z.string().optional(),
+    INDIAPOST_BASE_URL: z.string().url().optional(),
+
     // Job infra — BullMQ + Upstash Redis (P4.C026). Optional at MVP:
     // when JOBS_ENABLED=false (default), enqueue helpers fall back to
     // inline execution (same fire-and-forget pattern Phase 3 used).
@@ -186,6 +209,64 @@ const serverSchema = z
             message: `${key} is required when LOGISTICS_PROVIDER=xindus`,
           });
         }
+      }
+    }
+    if (data.LOGISTICS_PROVIDER === "dhl") {
+      for (const key of ["DHL_API_KEY", "DHL_BASE_URL", "DHL_ACCOUNT_NUMBER"] as const) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when LOGISTICS_PROVIDER=dhl`,
+          });
+        }
+      }
+    }
+    if (data.LOGISTICS_PROVIDER === "fedex") {
+      for (const key of [
+        "FEDEX_API_KEY",
+        "FEDEX_API_SECRET",
+        "FEDEX_ACCOUNT_NUMBER",
+        "FEDEX_BASE_URL",
+      ] as const) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when LOGISTICS_PROVIDER=fedex`,
+          });
+        }
+      }
+    }
+    if (data.LOGISTICS_PROVIDER === "indiapost") {
+      for (const key of ["INDIAPOST_API_KEY", "INDIAPOST_BASE_URL"] as const) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when LOGISTICS_PROVIDER=indiapost`,
+          });
+        }
+      }
+    }
+    if (data.LOGISTICS_PROVIDER === "multi") {
+      // Multi-carrier mode needs at least ONE provider configured;
+      // the router fans out across whichever credentials are present.
+      const hasAny =
+        (data.XINDUS_API_KEY && data.XINDUS_BASE_URL) ||
+        (data.DHL_API_KEY && data.DHL_BASE_URL && data.DHL_ACCOUNT_NUMBER) ||
+        (data.FEDEX_API_KEY &&
+          data.FEDEX_API_SECRET &&
+          data.FEDEX_ACCOUNT_NUMBER &&
+          data.FEDEX_BASE_URL) ||
+        (data.INDIAPOST_API_KEY && data.INDIAPOST_BASE_URL);
+      if (!hasAny) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["LOGISTICS_PROVIDER"],
+          message:
+            "LOGISTICS_PROVIDER=multi needs at least one carrier's credentials (Xindus / DHL / FedEx / India Post).",
+        });
       }
     }
     if (data.PAYOUT_PROVIDER === "razorpayx") {
