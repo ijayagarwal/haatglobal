@@ -85,6 +85,13 @@
       "when": 1780294647545,
       "tag": "0011_normal_darkstar",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1780311204564,
+      "tag": "0012_tan_white_queen",
+      "breakpoints": true
     }
   ]
 }

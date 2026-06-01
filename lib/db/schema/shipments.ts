@@ -64,6 +64,12 @@ export const shipments = pgTable(
     shippedAt: timestamp("shipped_at", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
 
+    // P4.C044: pack-reminder + escalation timestamps. Cron job inspects
+    // these to decide who gets the 48h nudge and the 72h support-handoff
+    // log row. NULL means "not yet sent / not yet escalated."
+    packReminderSentAt: timestamp("pack_reminder_sent_at", { withTimezone: true }),
+    packEscalatedAt: timestamp("pack_escalated_at", { withTimezone: true }),
+
     ...timestamps,
   },
   (t) => [

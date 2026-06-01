@@ -12,6 +12,7 @@ import "server-only";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
 import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
+import { SellerPackReminder } from "@/emails/SellerPackReminder";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
@@ -167,6 +168,36 @@ export type SendOrderDeliveredInput = {
   sellerFirstName: string;
   bundleUsdEquivalent: number | null;
 };
+
+// ---------------------------------------------------------------------------
+// Seller pack-reminder (P4.C044)
+// ---------------------------------------------------------------------------
+
+export type SendSellerPackReminderInput = {
+  to: string;
+  sellerFirstName?: string | null;
+  orderNumber: string;
+  shipmentId: string;
+  hoursOpen: number;
+};
+
+export function sendSellerPackReminderEmail(input: SendSellerPackReminderInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `A buyer's waiting — order ${input.orderNumber} hasn't shipped yet`,
+    react: SellerPackReminder({
+      sellerFirstName: input.sellerFirstName,
+      orderNumber: input.orderNumber,
+      hoursOpen: input.hoursOpen,
+      orderUrl: `${APP}/seller/orders/${input.orderNumber}`,
+    }),
+    kind: "transactional",
+    template: "seller-pack-reminder",
+    // Keyed on shipmentId so a re-run of the cron in the same window
+    // doesn't send the seller a second nudge for the same bundle.
+    idempotencyKey: `seller-pack-reminder:${input.shipmentId}`,
+  });
+}
 
 export function sendOrderDeliveredEmail(input: SendOrderDeliveredInput) {
   return sendEmail({

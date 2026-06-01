@@ -1,0 +1,287 @@
+import { and, asc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Card } from "@/components/ui/Card";
+import { requireSeller } from "@/lib/auth/session";
+import { db } from "@/lib/db/client";
+import { orderItems, orders, sellers, shipments } from "@/lib/db/schema";
+import { formatCurrency, formatDate } from "@/lib/i18n/format";
+import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
+import { MarkPackedForm } from "./MarkPackedForm";
+
+export const metadata = { title: "Order" };
+
+/**
+ * /seller/orders/[orderNumber] — Plan P4.C042.
+ *
+ * Seller-side detail view for a single order, scoped to *this seller's*
+ * bundle (a multi-seller order shows the same orderNumber to two
+ * sellers, each seeing their own lines + shipment row).
+ *
+ * Layout: left = buyer ship-to + actions, right = items + status.
+ * On mobile, sections stack.
+ *
+ * The mark-packed CTA (P4.C043) sits at the top of the actions panel
+ * and is the only thing visible until the bundle ships; after that
+ * the panel becomes a label download + tracking number reference.
+ */
+export default async function SellerOrderDetailPage({
+  params,
+}: {
+  params: Promise<{ orderNumber: string }>;
+}) {
+  const { orderNumber } = await params;
+  const profile = await requireSeller(`/seller/orders/${orderNumber}`);
+
+  const [seller] = await db
+    .select({ id: sellers.id })
+    .from(sellers)
+    .where(eq(sellers.userId, profile.id))
+    .limit(1);
+  if (!seller) notFound();
+
+  const [order] = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      placedAt: orders.placedAt,
+      shipTo: orders.shipTo,
+      currency: orders.currency,
+      buyerEmail: orders.buyerEmail,
+    })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1);
+  if (!order) notFound();
+
+  const items = await db
+    .select({
+      id: orderItems.id,
+      qty: orderItems.qty,
+      titleSnapshot: orderItems.titleSnapshot,
+      variantLabelSnapshot: orderItems.variantLabelSnapshot,
+      photoUrlSnapshot: orderItems.photoUrlSnapshot,
+      lineSubtotalMinor: orderItems.lineSubtotalMinor,
+    })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, order.id), eq(orderItems.sellerId, seller.id)))
+    .orderBy(asc(orderItems.id));
+
+  // 404 if the seller has no lines on this order — never leak data.
+  if (items.length === 0) notFound();
+
+  const [shipment] = await db
+    .select({
+      id: shipments.id,
+      status: shipments.status,
+      carrier: shipments.carrier,
+      awb: shipments.awb,
+      labelUrl: shipments.labelUrl,
+      totalWeightG: shipments.totalWeightG,
+      shippingMinor: shipments.shippingMinor,
+      currency: shipments.currency,
+      etaFrom: shipments.etaBusinessDaysFrom,
+      etaTo: shipments.etaBusinessDaysTo,
+      packedAt: shipments.packedAt,
+      shippedAt: shipments.shippedAt,
+      deliveredAt: shipments.deliveredAt,
+    })
+    .from(shipments)
+    .where(and(eq(shipments.orderId, order.id), eq(shipments.sellerId, seller.id)))
+    .limit(1);
+
+  const sellerSubtotalMinor = items.reduce((s, l) => s + Number(l.lineSubtotalMinor), 0);
+
+  return (
+    <div>
+      <Link
+        href="/seller/orders"
+        className="text-body-sm text-stone hover:text-ink mb-4 inline-block"
+      >
+        ← All orders
+      </Link>
+
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-h1 mb-1">
+            Order <span className="font-mono text-h2">{order.orderNumber}</span>
+          </h1>
+          <p className="text-body text-stone">Placed {formatDate(order.placedAt)}</p>
+        </div>
+        <ShipmentStatusPill status={shipment?.status ?? null} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+        {/* Actions + ship-to panel */}
+        <div className="flex flex-col gap-6">
+          <Card>
+            <h2 className="font-serif text-h3 mb-4">Pack &amp; ship</h2>
+            {shipment ? (
+              <ShipmentActions shipment={shipment} />
+            ) : (
+              <p className="text-body-sm text-stone">
+                No shipment row exists yet. This order may still be settling — refresh in a few
+                seconds.
+              </p>
+            )}
+          </Card>
+
+          <Card>
+            <h2 className="font-serif text-h3 mb-3">Ship to</h2>
+            <address className="text-body not-italic">
+              <div className="font-medium">{order.shipTo.fullName}</div>
+              <div>{order.shipTo.line1}</div>
+              {order.shipTo.line2 && <div>{order.shipTo.line2}</div>}
+              <div>
+                {order.shipTo.city}, {order.shipTo.region} {order.shipTo.postalCode}
+              </div>
+              <div className="text-stone uppercase tracking-[1px] text-caption mt-1">
+                {order.shipTo.country}
+              </div>
+            </address>
+            <div className="text-body-sm text-stone mt-4">
+              Buyer email: <span className="text-ink">{order.buyerEmail}</span>
+            </div>
+          </Card>
+        </div>
+
+        {/* Items + totals */}
+        <Card>
+          <h2 className="font-serif text-h3 mb-4">In this bundle</h2>
+          <ul className="divide-mist divide-y">
+            {items.map((it) => (
+              <li key={it.id} className="flex items-start gap-4 py-3">
+                {it.photoUrlSnapshot ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={it.photoUrlSnapshot}
+                    alt=""
+                    className="border-mist h-16 w-16 flex-shrink-0 rounded border object-cover"
+                  />
+                ) : (
+                  <div className="border-mist bg-bone-d h-16 w-16 flex-shrink-0 rounded border" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-body font-medium">{it.titleSnapshot}</div>
+                  {it.variantLabelSnapshot && (
+                    <div className="text-body-sm text-stone">{it.variantLabelSnapshot}</div>
+                  )}
+                  <div className="text-body-sm text-stone mt-1">Qty: {it.qty}</div>
+                </div>
+                <div className="text-body tabular-nums font-medium">
+                  {formatCurrency(Number(it.lineSubtotalMinor), order.currency, {
+                    fromMinor: true,
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="border-mist mt-4 border-t pt-4">
+            <div className="text-body-sm flex justify-between">
+              <span className="text-stone">Your bundle subtotal</span>
+              <span className="tabular-nums font-medium">
+                {formatCurrency(sellerSubtotalMinor, order.currency, { fromMinor: true })}
+              </span>
+            </div>
+            {shipment && (
+              <div className="text-body-sm mt-2 flex justify-between">
+                <span className="text-stone">Bundle weight</span>
+                <span className="tabular-nums">{shipment.totalWeightG} g</span>
+              </div>
+            )}
+            {shipment?.etaFrom != null && shipment.etaTo != null && (
+              <div className="text-body-sm mt-2 flex justify-between">
+                <span className="text-stone">ETA quoted</span>
+                <span className="tabular-nums">
+                  {shipment.etaFrom}–{shipment.etaTo} business days
+                </span>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function ShipmentActions({
+  shipment,
+}: {
+  shipment: {
+    id: string;
+    status: string;
+    carrier: string;
+    awb: string | null;
+    labelUrl: string | null;
+    packedAt: Date | null;
+  };
+}) {
+  if (shipment.status === "pending_pack") {
+    return (
+      <div>
+        <p className="text-body-sm text-stone mb-4">
+          Once you've packed the bundle, we'll book a carrier and generate the label.
+        </p>
+        <MarkPackedForm shipmentId={shipment.id} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-body-sm flex flex-col gap-3">
+      <div className="flex justify-between">
+        <span className="text-stone">Carrier</span>
+        <span className="font-medium">{prettyCarrier(shipment.carrier)}</span>
+      </div>
+      {shipment.awb && (
+        <div className="flex justify-between">
+          <span className="text-stone">Tracking</span>
+          <span className="font-mono">{shipment.awb}</span>
+        </div>
+      )}
+      {shipment.packedAt && (
+        <div className="flex justify-between">
+          <span className="text-stone">Packed</span>
+          <span>{formatDate(shipment.packedAt)}</span>
+        </div>
+      )}
+      {shipment.labelUrl && (
+        <a
+          href={shipment.labelUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-ink text-paper hover:bg-ink/90 mt-2 inline-flex items-center justify-center rounded px-4 py-2 font-medium transition-colors"
+        >
+          Print label
+        </a>
+      )}
+    </div>
+  );
+}
+
+function ShipmentStatusPill({ status }: { status: string | null }) {
+  if (!status) {
+    return (
+      <span className="text-caption bg-amber-l text-amber inline-flex items-center gap-1 rounded-pill px-3 py-1 font-medium uppercase tracking-[0.5px]">
+        Pending pack
+      </span>
+    );
+  }
+  const label = status.replace(/_/g, " ");
+  const className =
+    status === "delivered"
+      ? "bg-sage-l text-sage"
+      : status === "exception" || status === "cancelled"
+        ? "bg-madder-l text-madder"
+        : status === "pending_pack"
+          ? "bg-amber-l text-amber"
+          : "bg-indigo-l text-indigo";
+  return (
+    <span
+      className={`${className} text-caption inline-flex items-center gap-1 rounded-pill px-3 py-1 font-medium uppercase tracking-[0.5px]`}
+    >
+      {label}
+    </span>
+  );
+}
