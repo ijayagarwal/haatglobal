@@ -24,12 +24,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             {admin.name ?? admin.email ?? "Admin"}
           </span>
         </div>
-        <nav className="mx-auto max-w-5xl px-6 pb-3 md:px-8">
+        <nav className="mx-auto flex max-w-5xl gap-5 px-6 pb-3 md:px-8">
           <Link
             href="/admin/listings/review"
             className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
           >
             Listings — review queue
+          </Link>
+          <Link
+            href="/admin/refunds"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Refunds — disputes
           </Link>
         </nav>
       </header>

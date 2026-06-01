@@ -26,6 +26,7 @@ import { convertMinor } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { recordRefundEvent } from "./audit";
 import { refundedAmountMinor, routeRefund } from "./routing";
 import type { RefundReason } from "./types";
 
@@ -179,6 +180,19 @@ export async function submitRefundRequest(
     "refund request submitted",
   );
 
+  await recordRefundEvent({
+    actorId: profile?.id ?? null,
+    refundRequestId: inserted.id,
+    action: "refund.submit",
+    payload: {
+      orderNumber: order.orderNumber,
+      reason: input.reason,
+      tier: decision.tier,
+      resolution: decision.resolution,
+      autoApprove: decision.autoApprove,
+    },
+  });
+
   // Dispatch the refund inline for auto-approved decisions. Two
   // resolutions need the provider call now (keep_it_refund + partial),
   // full_refund_return waits for the buyer to send the item back so
@@ -201,6 +215,15 @@ export async function submitRefundRequest(
           .set({ status: "refunded", refundedAt: new Date() })
           .where(eq(refundRequests.id, inserted.id));
         log.info({ requestId: inserted.id, refundId: result.refundId }, "refund dispatched");
+        await recordRefundEvent({
+          actorId: profile?.id ?? null,
+          refundRequestId: inserted.id,
+          action: "refund.auto_dispatch",
+          payload: {
+            refundId: result.refundId,
+            refundedMinor: result.refundedMinor,
+          },
+        });
       } else {
         log.warn(
           { requestId: inserted.id, reason: result.reason },

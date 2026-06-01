@@ -4,10 +4,13 @@ import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { orderItems, orders, sellers, shipments } from "@/lib/db/schema";
+import { orderItems, orders, refundRequests, sellers, shipments } from "@/lib/db/schema";
 import { signOrderDocUrl } from "@/lib/docs/store";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
+import { REFUND_CONTEST_WINDOW_HOURS } from "@/lib/refunds/contest-window";
+import { REFUND_REASON_LABELS } from "@/lib/refunds/types";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
+import { ContestRefundForm } from "./ContestRefundForm";
 import { MarkPackedForm } from "./MarkPackedForm";
 
 export const metadata = { title: "Order" };
@@ -70,6 +73,27 @@ export default async function SellerOrderDetailPage({
 
   // 404 if the seller has no lines on this order — never leak data.
   if (items.length === 0) notFound();
+
+  // Refund requests on this seller's bundle (P4.C061). The seller
+  // can contest a resolution within the 48h SLA window; outside it,
+  // the request shows but the contest CTA is disabled.
+  const refundRows = await db
+    .select({
+      id: refundRequests.id,
+      status: refundRequests.status,
+      reason: refundRequests.reason,
+      tier: refundRequests.tier,
+      resolution: refundRequests.resolution,
+      note: refundRequests.note,
+      lineAmountMinor: refundRequests.lineAmountMinor,
+      refundedAmountMinor: refundRequests.refundedAmountMinor,
+      currency: refundRequests.currency,
+      photoUrls: refundRequests.photoUrls,
+      createdAt: refundRequests.createdAt,
+      contestedAt: refundRequests.contestedAt,
+    })
+    .from(refundRequests)
+    .where(and(eq(refundRequests.orderId, order.id), eq(refundRequests.sellerId, seller.id)));
 
   const [shipment] = await db
     .select({
@@ -178,6 +202,12 @@ export default async function SellerOrderDetailPage({
               <p className="text-caption text-stone mt-3">Download links expire after 5 minutes.</p>
             </Card>
           )}
+
+          {refundRows.map((req) => (
+            <Card key={req.id}>
+              <RefundRequestCard request={req} orderCurrency={order.currency} />
+            </Card>
+          ))}
 
           <Card>
             <h2 className="font-serif text-h3 mb-3">Ship to</h2>
@@ -310,6 +340,130 @@ function ShipmentActions({
         </a>
       )}
     </div>
+  );
+}
+
+function RefundRequestCard({
+  request,
+  orderCurrency,
+}: {
+  request: {
+    id: string;
+    status: string;
+    reason: string;
+    tier: string;
+    resolution: string | null;
+    note: string | null;
+    lineAmountMinor: number;
+    refundedAmountMinor: number | null;
+    currency: string;
+    photoUrls: string[];
+    createdAt: Date;
+    contestedAt: Date | null;
+  };
+  orderCurrency: string;
+}) {
+  const reasonLabel =
+    (REFUND_REASON_LABELS as Record<string, string | undefined>)[request.reason] ??
+    request.reason.replace(/_/g, " ");
+  const ageHours = (Date.now() - request.createdAt.getTime()) / (60 * 60 * 1000);
+  const withinSla = ageHours <= REFUND_CONTEST_WINDOW_HOURS;
+  const isContestable =
+    withinSla &&
+    (request.status === "pending" ||
+      request.status === "approved" ||
+      request.status === "refunded");
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="font-serif text-h3">Refund request</h2>
+        <RefundStatusPill status={request.status} />
+      </div>
+
+      <dl className="text-body-sm flex flex-col gap-2">
+        <Row label="Reason" value={reasonLabel} />
+        <Row
+          label="Refunded"
+          value={
+            request.refundedAmountMinor != null
+              ? `${formatCurrency(request.refundedAmountMinor, request.currency, {
+                  fromMinor: true,
+                })} of ${formatCurrency(request.lineAmountMinor, orderCurrency, {
+                  fromMinor: true,
+                })}`
+              : `Pending — line ${formatCurrency(request.lineAmountMinor, orderCurrency, {
+                  fromMinor: true,
+                })}`
+          }
+        />
+        <Row label="Filed" value={formatDate(request.createdAt)} />
+      </dl>
+
+      {request.note && (
+        <blockquote className="border-mist bg-bone-d/40 text-body-sm text-ink/80 mt-4 rounded-card border-l-2 p-3 italic">
+          "{request.note}"
+        </blockquote>
+      )}
+
+      {request.photoUrls.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {request.photoUrls.map((url) => (
+            <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+              {/* biome-ignore lint/performance/noImgElement: Supabase Storage public URL */}
+              <img
+                src={url}
+                alt="Buyer evidence"
+                className="border-mist h-16 w-16 rounded border object-cover"
+              />
+            </a>
+          ))}
+        </div>
+      )}
+
+      <div className="border-mist mt-4 border-t pt-4">
+        {request.status === "contested" ? (
+          <p className="text-body-sm text-stone">
+            Under admin review. We'll email both sides with the decision within one business day.
+          </p>
+        ) : isContestable ? (
+          <ContestRefundForm refundRequestId={request.id} />
+        ) : (
+          <p className="text-body-sm text-stone">
+            Contest window closed ({REFUND_CONTEST_WINDOW_HOURS}h from filing). For exceptions,
+            reach support.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-stone">{label}</dt>
+      <dd className="text-ink text-end">{value}</dd>
+    </div>
+  );
+}
+
+function RefundStatusPill({ status }: { status: string }) {
+  const label = status.replace(/_/g, " ");
+  const className =
+    status === "refunded"
+      ? "bg-sage-l text-sage"
+      : status === "denied"
+        ? "bg-stone-l text-stone"
+        : status === "contested"
+          ? "bg-indigo-l text-indigo"
+          : "bg-amber-l text-amber";
+  return (
+    <span
+      className={`${className} text-caption inline-flex items-center gap-1 rounded-pill px-2 py-0.5 font-medium uppercase tracking-[0.5px]`}
+    >
+      {label}
+    </span>
   );
 }
 
