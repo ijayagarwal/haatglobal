@@ -46,6 +46,9 @@ export const sellers = pgTable(
     // Identity / compliance documents
     gstNumber: text("gst_number"),
     iecCode: text("iec_code"),
+    /** Stored ENCRYPTED at rest via envelope encryption (P4.C081).
+     *  Read back through lib/crypto.decryptField only when audit /
+     *  admin tooling needs the cleartext; never surface raw in UI. */
     panNumber: text("pan_number"),
     panVerified: boolean("pan_verified").notNull().default(false),
     aadhaarVerified: boolean("aadhaar_verified").notNull().default(false),

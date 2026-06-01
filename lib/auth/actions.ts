@@ -11,9 +11,12 @@
  * so they exist regardless of email-confirmation state.
  */
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sendWelcomeBuyerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
+import { resolveClientIp } from "@/lib/security/client-ip";
+import { AUTH_RATE_LIMIT, checkRateLimit } from "@/lib/security/rate-limit";
 import { type AuthActionState, buyerSignupSchema, loginSchema, magicLinkSchema } from "./schemas";
 import { ensureProfile } from "./session";
 import { createSupabaseServerClient } from "./supabase-server";
@@ -27,6 +30,27 @@ function zodToFieldErrors(error: { issues: { path: PropertyKey[]; message: strin
   return fieldErrors;
 }
 
+/**
+ * Per-IP rate-limit guard for auth endpoints (Build Spec §16.1).
+ * 5 attempts / 5 min; on exceed returns a brand-voice 429-style
+ * AuthActionState. Caller fans this into the normal `_prev` slot.
+ */
+async function guardAuthRateLimit(namespace: string): Promise<AuthActionState | null> {
+  const hdr = await headers();
+  const ip = resolveClientIp(hdr);
+  const verdict = checkRateLimit({
+    namespace,
+    key: ip,
+    limit: AUTH_RATE_LIMIT.limit,
+    windowSeconds: AUTH_RATE_LIMIT.windowSeconds,
+  });
+  if (verdict.ok) return null;
+  return {
+    ok: false,
+    message: `Hold for ${verdict.retryAfterSeconds} seconds — too many attempts from this address.`,
+  };
+}
+
 const callbackUrl = `${env.NEXT_PUBLIC_APP_URL}/auth/callback`;
 
 // ---------------------------------------------------------------------------
@@ -37,6 +61,9 @@ export async function signUpBuyer(
   _prev: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
+  const limited = await guardAuthRateLimit("auth:signup");
+  if (limited) return limited;
+
   const parsed = buyerSignupSchema.safeParse({
     name: formData.get("name"),
     email: formData.get("email"),
@@ -87,6 +114,9 @@ export async function loginWithPassword(
   _prev: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
+  const limited = await guardAuthRateLimit("auth:login");
+  if (limited) return limited;
+
   const parsed = loginSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -118,6 +148,9 @@ export async function loginWithMagicLink(
   _prev: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
+  const limited = await guardAuthRateLimit("auth:magic_link");
+  if (limited) return limited;
+
   const parsed = magicLinkSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) {
     return { ok: false, fieldErrors: zodToFieldErrors(parsed.error) };

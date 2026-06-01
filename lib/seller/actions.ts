@@ -331,9 +331,11 @@ export async function verifyPanWithCheque(
     return { ok: false, message: result.message };
   }
 
+  // PAN is PII; encrypt at rest per Build Spec §16.2 / Plan P4.C081.
+  // The column stays text — the value is now a ciphertext base64.
   await db
     .update(sellers)
-    .set({ panVerified: true, panNumber: parsed.data.pan })
+    .set({ panVerified: true, panNumber: encryptField(parsed.data.pan) })
     .where(eq(sellers.userId, profile.id));
 
   return { ok: true, verified: true, maskedPan: result.data.maskedPan };
