@@ -46,6 +46,21 @@ export default async function SecurityPage() {
         </p>
         <SignOutEverywhereButton />
       </section>
+
+      <section className="border-mist bg-paper rounded-card border p-6">
+        <h3 className="font-serif text-h3 mb-1">Your data</h3>
+        <p className="text-body-sm text-stone mb-4">
+          Download every record we hold about your account — profile, addresses, orders, wishlist,
+          cart, refunds. JSON, sized for your accountant or your lawyer. (PSP card tokens stay in
+          your bank's vault; we never had them to give.)
+        </p>
+        <a
+          href="/api/v1/me/export"
+          className="bg-ink text-paper hover:bg-ink/90 inline-flex items-center justify-center rounded-card px-5 py-2.5 text-body-sm font-medium transition-colors"
+        >
+          Download my data
+        </a>
+      </section>
     </div>
   );
 }

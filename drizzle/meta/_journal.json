@@ -113,6 +113,13 @@
       "when": 1780323319430,
       "tag": "0015_thin_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1780326437969,
+      "tag": "0016_regular_multiple_man",
+      "breakpoints": true
     }
   ]
 }

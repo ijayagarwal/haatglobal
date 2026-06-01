@@ -26,7 +26,7 @@
  * shipments.deliveredAt + 7d.
  */
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth/session";
 import { loadCartView } from "@/lib/cart/server-view";
@@ -39,11 +39,14 @@ import {
   orderItems,
   orders,
   type ShipToSnapshot,
+  sellers,
   shipments,
+  taxLedger,
 } from "@/lib/db/schema";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
 import { captureException } from "@/lib/observability/capture";
+import { tcsMinor } from "@/lib/tax/tcs";
 import { nextOrderNumber } from "./order-number";
 
 const cartLineInput = z.object({
@@ -213,6 +216,41 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           };
         });
       await tx.insert(escrowHolds).values(escrowRows);
+
+      // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value =
+      // sum of (unitPriceInrMinor × qty) over the seller's lines. We
+      // snapshot the seller's current GSTIN so a later update to the
+      // sellers row doesn't retroactively change the filing.
+      const sellerIdsInOrder = Array.from(
+        new Set(view.bundles.filter((b) => b.cost !== null).map((b) => b.sellerId)),
+      );
+      const sellerGstins = sellerIdsInOrder.length
+        ? await tx
+            .select({ id: sellers.id, gstNumber: sellers.gstNumber })
+            .from(sellers)
+            .where(inArray(sellers.id, sellerIdsInOrder))
+        : [];
+      const gstinBySeller = new Map<string, string | null>(
+        sellerGstins.map((s) => [s.id, s.gstNumber]),
+      );
+      const taxRows = view.bundles
+        .filter((b) => b.cost !== null)
+        .map((bundle) => {
+          const taxableInrMinor = bundle.lines.reduce(
+            (sum, l) => sum + l.unitPriceInrMinor * l.qty,
+            0,
+          );
+          return {
+            orderId: orderRow.id,
+            sellerId: bundle.sellerId,
+            taxableInrMinor,
+            tcsInrMinor: tcsMinor(taxableInrMinor),
+            sellerGstinSnapshot: gstinBySeller.get(bundle.sellerId) ?? null,
+          };
+        });
+      if (taxRows.length > 0) {
+        await tx.insert(taxLedger).values(taxRows);
+      }
 
       // Cart cleared server-side for the signed-in buyer; anonymous buyer's
       // client store is cleared by CheckoutView after this resolves.

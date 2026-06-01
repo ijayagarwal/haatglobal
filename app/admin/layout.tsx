@@ -37,6 +37,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           >
             Refunds — disputes
           </Link>
+          <Link
+            href="/admin/tax"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Tax — GSTR-8
+          </Link>
         </nav>
       </header>
 

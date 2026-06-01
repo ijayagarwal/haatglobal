@@ -30,5 +30,6 @@ export * from "./refund-requests";
 export * from "./seller-stories";
 export * from "./sellers";
 export * from "./shipments";
+export * from "./tax-ledger";
 export * from "./users";
 export * from "./wishlists";
