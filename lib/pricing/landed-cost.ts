@@ -27,6 +27,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { products, productVariants } from "@/lib/db/schema";
+import { env } from "@/lib/env";
 import { getFxProvider } from "@/lib/fx";
 import type { Currency } from "@/lib/fx/types";
 import { getLogisticsProvider } from "@/lib/integrations/logistics";
@@ -104,6 +105,7 @@ export async function calculateLandedCost(input: LandedCostInput): Promise<Lande
     buyerCurrency: input.buyerCurrency,
     fx,
     shippingQuoteOverride,
+    fxBufferBps: env.FX_BUFFER_BPS,
   });
 }
 

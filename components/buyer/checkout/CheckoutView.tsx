@@ -85,6 +85,8 @@ export function CheckoutView({
   paymentProvider,
   paypalPublicClientId,
   paypalEnv,
+  prefilled,
+  savedMethods,
 }: {
   initialCountry: CheckoutCountry;
   buyerCurrency: Currency;
@@ -97,13 +99,52 @@ export function CheckoutView({
    *  when paymentProvider === "paypal"; the page passes null otherwise. */
   paypalPublicClientId: string | null;
   paypalEnv: "sandbox" | "live";
+  /** Returning-buyer prefill (P4.C067 quick checkout). When the buyer
+   *  is signed in + has a default address on file, this lands the
+   *  form already filled in. */
+  prefilled?: {
+    email?: string;
+    phone?: string;
+    shipTo?: {
+      fullName?: string;
+      line1?: string;
+      line2?: string;
+      city?: string;
+      region?: string;
+      postalCode?: string;
+      country?: string;
+    };
+  };
+  /** Saved card descriptors for the saved-method picker (P4.C067).
+   *  Each item is decorative — the brand + last4 the buyer sees, and
+   *  the id the eventual quick-charge action uses. */
+  savedMethods?: Array<{
+    id: string;
+    brand: string | null;
+    last4: string | null;
+    isDefault: boolean;
+  }>;
 }) {
   const items = useCart((s) => s.items);
   const count = useCartCount();
 
-  const [values, setValues] = useState<CheckoutInput>(() => buildCheckoutDefaults(initialCountry));
+  const [values, setValues] = useState<CheckoutInput>(() => {
+    // Coerce prefilled.shipTo.country (string) to CheckoutCountry only
+    // when it's one of the supported destinations — otherwise fall
+    // through to initialCountry. Prevents an out-of-list country
+    // (e.g. an old saved address from a country we've since dropped)
+    // from breaking the form.
+    return buildCheckoutDefaults(initialCountry, prefilled);
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
+
+  // P4.C069 — persistent payment-failure banner. Survives until the
+  // buyer retries successfully or dismisses. The toast still fires
+  // on the same failure so the buyer's eye lands on it immediately,
+  // but the banner stays so a slower / distracted retry path doesn't
+  // lose the reason.
+  const [lastPaymentError, setLastPaymentError] = useState<string | null>(null);
 
   const [card, setCard] = useState<CardFormValues>(() => ({
     holderName: "",
@@ -223,8 +264,10 @@ export function CheckoutView({
       });
       if (!result.ok) {
         toast.error(result.message);
+        setLastPaymentError(result.message);
         return;
       }
+      setLastPaymentError(null);
       // Payment authorised → finalise the order transactionally. createOrder
       // is idempotent on paymentIntentId, so a retry doesn't double-book.
       const orderResult = await createOrder({
@@ -443,13 +486,65 @@ export function CheckoutView({
                 paypalEnv={paypalEnv}
               />
             ) : (
-              <PaymentForm
-                values={card}
-                errors={cardErrors}
-                onChange={setCard}
-                showErrors={showErrors}
-                prefillPostalCode={values.shipTo.postalCode}
-              />
+              <>
+                {lastPaymentError && (
+                  <div
+                    role="alert"
+                    className="border-madder bg-madder-l/30 rounded-card mb-4 flex items-start justify-between gap-3 border p-3"
+                  >
+                    <div>
+                      <p className="text-label text-madder uppercase tracking-[1.5px] mb-1">
+                        Payment couldn't go through
+                      </p>
+                      <p className="text-body-sm text-ink">{lastPaymentError}</p>
+                      <p className="text-caption text-stone mt-1">
+                        Your cart is safe. Try a different card or method below.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLastPaymentError(null)}
+                      className="text-caption text-stone hover:text-ink"
+                      aria-label="Dismiss payment error"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+                {savedMethods && savedMethods.length > 0 && (
+                  <div className="border-mist bg-bone-d/30 rounded-card mb-4 border p-3">
+                    <p className="text-label text-stone mb-2 uppercase tracking-[1.5px]">
+                      Saved cards
+                    </p>
+                    <ul className="flex flex-col gap-1">
+                      {savedMethods.map((m) => (
+                        <li key={m.id} className="text-body-sm text-ink flex items-center gap-2">
+                          <span className="text-stone">·</span>
+                          <span>
+                            {(m.brand ?? "Card").charAt(0).toUpperCase() +
+                              (m.brand ?? "Card").slice(1)}{" "}
+                            ending {m.last4 ?? "••••"}
+                            {m.isDefault && (
+                              <span className="text-stone ms-2 text-caption">default</span>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-caption text-stone mt-2">
+                      Quick-charge with a saved card lands in the next stretch — for now, enter it
+                      again below.
+                    </p>
+                  </div>
+                )}
+                <PaymentForm
+                  values={card}
+                  errors={cardErrors}
+                  onChange={setCard}
+                  showErrors={showErrors}
+                  prefillPostalCode={values.shipTo.postalCode}
+                />
+              </>
             )}
           </section>
         </div>

@@ -7,7 +7,14 @@
  * client component.
  */
 
-import { Gear, Heart, House, Lock, Package as PackageIcon } from "@phosphor-icons/react";
+import {
+  CreditCard,
+  Gear,
+  Heart,
+  House,
+  Lock,
+  Package as PackageIcon,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -22,6 +29,7 @@ const NAV: Array<{
   { href: "/account/orders", label: "Orders", icon: PackageIcon },
   { href: "/account/wishlist", label: "Saved", icon: Heart },
   { href: "/account/addresses", label: "Addresses", icon: House },
+  { href: "/account/payment-methods", label: "Payment", icon: CreditCard },
   { href: "/account/settings", label: "Settings", icon: Gear },
   { href: "/account/security", label: "Security", icon: Lock },
 ];

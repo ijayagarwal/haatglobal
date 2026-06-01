@@ -17,6 +17,7 @@ import type { Currency, FxRateSnapshot } from "@/lib/fx/types";
 import { quoteMockDuty } from "@/lib/integrations/duty/mock";
 import { quoteMockRate } from "@/lib/integrations/logistics/mock";
 import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
+import { applyFxBuffer } from "./fx-buffer";
 
 export type LandedCostLine = {
   label: string;
@@ -84,6 +85,14 @@ export type LandedCostPureInput = {
    * sync mock matrix — keeps unit tests + dev flows working.
    */
   shippingQuoteOverride?: LogisticsRateResult;
+  /**
+   * FX arbitrage buffer in basis points (P4.C068). Applied to the
+   * total after FX conversion. Defaults to FX_BUFFER_DEFAULT_BPS;
+   * the server-only adapter reads env.FX_BUFFER_BPS to thread the
+   * deploy-configured value through. Passing 0 disables the buffer
+   * (tests use this).
+   */
+  fxBufferBps?: number;
 };
 
 export function calculateLandedCostPure(input: LandedCostPureInput): LandedCostResult {
@@ -165,7 +174,14 @@ export function calculateLandedCostPure(input: LandedCostPureInput): LandedCostR
   const taxMinor = convertInrMinor(dutyQuote.taxInrMinor, input.buyerCurrency, input.fx);
   // Convert total once from the integer INR sum so it equals the sum of
   // the converted parts to within ±1 minor unit (cumulative rounding).
-  const totalMinor = convertInrMinor(totalInrMinor, input.buyerCurrency, input.fx);
+  // Then apply the FX buffer (P4.C068, ≤500bps capped) — buyer
+  // never sees a separate line; same convention as Wise/Stripe/Razorpay
+  // baking spread into displayed rates.
+  //
+  // Default 0 (opt-in) so pure-module tests stay deterministic; the
+  // server adapter passes env.FX_BUFFER_BPS (default 200bps).
+  const totalBeforeBuffer = convertInrMinor(totalInrMinor, input.buyerCurrency, input.fx);
+  const totalMinor = applyFxBuffer(totalBeforeBuffer, input.fxBufferBps ?? 0);
 
   const breakdown: LandedCostLine[] = [
     { label: input.qty === 1 ? "Item" : `${input.qty} × Item`, amountMinor: subtotalMinor },

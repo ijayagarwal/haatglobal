@@ -61,18 +61,53 @@ export type CheckoutInput = z.infer<typeof checkoutSchema>;
  * Defaults the form starts with — the caller passes in the buyer's
  * detected/cookie country so the form lines up with the nav picker on
  * first paint. Email is left blank until the buyer types.
+ *
+ * Returning buyers (P4.C067 quick-checkout) can pass a `prefilled`
+ * snapshot of their default address + email so the form lands
+ * already populated — typically three clicks to checkout instead of
+ * eight on the second visit.
  */
-export function buildCheckoutDefaults(country: CheckoutCountry): CheckoutInput {
+export type CheckoutPrefill = {
+  email?: string;
+  phone?: string;
+  /** Saved-address fields. `country` is a free string so an out-of-list
+   *  value (e.g. an old address from a country we've since dropped)
+   *  falls through to the detected default instead of breaking the
+   *  form. */
+  shipTo?: {
+    fullName?: string;
+    line1?: string;
+    line2?: string;
+    city?: string;
+    region?: string;
+    postalCode?: string;
+    country?: string;
+  };
+};
+
+export function buildCheckoutDefaults(
+  country: CheckoutCountry,
+  prefilled?: CheckoutPrefill,
+): CheckoutInput {
+  const prefilledCountry = prefilled?.shipTo?.country;
+  const resolvedCountry: CheckoutCountry =
+    prefilledCountry && (CHECKOUT_COUNTRIES as readonly string[]).includes(prefilledCountry)
+      ? (prefilledCountry as CheckoutCountry)
+      : country;
+
   return {
-    contact: { email: "", phone: "" },
+    contact: {
+      email: prefilled?.email ?? "",
+      phone: prefilled?.phone ?? "",
+    },
     shipTo: {
-      fullName: "",
-      line1: "",
-      line2: "",
-      city: "",
-      region: "",
-      postalCode: "",
-      country,
+      fullName: prefilled?.shipTo?.fullName ?? "",
+      line1: prefilled?.shipTo?.line1 ?? "",
+      line2: prefilled?.shipTo?.line2 ?? "",
+      city: prefilled?.shipTo?.city ?? "",
+      region: prefilled?.shipTo?.region ?? "",
+      postalCode: prefilled?.shipTo?.postalCode ?? "",
+      country: resolvedCountry,
     },
     shippingOption: "standard",
   };

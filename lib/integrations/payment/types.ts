@@ -116,6 +116,48 @@ export type RefundIntentResult =
       message: string;
     };
 
+// ---------------------------------------------------------------------------
+// Saved payment methods (P4.C066)
+// ---------------------------------------------------------------------------
+
+export type SavedPaymentMethodDescriptor = {
+  /** PSP vault token (pm_…, token_…, pm_mock_…). */
+  providerPaymentMethodId: string;
+  /** PSP customer id — required for charge-with-saved-method calls. */
+  providerCustomerId: string;
+  /** Decorative fields surfaced in the saved-methods picker. */
+  brand?: string | null;
+  last4?: string | null;
+  expMonth?: number | null;
+  expYear?: number | null;
+};
+
+export type AttachPaymentMethodInput = {
+  /** App-level user id; used to upsert the PSP customer. */
+  userId: string;
+  /** Buyer email — required by most PSPs on customer create. */
+  email: string;
+  /** Card details. The PSP tokenises; we never store PAN. */
+  method: PaymentMethodInput;
+};
+
+export type AttachPaymentMethodResult =
+  | { ok: true; method: SavedPaymentMethodDescriptor }
+  | {
+      ok: false;
+      reason: "card_declined" | "invalid_card" | "not_supported" | "provider_error";
+      message: string;
+    };
+
+export type ChargeSavedMethodInput = {
+  amountMinor: number;
+  currency: Currency;
+  providerCustomerId: string;
+  providerPaymentMethodId: string;
+  /** Server-side bookkeeping; passed through to the webhook event. */
+  metadata?: Record<string, string>;
+};
+
 export interface PaymentProvider {
   readonly name: "mock" | "razorpay" | "stripe" | "paypal";
   createIntent(input: CreateIntentInput): Promise<PaymentIntent>;
@@ -129,6 +171,20 @@ export interface PaymentProvider {
    * alone.
    */
   refundIntent?(input: RefundIntentInput): Promise<RefundIntentResult>;
+  /**
+   * Vault a card with the PSP + return a saved-method descriptor.
+   * Optional because not every provider supports vaulting at MVP
+   * (PayPal's saved-method path uses a different ceremony — Express
+   * checkout grants vault permission post-approval; that lands when
+   * the saved-method UI surfaces PayPal as a third tab).
+   */
+  attachPaymentMethod?(input: AttachPaymentMethodInput): Promise<AttachPaymentMethodResult>;
+  /**
+   * Charge a previously-vaulted payment method. The order's
+   * paymentIntentId stays the canonical handle for refunds; this
+   * returns a PaymentIntent shaped the same as createIntent().
+   */
+  chargeSavedMethod?(input: ChargeSavedMethodInput): Promise<ConfirmIntentResult>;
   /**
    * Verify + parse a provider webhook. The route handler at
    * /api/v1/webhooks/{provider} delegates here (Phase 4 wires the real

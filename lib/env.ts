@@ -153,6 +153,12 @@ const serverSchema = z
     // turn on each carrier's real webhook in their dashboard.
     LOGISTICS_WEBHOOK_SECRET: z.string().optional(),
 
+    // FX arbitrage buffer in basis points (P4.C068). Default 200bps
+    // (2%); capped at 500bps (5%) per Build Spec §8.2 contract.
+    // Override only if you know what you're doing — too high erodes
+    // buyer trust; too low and haat eats every adverse swing.
+    FX_BUFFER_BPS: z.coerce.number().int().min(0).max(500).default(200),
+
     // Job infra — BullMQ + Upstash Redis (P4.C026). Optional at MVP:
     // when JOBS_ENABLED=false (default), enqueue helpers fall back to
     // inline execution (same fire-and-forget pattern Phase 3 used).

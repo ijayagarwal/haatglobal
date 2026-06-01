@@ -22,6 +22,9 @@
 
 import { randomUUID } from "node:crypto";
 import type {
+  AttachPaymentMethodInput,
+  AttachPaymentMethodResult,
+  ChargeSavedMethodInput,
   ConfirmIntentInput,
   ConfirmIntentResult,
   CreateIntentInput,
@@ -104,6 +107,60 @@ export class MockPaymentProvider implements PaymentProvider {
       return failed(input.intentId, "processing_error");
     }
     return { status: "succeeded", intentId: input.intentId, chargedMinor: 0 };
+  }
+
+  async attachPaymentMethod(input: AttachPaymentMethodInput): Promise<AttachPaymentMethodResult> {
+    await jitter();
+    if (input.method.kind !== "card") {
+      return {
+        ok: false,
+        reason: "not_supported",
+        message: "Mock provider vault only stores card methods for MVP.",
+      };
+    }
+    const digits = input.method.cardNumber.replace(/[^0-9]/g, "");
+    // Re-use the same decline matrix as confirmIntent so test cards
+    // behave consistently between "checkout one-off" and "save card".
+    if (TEST_CARDS[digits] === "failed") {
+      return {
+        ok: false,
+        reason: "card_declined",
+        message: messageFor(TEST_CARD_REASONS[digits] ?? "card_declined"),
+      };
+    }
+    if (!isLuhn(digits)) {
+      return { ok: false, reason: "invalid_card", message: "Card number isn't valid." };
+    }
+    return {
+      ok: true,
+      method: {
+        providerPaymentMethodId: `pm_mock_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
+        providerCustomerId: `cus_mock_${input.userId.replace(/-/g, "").slice(0, 24)}`,
+        brand: detectBrand(digits),
+        last4: digits.slice(-4),
+        expMonth: input.method.expMonth,
+        expYear: input.method.expYear,
+      },
+    };
+  }
+
+  async chargeSavedMethod(input: ChargeSavedMethodInput): Promise<ConfirmIntentResult> {
+    await jitter();
+    if (!input.providerPaymentMethodId.startsWith("pm_mock_")) {
+      return {
+        status: "failed",
+        intentId: `pi_mock_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
+        reason: "card_declined",
+        message: "Saved method isn't from the mock vault.",
+      };
+    }
+    // Charge succeeds — same 95% rate as one-off cards, no random
+    // decline path because the vault token has already been validated.
+    return {
+      status: "succeeded",
+      intentId: `pi_mock_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
+      chargedMinor: input.amountMinor,
+    };
   }
 
   async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
@@ -209,6 +266,16 @@ function messageFor(reason: Extract<ConfirmIntentResult, { status: "failed" }>["
     case "wallet_unavailable":
       return "That wallet isn't available right now.";
   }
+}
+
+/** Crude brand detection from BIN prefix — same heuristic Stripe.js
+ *  ships in its card-element preview before tokenisation. */
+function detectBrand(digits: string): string {
+  if (/^4/.test(digits)) return "visa";
+  if (/^5[1-5]/.test(digits)) return "mastercard";
+  if (/^3[47]/.test(digits)) return "amex";
+  if (/^6(?:011|5)/.test(digits)) return "discover";
+  return "unknown";
 }
 
 async function jitter(): Promise<void> {

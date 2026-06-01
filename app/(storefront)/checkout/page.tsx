@@ -1,6 +1,10 @@
+import { desc, eq } from "drizzle-orm";
 import Script from "next/script";
 import { CheckoutView } from "@/components/buyer/checkout/CheckoutView";
+import { getProfile } from "@/lib/auth/session";
 import { CHECKOUT_COUNTRIES, type CheckoutCountry } from "@/lib/checkout/schema";
+import { db } from "@/lib/db/client";
+import { buyerAddresses, buyerPaymentMethods } from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { activePaymentProviderName } from "@/lib/integrations/payment";
 import { resolveCountry } from "@/lib/preferences/country";
@@ -11,20 +15,91 @@ export const metadata = {
 };
 
 /**
- * /checkout — Design System v2 §B-04 / Build Spec §7.
+ * /checkout — Design System v2 §B-04 / Build Spec §7, Plan P4.C067.
  *
  * Thin server shell: resolves the buyer's detected country + currency
  * server-side so the form pre-fills correctly on first paint. Country
  * falls back to the first supported destination ("US") when detection
  * misses or returns a country we don't ship to yet.
+ *
+ * Returning-buyer pre-fill (P4.C067): when the buyer is signed in,
+ * we load their default address + email + any saved card descriptors
+ * and pass them down. The form lands populated; the saved-cards
+ * picker surfaces above the inline card form (quick-charge action
+ * lands in a follow-up runbook task).
  */
 export default async function CheckoutPage() {
-  const [currency, detectedCountry] = await Promise.all([resolveCurrency(), resolveCountry()]);
+  const [currency, detectedCountry, profile] = await Promise.all([
+    resolveCurrency(),
+    resolveCountry(),
+    getProfile(),
+  ]);
   const initialCountry: CheckoutCountry = (CHECKOUT_COUNTRIES as readonly string[]).includes(
     detectedCountry ?? "",
   )
     ? (detectedCountry as CheckoutCountry)
     : "US";
+
+  // Quick-checkout pre-fill — only for signed-in buyers. Guest
+  // checkout stays single-purpose (it's the dominant first-time path).
+  let prefilled:
+    | {
+        email?: string;
+        phone?: string;
+        shipTo?: {
+          fullName?: string;
+          line1?: string;
+          line2?: string;
+          city?: string;
+          region?: string;
+          postalCode?: string;
+          country?: string;
+        };
+      }
+    | undefined;
+  let savedMethods:
+    | Array<{ id: string; brand: string | null; last4: string | null; isDefault: boolean }>
+    | undefined;
+
+  if (profile) {
+    const [defaultAddress] = await db
+      .select()
+      .from(buyerAddresses)
+      .where(eq(buyerAddresses.userId, profile.id))
+      .orderBy(desc(buyerAddresses.isDefault), desc(buyerAddresses.createdAt))
+      .limit(1);
+    if (defaultAddress) {
+      prefilled = {
+        email: profile.email ?? undefined,
+        phone: profile.phone ?? undefined,
+        shipTo: {
+          fullName: defaultAddress.fullName,
+          line1: defaultAddress.line1,
+          line2: defaultAddress.line2 ?? undefined,
+          city: defaultAddress.city,
+          region: defaultAddress.region,
+          postalCode: defaultAddress.postalCode,
+          country: defaultAddress.country,
+        },
+      };
+    } else if (profile.email) {
+      prefilled = { email: profile.email };
+    }
+
+    const methods = await db
+      .select({
+        id: buyerPaymentMethods.id,
+        brand: buyerPaymentMethods.brand,
+        last4: buyerPaymentMethods.last4,
+        isDefault: buyerPaymentMethods.isDefault,
+      })
+      .from(buyerPaymentMethods)
+      .where(eq(buyerPaymentMethods.userId, profile.id))
+      .orderBy(desc(buyerPaymentMethods.isDefault), desc(buyerPaymentMethods.createdAt))
+      .limit(5);
+    if (methods.length > 0) savedMethods = methods;
+  }
+
   // Resolve which payment surface this request gets at SSR time so the
   // client receives the right component on first paint (no flash from
   // card form → Razorpay button or vice-versa). The factory only runs
@@ -53,6 +128,8 @@ export default async function CheckoutPage() {
           paymentProvider === "paypal" ? (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? null) : null
         }
         paypalEnv={env.PAYPAL_ENV}
+        prefilled={prefilled}
+        savedMethods={savedMethods}
       />
     </main>
   );
