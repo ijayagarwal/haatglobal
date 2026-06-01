@@ -1,24 +1,37 @@
-import type { PublishedReview, ReviewAggregate } from "@/lib/reviews/query";
+import Link from "next/link";
+import type {
+  PublishedReview,
+  ReviewAggregate,
+  ReviewFilters,
+  ReviewSort,
+} from "@/lib/reviews/query";
 import { HelpfulButton } from "./HelpfulButton";
 
 /**
- * Product-page review section — Plan P5.C004.
+ * Product-page review section — Plan P5.C004 + P5.C006-008.
  *
  * Server component. Renders:
  *   • Aggregate stars + count + per-star distribution bars
+ *   • Filter chips (with photos / recent) + sort dropdown
  *   • Up to N published reviews (caller decides via `loadPublishedReviews`)
  *   • Per-review media gallery + seller response + helpful-vote button
  *
- * Sort defaults to (helpful desc, published desc) so the most
- * resonant review surfaces first. Filter chips ("with photos",
- * "recent", "lowest rating") land in P5.C006 polish.
+ * All sort + filter state lives in the URL searchParams — the chips
+ * are <Link> components that re-render the page with new params.
+ * Server-rendered, no client state needed.
  */
 export function ReviewSection({
+  productSlug,
   aggregate,
   reviews,
+  currentSort,
+  currentFilters,
 }: {
+  productSlug: string;
   aggregate: ReviewAggregate;
   reviews: PublishedReview[];
+  currentSort: ReviewSort;
+  currentFilters: ReviewFilters;
 }) {
   if (aggregate.count === 0) {
     return (
@@ -65,13 +78,25 @@ export function ReviewSection({
         </ul>
       </header>
 
-      <ul className="flex flex-col gap-6">
-        {reviews.map((r) => (
-          <li key={r.id} className="border-mist border-t pt-6 first:border-t-0 first:pt-0">
-            <ReviewCard review={r} />
-          </li>
-        ))}
-      </ul>
+      <FilterAndSort
+        productSlug={productSlug}
+        currentSort={currentSort}
+        currentFilters={currentFilters}
+      />
+
+      {reviews.length === 0 ? (
+        <p className="text-body text-stone mt-6">
+          No reviews match those filters. Try clearing one or two.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-6">
+          {reviews.map((r) => (
+            <li key={r.id} className="border-mist border-t pt-6 first:border-t-0 first:pt-0">
+              <ReviewCard review={r} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -141,6 +166,108 @@ function ReviewCard({ review }: { review: PublishedReview }) {
         <HelpfulButton reviewId={review.id} initialCount={review.helpfulCount} />
       </div>
     </article>
+  );
+}
+
+function FilterAndSort({
+  productSlug,
+  currentSort,
+  currentFilters,
+}: {
+  productSlug: string;
+  currentSort: ReviewSort;
+  currentFilters: ReviewFilters;
+}) {
+  const base = `/products/${productSlug}`;
+
+  // Build the next-state URL when a chip / sort toggles. We pass
+  // through the current state + flip just the one knob.
+  const withParams = (overrides: Record<string, string | null>) => {
+    const params = new URLSearchParams();
+    if (currentSort !== "helpful") params.set("reviewSort", currentSort);
+    if (currentFilters.withMedia) params.set("withMedia", "1");
+    if (currentFilters.recentOnly) params.set("recentOnly", "1");
+    if (currentFilters.fromCountry) params.set("fromCountry", currentFilters.fromCountry);
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v === null) params.delete(k);
+      else params.set(k, v);
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}#reviews` : `${base}#reviews`;
+  };
+
+  const sorts: Array<{ key: ReviewSort; label: string }> = [
+    { key: "helpful", label: "Most helpful" },
+    { key: "recent", label: "Most recent" },
+    { key: "highest", label: "Highest rated" },
+    { key: "lowest", label: "Lowest rated" },
+  ];
+
+  return (
+    <div
+      id="reviews"
+      className="border-mist mt-4 flex flex-wrap items-center gap-2 border-t border-b py-3"
+    >
+      <span className="text-label text-stone uppercase tracking-[1.5px] me-2">Filter</span>
+      <FilterChip
+        active={!!currentFilters.withMedia}
+        href={withParams({ withMedia: currentFilters.withMedia ? null : "1" })}
+      >
+        With photos
+      </FilterChip>
+      <FilterChip
+        active={!!currentFilters.recentOnly}
+        href={withParams({ recentOnly: currentFilters.recentOnly ? null : "1" })}
+      >
+        Last 90 days
+      </FilterChip>
+      {currentFilters.fromCountry && (
+        <FilterChip active href={withParams({ fromCountry: null })}>
+          From {currentFilters.fromCountry} ✕
+        </FilterChip>
+      )}
+
+      <span className="text-label text-stone uppercase tracking-[1.5px] ms-auto me-2">Sort</span>
+      <div className="flex flex-wrap gap-1">
+        {sorts.map((s) => (
+          <Link
+            key={s.key}
+            href={withParams({ reviewSort: s.key === "helpful" ? null : s.key })}
+            aria-current={s.key === currentSort ? "true" : undefined}
+            className={
+              s.key === currentSort
+                ? "bg-ink text-paper text-caption rounded-pill px-3 py-1"
+                : "border-mist text-stone hover:border-ink hover:text-ink text-caption rounded-pill border px-3 py-1 transition-colors"
+            }
+          >
+            {s.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FilterChip({
+  active,
+  href,
+  children,
+}: {
+  active: boolean;
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={
+        active
+          ? "bg-ink text-paper text-caption rounded-pill px-3 py-1"
+          : "border-mist text-stone hover:border-ink hover:text-ink text-caption rounded-pill border px-3 py-1 transition-colors"
+      }
+    >
+      {children}
+    </Link>
   );
 }
 

@@ -17,6 +17,7 @@ import {
   Package,
   Question,
   Receipt,
+  Star,
   Storefront,
   User,
 } from "@phosphor-icons/react";
@@ -35,6 +36,7 @@ export function SellerNav({ showRfqs = false }: { showRfqs?: boolean }) {
     { href: "/seller/orders", label: "Orders", Icon: Package },
     ...(showRfqs ? [{ href: "/seller/rfqs", label: "RFQs", Icon: ClipboardText }] : []),
     { href: "/seller/payouts", label: "Payouts", Icon: Receipt },
+    { href: "/seller/reviews", label: "Reviews", Icon: Star },
     { href: "/seller/analytics", label: "Analytics", Icon: ChartLine },
   ];
 

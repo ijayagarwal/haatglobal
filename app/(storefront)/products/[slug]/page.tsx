@@ -34,7 +34,13 @@ import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/ex
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
-import { loadPublishedReviews, loadReviewAggregate } from "@/lib/reviews/query";
+import {
+  loadPublishedReviews,
+  loadReviewAggregate,
+  REVIEW_SORTS,
+  type ReviewFilters,
+  type ReviewSort,
+} from "@/lib/reviews/query";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -159,13 +165,35 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function PublicProductPage({ params }: { params: Params }) {
-  const { slug } = await params;
+export default async function PublicProductPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const row = await loadProduct(slug);
   if (!row) notFound();
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
   const profile = await getProfile();
+
+  // P5.C006-008: review sort + filters from URL params. Defaults to
+  // helpful-sort with no filters; chips re-link with updated params.
+  const reviewSort: ReviewSort = (REVIEW_SORTS as readonly string[]).includes(
+    typeof sp.reviewSort === "string" ? sp.reviewSort : "",
+  )
+    ? (sp.reviewSort as ReviewSort)
+    : "helpful";
+  const reviewFilters: ReviewFilters = {
+    withMedia: sp.withMedia === "1",
+    recentOnly: sp.recentOnly === "1",
+    fromCountry:
+      typeof sp.fromCountry === "string" && /^[A-Z]{2}$/.test(sp.fromCountry)
+        ? sp.fromCountry
+        : undefined,
+  };
   const [
     photos,
     variants,
@@ -185,7 +213,11 @@ export default async function PublicProductPage({ params }: { params: Params }) 
     resolveCurrency(),
     resolveCountry(),
     loadReviewAggregate(product.id),
-    loadPublishedReviews(product.id, 12),
+    loadPublishedReviews(product.id, {
+      limit: 12,
+      sort: reviewSort,
+      filters: reviewFilters,
+    }),
   ]);
 
   // Landed-cost engine: only quote when (a) the seller's product has the
@@ -370,7 +402,13 @@ export default async function PublicProductPage({ params }: { params: Params }) 
         isAuthenticated={isAuthenticated}
       />
 
-      <ReviewSection aggregate={reviewAggregate} reviews={publishedReviews} />
+      <ReviewSection
+        productSlug={product.slug ?? slug}
+        aggregate={reviewAggregate}
+        reviews={publishedReviews}
+        currentSort={reviewSort}
+        currentFilters={reviewFilters}
+      />
 
       <RelatedRow
         items={similarProducts}

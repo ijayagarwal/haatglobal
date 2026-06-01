@@ -12,9 +12,23 @@ import "server-only";
  * unpublished reviews don't lift the average.
  */
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { reviews, users } from "@/lib/db/schema";
+import { orders, reviews, users } from "@/lib/db/schema";
+
+export const REVIEW_SORTS = ["helpful", "recent", "lowest", "highest"] as const;
+export type ReviewSort = (typeof REVIEW_SORTS)[number];
+
+export type ReviewFilters = {
+  /** Only return reviews that include at least one photo or video. */
+  withMedia?: boolean;
+  /** ISO 3166-1 alpha-2 country of the buyer's ship-to (e.g. "US"). */
+  fromCountry?: string;
+  /** Only reviews ≤ 90 days old. */
+  recentOnly?: boolean;
+};
+
+export const RECENT_WINDOW_DAYS = 90;
 
 export type ReviewAggregate = {
   count: number;
@@ -68,15 +82,68 @@ export type PublishedReview = {
 };
 
 /**
- * Fetch published reviews for a product, newest first. Caller paginates
- * via limit/offset; defaults to 12 (Design System §B-02 layout slot).
+ * Fetch published reviews for a product with optional filter + sort.
+ * Plan P5.C006-008.
+ *
+ * Sort options:
+ *   helpful  → (helpful desc, published desc) — default
+ *   recent   → (published desc)
+ *   lowest   → (rating asc, helpful desc)
+ *   highest  → (rating desc, helpful desc)
+ *
+ * Filters (all optional, combinable):
+ *   withMedia       → at least one photo OR video on the review
+ *   fromCountry     → buyer's ship-to country code (via orders join)
+ *   recentOnly      → published within RECENT_WINDOW_DAYS
  */
 export async function loadPublishedReviews(
   productId: string,
-  limit = 12,
-  offset = 0,
+  options: {
+    limit?: number;
+    offset?: number;
+    sort?: ReviewSort;
+    filters?: ReviewFilters;
+  } = {},
 ): Promise<PublishedReview[]> {
-  const rows = await db
+  const limit = options.limit ?? 12;
+  const offset = options.offset ?? 0;
+  const sort = options.sort ?? "helpful";
+  const filters = options.filters ?? {};
+
+  // Build the WHERE conjunction lazily so we don't pay for joins we
+  // don't need (only `fromCountry` needs the orders join).
+  const conditions = [eq(reviews.productId, productId), eq(reviews.status, "published")];
+  if (filters.withMedia) {
+    // At least one entry in photoUrls OR videoUrls. jsonb_array_length
+    // is the canonical Postgres check.
+    conditions.push(
+      sql`(jsonb_array_length(${reviews.photoUrls}) > 0 OR jsonb_array_length(${reviews.videoUrls}) > 0)`,
+    );
+  }
+  if (filters.recentOnly) {
+    const cutoff = new Date(Date.now() - RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    conditions.push(gt(reviews.publishedAt, cutoff));
+  }
+
+  const needsOrderJoin = !!filters.fromCountry;
+  if (filters.fromCountry) {
+    conditions.push(sql`${orders.shipTo}->>'country' = ${filters.fromCountry}`);
+  }
+
+  const orderBy = (() => {
+    switch (sort) {
+      case "recent":
+        return [desc(reviews.publishedAt)];
+      case "lowest":
+        return [asc(reviews.rating), desc(reviews.helpfulCount)];
+      case "highest":
+        return [desc(reviews.rating), desc(reviews.helpfulCount)];
+      case "helpful":
+        return [desc(reviews.helpfulCount), desc(reviews.publishedAt)];
+    }
+  })();
+
+  let query = db
     .select({
       id: reviews.id,
       rating: reviews.rating,
@@ -93,8 +160,13 @@ export async function loadPublishedReviews(
     })
     .from(reviews)
     .leftJoin(users, eq(users.id, reviews.userId))
-    .where(and(eq(reviews.productId, productId), eq(reviews.status, "published")))
-    .orderBy(desc(reviews.helpfulCount), desc(reviews.publishedAt))
+    .$dynamic();
+  if (needsOrderJoin) {
+    query = query.innerJoin(orders, eq(orders.id, reviews.orderId));
+  }
+  const rows = await query
+    .where(and(...conditions))
+    .orderBy(...orderBy)
     .limit(limit)
     .offset(offset);
 
