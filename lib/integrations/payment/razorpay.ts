@@ -42,6 +42,8 @@ import type {
   CreateIntentInput,
   PaymentIntent,
   PaymentProvider,
+  RefundIntentInput,
+  RefundIntentResult,
   WebhookVerification,
 } from "./types";
 
@@ -148,6 +150,66 @@ export class RazorpayProvider implements PaymentProvider {
     throw new Error(
       "RazorpayProvider.confirmIntent is not supported — Razorpay confirms client-side via hosted Checkout. Use verifyCheckoutSignature() with the widget's response.",
     );
+  }
+
+  async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
+    // Razorpay refunds against payment_id, not order_id (intentId).
+    // We resolve the payment_id by listing payments on the order, then
+    // post the refund. Two API hops but no extra schema column.
+    const f = this.opts.fetchImpl ?? fetch;
+    const authHeader = basicAuth(this.opts.keyId, this.opts.keySecret);
+
+    const listRes = await f(`${RAZORPAY_BASE_URL}/v1/orders/${input.intentId}/payments`, {
+      method: "GET",
+      headers: { authorization: authHeader },
+    });
+    if (!listRes.ok) {
+      if (listRes.status === 404) {
+        return { ok: false, reason: "not_found", message: "Razorpay order not found." };
+      }
+      const text = await listRes.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `Razorpay refund lookup failed (${listRes.status}): ${text || listRes.statusText}`,
+      };
+    }
+    const list = (await listRes.json()) as { items: Array<{ id: string; status: string }> };
+    const captured = list.items.find((p) => p.status === "captured");
+    if (!captured) {
+      return {
+        ok: false,
+        reason: "not_found",
+        message: "No captured payment found for this Razorpay order.",
+      };
+    }
+
+    const refundRes = await f(`${RAZORPAY_BASE_URL}/v1/payments/${captured.id}/refund`, {
+      method: "POST",
+      headers: { authorization: authHeader, "content-type": "application/json" },
+      // amount is optional — omit for full refund; pass minor units
+      // (same as the rest of the haat money pipeline).
+      body: JSON.stringify(
+        input.amountMinor !== undefined
+          ? { amount: input.amountMinor, notes: { reason: input.reason ?? "other" } }
+          : { notes: { reason: input.reason ?? "other" } },
+      ),
+    });
+    if (!refundRes.ok) {
+      const text = await refundRes.text().catch(() => "");
+      // Razorpay returns 400 with "BAD_REQUEST_ERROR" when the payment
+      // is already fully refunded. The text body contains the reason.
+      if (refundRes.status === 400 && text.includes("already")) {
+        return { ok: false, reason: "already_refunded", message: text };
+      }
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `Razorpay refund failed (${refundRes.status}): ${text || refundRes.statusText}`,
+      };
+    }
+    const refund = (await refundRes.json()) as { id: string; amount: number };
+    return { ok: true, refundId: refund.id, refundedMinor: refund.amount };
   }
 
   async webhookHandler(input: {

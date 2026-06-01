@@ -43,6 +43,8 @@ import type {
   CreateIntentInput,
   PaymentIntent,
   PaymentProvider,
+  RefundIntentInput,
+  RefundIntentResult,
   WebhookVerification,
 } from "./types";
 
@@ -226,6 +228,22 @@ export class PayPalProvider implements PaymentProvider {
     }
     const captureId = result.purchase_units[0]?.payments?.captures[0]?.id ?? result.id;
     return { captureId, orderId };
+  }
+
+  async refundIntent(_input: RefundIntentInput): Promise<RefundIntentResult> {
+    // PayPal refunds against the capture_id, not the order_id (which is
+    // what we pass as paymentIntentId). We don't persist the capture_id
+    // anywhere at MVP — wiring that storage + the per-capture refund
+    // path lives in P4.C056-060 (Smart Returns). Until then, an
+    // explicit not_supported keeps the seam honest: escrow refund
+    // attempts on PayPal-booked orders surface "talk to support" rather
+    // than silent failure.
+    return {
+      ok: false,
+      reason: "not_supported",
+      message:
+        "PayPal refunds need the capture id, which haat persists starting with the Smart Returns work in P4.C056. For now, refund manually from the PayPal dashboard and mark the escrow hold as refunded via admin tooling.",
+    };
   }
 
   async webhookHandler(input: {

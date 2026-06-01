@@ -41,6 +41,8 @@ import type {
   CreateIntentInput,
   PaymentIntent,
   PaymentProvider,
+  RefundIntentInput,
+  RefundIntentResult,
   WebhookVerification,
 } from "./types";
 
@@ -144,6 +146,45 @@ export class StripeProvider implements PaymentProvider {
     throw new Error(
       "StripeProvider.confirmIntent is not supported — Stripe confirms client-side via Stripe Elements. Use the webhook to react to payment_intent.succeeded events.",
     );
+  }
+
+  async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const params = new URLSearchParams();
+    params.set("payment_intent", input.intentId);
+    if (input.amountMinor !== undefined) params.set("amount", String(input.amountMinor));
+    if (input.reason) {
+      // Stripe expects one of: duplicate, fraudulent, requested_by_customer.
+      // "other" falls back to requested_by_customer — Stripe accepts that
+      // as the closest "ops-driven, not card-network-driven" reason.
+      const reason = input.reason === "other" ? "requested_by_customer" : input.reason;
+      params.set("reason", reason);
+    }
+    const res = await f(`${STRIPE_BASE_URL}/v1/refunds`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Bearer ${this.opts.secretKey}`,
+        "stripe-version": STRIPE_API_VERSION,
+      },
+      body: params,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      if (res.status === 400 && text.includes("already")) {
+        return { ok: false, reason: "already_refunded", message: text };
+      }
+      if (res.status === 404) {
+        return { ok: false, reason: "not_found", message: "Stripe PaymentIntent not found." };
+      }
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `Stripe refund failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    const refund = (await res.json()) as { id: string; amount: number };
+    return { ok: true, refundId: refund.id, refundedMinor: refund.amount };
   }
 
   async webhookHandler(input: {

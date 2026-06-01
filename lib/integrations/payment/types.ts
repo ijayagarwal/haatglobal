@@ -100,10 +100,35 @@ export type WebhookVerification =
     }
   | { ok: false; reason: "bad_signature" | "stale" | "malformed" };
 
+export type RefundIntentInput = {
+  intentId: string;
+  /** Partial refund amount in minor units; omit for full refund. */
+  amountMinor?: number;
+  /** Audit-trail reason — surfaced to ops via webhook metadata. */
+  reason?: "duplicate" | "fraudulent" | "requested_by_customer" | "other";
+};
+
+export type RefundIntentResult =
+  | { ok: true; refundId: string; refundedMinor: number }
+  | {
+      ok: false;
+      reason: "not_supported" | "not_found" | "already_refunded" | "provider_error";
+      message: string;
+    };
+
 export interface PaymentProvider {
   readonly name: "mock" | "razorpay" | "stripe" | "paypal";
   createIntent(input: CreateIntentInput): Promise<PaymentIntent>;
   confirmIntent(input: ConfirmIntentInput): Promise<ConfirmIntentResult>;
+  /**
+   * Refund a previously-captured payment. Optional on the interface
+   * because PayPal requires a capture_id we don't store at MVP — its
+   * implementation returns { ok: false, reason: "not_supported" } until
+   * the dedicated PayPal refund flow lands in P4.C056-060 Smart Returns.
+   * The mock + Razorpay + Stripe impls fulfil this with paymentIntentId
+   * alone.
+   */
+  refundIntent?(input: RefundIntentInput): Promise<RefundIntentResult>;
   /**
    * Verify + parse a provider webhook. The route handler at
    * /api/v1/webhooks/{provider} delegates here (Phase 4 wires the real

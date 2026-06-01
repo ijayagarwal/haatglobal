@@ -27,6 +27,8 @@ import type {
   CreateIntentInput,
   PaymentIntent,
   PaymentProvider,
+  RefundIntentInput,
+  RefundIntentResult,
   WebhookVerification,
 } from "./types";
 
@@ -102,6 +104,25 @@ export class MockPaymentProvider implements PaymentProvider {
       return failed(input.intentId, "processing_error");
     }
     return { status: "succeeded", intentId: input.intentId, chargedMinor: 0 };
+  }
+
+  async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
+    await jitter();
+    if (!input.intentId.startsWith("pi_mock_")) {
+      return {
+        ok: false,
+        reason: "not_found",
+        message: "Mock provider only refunds its own intent ids.",
+      };
+    }
+    return {
+      ok: true,
+      refundId: `re_mock_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
+      // amountMinor=undefined means full refund; the mock has no notion
+      // of original charge value, so we echo whatever the caller asked
+      // for (or 0 for "full" since we can't know without state).
+      refundedMinor: input.amountMinor ?? 0,
+    };
   }
 
   async webhookHandler(input: {

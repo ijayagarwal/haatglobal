@@ -43,6 +43,14 @@ const serverSchema = z
     EMAIL_FROM: z.string().default("haat <jay@ganges.world>"),
     ENCRYPTION_KEY: z.string().optional(),
 
+    // Cron auth secret — required on every /api/v1/cron/* POST. Vercel
+    // Cron auto-injects `Authorization: Bearer ${CRON_SECRET}`; external
+    // schedulers (Supabase, GitHub Actions) read this from env and send
+    // the same header. Optional in dev so local curl debugging works
+    // without a key; the cron route guards prod against accidental
+    // unauthenticated triggers (NODE_ENV=production + no header = 401).
+    CRON_SECRET: z.string().optional(),
+
     // App URL
     NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
 
