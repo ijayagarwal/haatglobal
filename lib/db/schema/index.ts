@@ -27,6 +27,7 @@ export * from "./product-media";
 export * from "./product-variants";
 export * from "./products";
 export * from "./refund-requests";
+export * from "./reviews";
 export * from "./seller-stories";
 export * from "./sellers";
 export * from "./shipments";

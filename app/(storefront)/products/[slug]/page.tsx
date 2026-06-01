@@ -14,6 +14,7 @@ import { PriceMiss } from "@/components/buyer/product/PriceMiss";
 import { PriceWithBreakdown } from "@/components/buyer/product/PriceWithBreakdown";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
+import { ReviewSection } from "@/components/buyer/product/ReviewSection";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
 import { getProfile } from "@/lib/auth/session";
@@ -33,6 +34,7 @@ import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/ex
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
+import { loadPublishedReviews, loadReviewAggregate } from "@/lib/reviews/query";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -172,6 +174,8 @@ export default async function PublicProductPage({ params }: { params: Params }) 
     wishlistIds,
     buyerCurrency,
     buyerCountry,
+    reviewAggregate,
+    publishedReviews,
   ] = await Promise.all([
     loadPhotos(product.id),
     loadVariants(product.id),
@@ -180,6 +184,8 @@ export default async function PublicProductPage({ params }: { params: Params }) 
     getWishlistProductIds(profile?.id ?? null),
     resolveCurrency(),
     resolveCountry(),
+    loadReviewAggregate(product.id),
+    loadPublishedReviews(product.id, 12),
   ]);
 
   // Landed-cost engine: only quote when (a) the seller's product has the
@@ -363,6 +369,8 @@ export default async function PublicProductPage({ params }: { params: Params }) 
         wishlistIds={wishlistIds}
         isAuthenticated={isAuthenticated}
       />
+
+      <ReviewSection aggregate={reviewAggregate} reviews={publishedReviews} />
 
       <RelatedRow
         items={similarProducts}

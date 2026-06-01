@@ -39,6 +39,9 @@ export type AnalyticsEvent =
   // Refunds / disputes
   | "refund_requested"
   | "refund_resolved"
+  // Reviews
+  | "review_submitted"
+  | "review_helpful_toggled"
   // Seller surfaces
   | "listing_published"
   | "shipment_packed"

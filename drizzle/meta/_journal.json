@@ -127,6 +127,13 @@
       "when": 1780336676241,
       "tag": "0017_organic_retro_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1780347322262,
+      "tag": "0018_brave_millenium_guard",
+      "breakpoints": true
     }
   ]
 }
