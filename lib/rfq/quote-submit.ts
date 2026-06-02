@@ -122,7 +122,18 @@ export async function submitQuote(
   const requestedCerts = new Set(rfqRow.certifications);
   const certificationsHeld = input.certificationsHeld.filter((c) => requestedCerts.has(c));
 
+  // We need the prior status to decide whether to fire the
+  // buyer-first-quote notification. Resubmits (submitted →
+  // submitted) must not re-fire; only invited → submitted does.
+  let priorStatus: typeof rfqQuotes.$inferSelect.status | null = null;
   try {
+    const [prior] = await db
+      .select({ status: rfqQuotes.status })
+      .from(rfqQuotes)
+      .where(and(eq(rfqQuotes.rfqId, input.rfqId), eq(rfqQuotes.sellerId, seller.id)))
+      .limit(1);
+    priorStatus = prior?.status ?? null;
+
     const result = await db
       .update(rfqQuotes)
       .set({
@@ -164,10 +175,13 @@ export async function submitQuote(
     return { ok: false, message: "Couldn't save your quote — please try again." };
   }
 
-  // Buyer notification: idempotent on rfqId so only the first
-  // arrival fires the email. Fire-and-forget; failures shouldn't
-  // block the seller.
-  void notifyBuyerOfFirstQuote(input.rfqId);
+  // Buyer notification: only fires on the seller's *first* submit
+  // (invited → submitted). Resubmits skip this. The sender's own
+  // (template, rfqId) idempotency key in Resend is the second line
+  // of defence across the cohort.
+  if (priorStatus === "invited") {
+    void notifyBuyerOfFirstQuote(input.rfqId);
+  }
 
   revalidatePath(`/seller/rfqs/${input.rfqId}`);
   revalidatePath("/seller/rfqs");
