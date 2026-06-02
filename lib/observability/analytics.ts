@@ -47,6 +47,7 @@ export type AnalyticsEvent =
   | "shipment_packed"
   // B2B (future)
   | "rfq_submitted"
+  | "rfq_quote_submitted"
   | "quote_accepted";
 
 export type AnalyticsProperties = Record<string, string | number | boolean | null | undefined>;
