@@ -27,6 +27,7 @@ import {
   RFQ_OPEN_WINDOW_HOURS,
   RFQ_PAYMENT_TERMS,
 } from "./constants";
+import { matchRfq } from "./match";
 
 export type SubmitRfqState = {
   ok: boolean;
@@ -122,6 +123,7 @@ export async function submitRfq(
 
   const closesAt = new Date(Date.now() + RFQ_OPEN_WINDOW_HOURS * 60 * 60 * 1000);
 
+  let rfqId: string;
   try {
     const [inserted] = await db
       .insert(rfqs)
@@ -147,10 +149,11 @@ export async function submitRfq(
     if (!inserted) {
       return { ok: false, message: "Could not save your RFQ — please try again." };
     }
+    rfqId = inserted.id;
 
     log.info(
       {
-        rfqId: inserted.id,
+        rfqId,
         userId: profile.id,
         categorySlug: input.categorySlug,
         quantity: input.quantity,
@@ -162,18 +165,27 @@ export async function submitRfq(
       event: "rfq_submitted",
       distinctId: profile.id,
       properties: {
-        rfqId: inserted.id,
+        rfqId,
         category: input.categorySlug,
         quantity: input.quantity,
         sampleRequested: input.sampleRequested,
       },
     });
   } catch (err) {
-    captureException(err, { tags: { area: "rfq", action: "submit" } });
+    captureException(err, { area: "rfq", action: "submit" });
     return { ok: false, message: "Couldn't save your RFQ — please try again." };
   }
 
-  // Send the buyer to their dashboard; the matcher fans out in
-  // the next stretch (BACKLOG until P5.C026-030).
+  // Fan out to trade-tier sellers via the matcher (P5.C027-028).
+  // Awaited so the buyer's dashboard renders with quote-invite
+  // counts present, not empty. A matcher failure is logged + the
+  // buyer still reaches the dashboard (admin can re-run).
+  try {
+    await matchRfq(rfqId);
+  } catch (err) {
+    captureException(err, { area: "rfq", action: "match", rfqId });
+  }
+
+  // Send the buyer to their dashboard.
   redirect("/b2b/dashboard");
 }

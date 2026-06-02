@@ -9,10 +9,12 @@ import "server-only";
  * senders (digests) will gate on the recipient's marketing_opt_in.
  */
 
+import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
 import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
+import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { SellerTierChange } from "@/emails/SellerTierChange";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
@@ -240,6 +242,82 @@ const TIER_KIND_SUBJECT: Record<
   demoted: (tier) =>
     `Your haat tier moved to ${tier === "verified" ? "haat verified" : tier === "new" ? "New" : "Trade"}`,
 };
+
+// ---------------------------------------------------------------------------
+// Seller RFQ invite — Plan P5.C028
+//
+// Sent to each of the 10 trade-tier sellers picked by the matcher.
+// Buyer identity stays masked (only country + specs surface) until
+// the seller's quote is accepted.
+//
+// Idempotency keyed on (rfqId, sellerId) so the matcher running
+// twice for the same RFQ (rare — manual retry from admin) doesn't
+// double-send.
+// ---------------------------------------------------------------------------
+
+export type SendSellerRfqInviteInput = {
+  to: string;
+  rfqId: string;
+  sellerId: string;
+  sellerFirstName?: string | null;
+  categoryLabel: string;
+  quantity: number;
+  destinationCountry: string;
+  buyerCountry: string;
+  specsExcerpt: string;
+  closesAtLabel: string;
+};
+
+export function sendSellerRfqInviteEmail(input: SendSellerRfqInviteInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `RFQ: ${input.categoryLabel} · ${input.quantity.toLocaleString("en-US")} units`,
+    react: SellerRfqInvite({
+      sellerFirstName: input.sellerFirstName,
+      categoryLabel: input.categoryLabel,
+      quantity: input.quantity,
+      destinationCountry: input.destinationCountry,
+      buyerCountry: input.buyerCountry,
+      specsExcerpt: input.specsExcerpt,
+      closesAtLabel: input.closesAtLabel,
+      rfqUrl: `${APP}/seller/rfqs/${input.rfqId}`,
+    }),
+    kind: "transactional",
+    template: "seller-rfq-invite",
+    idempotencyKey: `seller-rfq-invite:${input.rfqId}:${input.sellerId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Buyer first-quote — Plan P5.C029
+//
+// Fires once per RFQ on the first quote arrival. Subsequent quotes
+// land silently on the dashboard.
+// ---------------------------------------------------------------------------
+
+export type SendBuyerFirstQuoteInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  rfqId: string;
+  categoryLabel: string;
+};
+
+export function sendBuyerFirstQuoteEmail(input: SendBuyerFirstQuoteInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Quote received — your ${input.categoryLabel} RFQ`,
+    react: BuyerFirstQuote({
+      buyerFirstName: input.buyerFirstName,
+      categoryLabel: input.categoryLabel,
+      rfqUrl: `${APP}/b2b/rfq/${input.rfqId}/quotes`,
+    }),
+    kind: "transactional",
+    template: "buyer-first-quote",
+    // Keyed on rfqId so only the first arrival fires the email;
+    // subsequent quote submissions on the same RFQ are silent.
+    idempotencyKey: `buyer-first-quote:${input.rfqId}`,
+  });
+}
 
 export function sendSellerTierEmail(input: SendSellerTierEmailInput) {
   return sendEmail({
