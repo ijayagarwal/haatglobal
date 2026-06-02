@@ -13,7 +13,7 @@
  */
 
 import { relations } from "drizzle-orm";
-import { bigint, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { primaryId, timestamps } from "./_shared";
 import { b2bProfiles } from "./b2b-profiles";
 import { rfqQuotes } from "./rfq-quotes";
@@ -44,15 +44,6 @@ export const rfqContracts = pgTable("rfq_contracts", {
   totalUsdMinor: bigint("total_usd_minor", { mode: "number" }).notNull(),
   leadTimeDays: integer("lead_time_days").notNull(),
   paymentTerms: jsonb("payment_terms").$type<string[]>().notNull().default([]),
-
-  /** Typed-name e-signatures + their forensic metadata. */
-  buyerSignatureName: text("buyer_signature_name").notNull(),
-  buyerSignatureAt: timestamp("buyer_signature_at", { withTimezone: true }).notNull(),
-  buyerSignatureIp: text("buyer_signature_ip"),
-
-  sellerSignatureName: text("seller_signature_name"),
-  sellerSignatureAt: timestamp("seller_signature_at", { withTimezone: true }),
-  sellerSignatureIp: text("seller_signature_ip"),
 
   /** Storage path of the rendered contract PDF. NULL while the
    *  render is queued; populated by the post-accept side effect. */

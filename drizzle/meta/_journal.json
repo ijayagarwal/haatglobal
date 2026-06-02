@@ -183,6 +183,13 @@
       "when": 1780386849333,
       "tag": "0025_chemical_micromacro",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1780415089159,
+      "tag": "0026_glossy_pride",
+      "breakpoints": true
     }
   ]
 }

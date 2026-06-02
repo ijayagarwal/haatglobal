@@ -24,7 +24,15 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { requireB2BBuyer } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { b2bProfiles, categories, rfqContracts, rfqQuotes, rfqs, sellers } from "@/lib/db/schema";
+import {
+  b2bProfiles,
+  categories,
+  rfqContractSignatures,
+  rfqContracts,
+  rfqQuotes,
+  rfqs,
+  sellers,
+} from "@/lib/db/schema";
 import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
@@ -173,12 +181,21 @@ export async function acceptQuote(
           totalUsdMinor: terms.totalUsdMinor,
           leadTimeDays: terms.leadTimeDays,
           paymentTerms: terms.paymentTerms,
-          buyerSignatureName: input.signatureName,
-          buyerSignatureAt: now,
-          buyerSignatureIp: ip,
         })
         .returning({ id: rfqContracts.id });
       if (!contract) throw new Error("Could not write contract row");
+
+      // Buyer e-signature → contract_signatures (P5.C051). The
+      // seller's signature lands when they open the contract from
+      // their dashboard (P5.C053).
+      await tx.insert(rfqContractSignatures).values({
+        contractId: contract.id,
+        party: "buyer",
+        signatureName: input.signatureName,
+        signedAt: now,
+        signatureIp: ip,
+      });
+
       return contract.id;
     });
   } catch (err) {

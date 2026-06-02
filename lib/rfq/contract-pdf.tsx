@@ -20,6 +20,7 @@ import "server-only";
  */
 
 import { Document, Page, pdf, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { buildContractClauses } from "./contract-clauses";
 
 const PALETTE = {
   bone: "#F5F1EA",
@@ -238,6 +239,17 @@ export function ContractDoc(input: ContractInput) {
           />
           <Row label="Ships to" value={input.destinationCountry} />
         </View>
+
+        {buildContractClauses({
+          paymentTerms: input.paymentTerms,
+          totalUsdMinor: input.totalUsdMinor,
+          leadTimeDays: input.leadTimeDays,
+        }).map((block) => (
+          <View key={block.title} style={{ marginBottom: 12 }}>
+            <Text style={styles.clauseTitle}>{block.title}</Text>
+            <Text style={styles.clause}>{block.body}</Text>
+          </View>
+        ))}
 
         <View>
           <Text style={styles.clauseTitle}>Custody + escrow</Text>
