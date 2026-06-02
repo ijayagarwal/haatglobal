@@ -94,6 +94,20 @@ export const rfqQuotes = pgTable(
      *  page reads from RFQ + this column to render coverage. */
     certificationsHeld: jsonb("certifications_held").$type<string[]>().notNull().default([]),
 
+    /** Buyer's counter-offer on this quote. One round only per spec
+     *  §9.2 — once set, status flips to 'countered' and the seller's
+     *  next move is either a fresh submission (overwrites the
+     *  seller's numbers + clears the counter so the round is closed)
+     *  or withdrawing. Presence is checked at counterQuote action
+     *  time so the buyer can't fire two counters. */
+    counterOffer: jsonb("counter_offer").$type<{
+      unitPriceUsdMinor?: number;
+      leadTimeDays?: number;
+      paymentTerms?: string[];
+      notes?: string;
+      at: string; // ISO timestamp
+    } | null>(),
+
     /** When the seller submitted the quote (status moved invited →
      *  submitted). */
     submittedAt: timestamp("submitted_at", { withTimezone: true }),

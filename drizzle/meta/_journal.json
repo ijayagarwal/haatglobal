@@ -169,6 +169,13 @@
       "when": 1780384711333,
       "tag": "0023_regular_mentor",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1780385788323,
+      "tag": "0024_omniscient_reaper",
+      "breakpoints": true
     }
   ]
 }

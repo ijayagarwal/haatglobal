@@ -73,7 +73,7 @@ export default async function BuyerQuoteComparisonPage({
         </p>
       </header>
 
-      <QuoteComparisonView quotes={quotes} ctx={ctx} />
+      <QuoteComparisonView quotes={quotes} ctx={ctx} rfqId={rfqId} />
     </main>
   );
 }

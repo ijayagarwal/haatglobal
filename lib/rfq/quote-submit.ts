@@ -147,6 +147,10 @@ export async function submitQuote(
         notes: input.notes ?? null,
         attachmentUrls: input.attachmentUrls,
         submittedAt: new Date(),
+        // Resubmit closes any buyer counter-quote round (P5.C043).
+        // Seller's fresh numbers supersede the counter; the buyer's
+        // next move is accept-or-decline these.
+        counterOffer: null,
       })
       .where(and(eq(rfqQuotes.rfqId, input.rfqId), eq(rfqQuotes.sellerId, seller.id)))
       .returning({ id: rfqQuotes.id });

@@ -11,6 +11,7 @@ import {
   type QuoteSort,
   sortQuotes,
 } from "@/lib/rfq/quote-comparison";
+import { QuoteDetailSheet } from "./QuoteDetailSheet";
 
 /**
  * QuoteComparisonView — Plan P5.C037-039.
@@ -25,12 +26,15 @@ import {
 export function QuoteComparisonView({
   quotes,
   ctx,
+  rfqId,
 }: {
   quotes: BuyerQuoteRow[];
   ctx: ComparisonContext;
+  rfqId: string;
 }) {
   const [filters, setFilters] = useState<QuoteFilters>({});
   const [sort, setSort] = useState<QuoteSort>("best-match");
+  const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
 
   const best = useMemo(() => bestMatchQuoteId(quotes), [quotes]);
 
@@ -38,6 +42,8 @@ export function QuoteComparisonView({
     () => sortQuotes(filterQuotes(quotes, filters, ctx), sort),
     [quotes, filters, ctx, sort],
   );
+
+  const openQuote = openQuoteId ? (quotes.find((q) => q.quoteId === openQuoteId) ?? null) : null;
 
   const toggle = (key: keyof QuoteFilters) =>
     setFilters((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -107,11 +113,26 @@ export function QuoteComparisonView({
         <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {rendered.map((q) => (
             <li key={q.quoteId}>
-              <QuoteCard quote={q} ctx={ctx} isBestMatch={q.quoteId === best} />
+              <QuoteCard
+                quote={q}
+                ctx={ctx}
+                isBestMatch={q.quoteId === best}
+                onView={() => setOpenQuoteId(q.quoteId)}
+              />
             </li>
           ))}
         </ul>
       )}
+
+      <QuoteDetailSheet
+        open={openQuoteId != null}
+        onOpenChange={(next) => {
+          if (!next) setOpenQuoteId(null);
+        }}
+        quote={openQuote}
+        rfqId={rfqId}
+        ctx={ctx}
+      />
     </div>
   );
 }
@@ -145,10 +166,12 @@ function QuoteCard({
   quote: q,
   ctx,
   isBestMatch,
+  onView,
 }: {
   quote: BuyerQuoteRow;
   ctx: ComparisonContext;
   isBestMatch: boolean;
+  onView: () => void;
 }) {
   const coverage = certCoverage(q, ctx);
   const tierLabel =
@@ -220,19 +243,10 @@ function QuoteCard({
       <footer className="mt-auto flex flex-wrap gap-2 pt-4">
         <button
           type="button"
-          disabled
-          title="Quote acceptance lands in P5.C041"
-          className="bg-ink text-paper text-body-sm flex-1 cursor-not-allowed rounded-card px-3 py-2 font-medium opacity-50"
+          onClick={onView}
+          className="bg-ink text-paper text-body-sm hover:bg-ink/90 flex-1 rounded-card px-3 py-2 font-medium transition-colors"
         >
-          Accept quote
-        </button>
-        <button
-          type="button"
-          disabled
-          title="Counter-quote lands in P5.C043"
-          className="border-ink text-ink text-body-sm cursor-not-allowed rounded-card border px-3 py-2 font-medium opacity-50"
-        >
-          Counter
+          View full quote
         </button>
       </footer>
     </article>
