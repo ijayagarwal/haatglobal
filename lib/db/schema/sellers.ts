@@ -67,6 +67,21 @@ export const sellers = pgTable(
     // verification webhook) wires in P4.C075 / P6.C014.
     razorpayxFundAccountId: text("razorpayx_fund_account_id"),
 
+    // Export-compliance checklist (P5.C076-079). IEC + GST are
+    // captured during signup (iecVerified / gstVerified above);
+    // these three additional items aren't externally-verifiable so
+    // the seller "marks done" via /seller/compliance.
+    /** GST Letter of Undertaking on file — required for
+     *  zero-rated exports. Self-attested per the haat compliance
+     *  wizard; admin spot-checks the upload artefact. */
+    gstLutOnFile: boolean("gst_lut_on_file").notNull().default(false),
+    /** Authorized Dealer code issued by the seller's bank. Maps
+     *  the seller to a specific bank branch for FEMA filings. */
+    adCode: text("ad_code"),
+    /** Set when the seller confirms their bank can credit INR
+     *  against foreign-currency remittances (FEMA-ready). */
+    bankFemaReady: boolean("bank_fema_ready").notNull().default(false),
+
     // Location
     city: text("city"),
     state: text("state"),

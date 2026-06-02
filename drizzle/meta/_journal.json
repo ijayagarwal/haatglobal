@@ -211,6 +211,13 @@
       "when": 1780420624301,
       "tag": "0029_chubby_mandrill",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1780422505166,
+      "tag": "0030_curious_blockbuster",
+      "breakpoints": true
     }
   ]
 }
