@@ -87,6 +87,12 @@ export const rfqQuotes = pgTable(
     /** Public URLs of factory / certificate photos the seller
      *  attached to bolster the quote. */
     attachmentUrls: jsonb("attachment_urls").$type<string[]>().notNull().default([]),
+    /** Subset of the RFQ's required certifications the seller
+     *  claims to hold. Drives the buyer's "Meets all certs" filter
+     *  + the "✓ X/Y certs" counter on the comparison card. The
+     *  seller picks from the RFQ's requested list — the comparison
+     *  page reads from RFQ + this column to render coverage. */
+    certificationsHeld: jsonb("certifications_held").$type<string[]>().notNull().default([]),
 
     /** When the seller submitted the quote (status moved invited →
      *  submitted). */

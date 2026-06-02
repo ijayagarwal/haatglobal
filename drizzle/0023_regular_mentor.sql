@@ -1,0 +1,1 @@
+ALTER TABLE "rfq_quotes" ADD COLUMN "certifications_held" jsonb DEFAULT '[]'::jsonb NOT NULL;

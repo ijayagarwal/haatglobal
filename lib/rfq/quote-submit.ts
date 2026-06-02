@@ -46,6 +46,7 @@ const schema = z.object({
   leadTimeDays: z.coerce.number().int().min(1).max(365),
   validityDays: z.coerce.number().int().min(1).max(180),
   paymentTerms: z.array(z.string()).min(1, "Pick at least one acceptable payment term.").max(5),
+  certificationsHeld: z.array(z.string()).max(20).default([]),
   notes: z
     .string()
     .max(2_000)
@@ -74,6 +75,10 @@ export async function submitQuote(
       .getAll("paymentTerms")
       .map(String)
       .filter((v) => VALID_PAYMENT_TERMS.has(v)),
+    certificationsHeld: form
+      .getAll("certificationsHeld")
+      .map(String)
+      .filter((v) => v.length > 0),
     notes: form.get("notes") ?? undefined,
     attachmentUrls: form
       .getAll("attachmentUrls")
@@ -97,7 +102,11 @@ export async function submitQuote(
   // invited the seller; if the buyer cancelled or the window
   // elapsed, no quote may land.
   const [rfqRow] = await db
-    .select({ status: rfqs.status, closesAt: rfqs.closesAt })
+    .select({
+      status: rfqs.status,
+      closesAt: rfqs.closesAt,
+      certifications: rfqs.certifications,
+    })
     .from(rfqs)
     .where(eq(rfqs.id, input.rfqId))
     .limit(1);
@@ -107,6 +116,11 @@ export async function submitQuote(
   if (rfqRow.status !== "open" || new Date(rfqRow.closesAt).getTime() <= Date.now()) {
     return { ok: false, message: "This RFQ is no longer accepting quotes." };
   }
+
+  // Only retain claims for certs the RFQ actually asked for — no
+  // way for sellers to inflate the cert badge with unrelated entries.
+  const requestedCerts = new Set(rfqRow.certifications);
+  const certificationsHeld = input.certificationsHeld.filter((c) => requestedCerts.has(c));
 
   try {
     const result = await db
@@ -118,6 +132,7 @@ export async function submitQuote(
         leadTimeDays: input.leadTimeDays,
         validityDays: input.validityDays,
         paymentTerms: input.paymentTerms,
+        certificationsHeld,
         notes: input.notes ?? null,
         attachmentUrls: input.attachmentUrls,
         submittedAt: new Date(),

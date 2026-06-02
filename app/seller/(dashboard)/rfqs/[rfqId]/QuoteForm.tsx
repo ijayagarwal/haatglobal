@@ -10,6 +10,7 @@ export type QuoteFormDefaults = {
   leadTimeDays: string;
   validityDays: string;
   paymentTerms: string[];
+  certificationsHeld: string[];
   notes: string;
   attachmentUrls: string[];
 };
@@ -20,16 +21,19 @@ const EMPTY_DEFAULTS: QuoteFormDefaults = {
   leadTimeDays: "",
   validityDays: "30",
   paymentTerms: [],
+  certificationsHeld: [],
   notes: "",
   attachmentUrls: [],
 };
 
 export function QuoteForm({
   rfqId,
+  requiredCertifications = [],
   defaults = EMPTY_DEFAULTS,
   isResubmit = false,
 }: {
   rfqId: string;
+  requiredCertifications?: string[];
   defaults?: QuoteFormDefaults;
   isResubmit?: boolean;
 }) {
@@ -131,6 +135,37 @@ export function QuoteForm({
           })}
         </div>
       </fieldset>
+
+      {requiredCertifications.length > 0 && (
+        <fieldset>
+          <legend className="text-label text-stone mb-2 uppercase tracking-[1.5px]">
+            Certifications you hold (the buyer asked for these)
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {requiredCertifications.map((cert) => {
+              const checked = defaults.certificationsHeld.includes(cert);
+              return (
+                <label
+                  key={cert}
+                  className="border-mist bg-paper hover:border-ink has-[:checked]:border-sage has-[:checked]:bg-sage has-[:checked]:text-paper text-body-sm inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 transition-colors"
+                >
+                  <input
+                    type="checkbox"
+                    name="certificationsHeld"
+                    value={cert}
+                    defaultChecked={checked}
+                    className="sr-only"
+                  />
+                  {cert}
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-caption text-stone mt-2">
+            Only tick what you can prove on inspection. Buyers filter on "Meets all certs".
+          </p>
+        </fieldset>
+      )}
 
       <label className="block">
         <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">

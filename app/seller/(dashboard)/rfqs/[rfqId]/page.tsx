@@ -90,6 +90,7 @@ export default async function SellerRfqDetailPage({
     leadTimeDays: quote.leadTimeDays != null ? String(quote.leadTimeDays) : "",
     validityDays: quote.validityDays != null ? String(quote.validityDays) : "30",
     paymentTerms: quote.paymentTerms ?? [],
+    certificationsHeld: quote.certificationsHeld ?? [],
     notes: quote.notes ?? "",
     attachmentUrls: quote.attachmentUrls ?? [],
   };
@@ -209,6 +210,7 @@ export default async function SellerRfqDetailPage({
           {canEdit ? (
             <QuoteForm
               rfqId={rfq.id}
+              requiredCertifications={rfq.certifications}
               defaults={defaults}
               isResubmit={quote.status === "submitted"}
             />
