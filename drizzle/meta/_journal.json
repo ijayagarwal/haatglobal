@@ -176,6 +176,13 @@
       "when": 1780385788323,
       "tag": "0024_omniscient_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1780386849333,
+      "tag": "0025_chemical_micromacro",
+      "breakpoints": true
     }
   ]
 }

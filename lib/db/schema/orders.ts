@@ -23,7 +23,7 @@
  */
 
 import { relations } from "drizzle-orm";
-import { bigint, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { orderStatusEnum, primaryId, timestamps } from "./_shared";
 import { users } from "./users";
 
@@ -66,6 +66,18 @@ export const orders = pgTable(
 
     placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
 
+    /** B2B $1 sample orders bypass the normal cart + landed-cost pipe.
+     *  Build Spec §9.4. Tagged here so the sample-cap query, the
+     *  conversion-nudge cron, and the seller's sample-to-order stats
+     *  can scope their reads. Always single-line, single-seller. */
+    isSample: boolean("is_sample").notNull().default(false),
+    /** Milestones at which the conversion-nudge cron has already
+     *  fired ("7d", "14d"). The cron compares against the post-
+     *  delivery elapsed days + this array to decide whether to
+     *  send. Persisted (not just relying on email idempotency) so
+     *  the dev/mock email path doesn't re-send hourly. */
+    sampleNudgesSent: jsonb("sample_nudges_sent").$type<string[]>().notNull().default([]),
+
     ...timestamps,
   },
   (t) => [
@@ -73,6 +85,8 @@ export const orders = pgTable(
     index("orders_placed_idx").on(t.placedAt),
     index("orders_status_idx").on(t.status),
     index("orders_payment_intent_idx").on(t.paymentIntentId),
+    // Sample-cap query: WHERE user_id=$ AND is_sample=true AND placed_at > now()-30d
+    index("orders_user_sample_idx").on(t.userId, t.isSample, t.placedAt),
   ],
 );
 

@@ -13,6 +13,7 @@ import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
 import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
+import { SampleConversionNudge } from "@/emails/SampleConversionNudge";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
@@ -316,6 +317,44 @@ export function sendBuyerFirstQuoteEmail(input: SendBuyerFirstQuoteInput) {
     // Keyed on rfqId so only the first arrival fires the email;
     // subsequent quote submissions on the same RFQ are silent.
     idempotencyKey: `buyer-first-quote:${input.rfqId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sample-conversion nudges — Plan P5.C049
+// ---------------------------------------------------------------------------
+
+export type SendSampleConversionNudgeInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  orderNumber: string;
+  sellerBusinessName: string;
+  productTitle: string;
+  milestone: "7d" | "14d";
+  /** Pre-fill the new-RFQ form with this seller's id + the
+   *  sample's category (the page reads query params). */
+  rfqQuery: string;
+};
+
+export function sendSampleConversionNudgeEmail(input: SendSampleConversionNudgeInput) {
+  return sendEmail({
+    to: input.to,
+    subject:
+      input.milestone === "14d"
+        ? `Two weeks on — scaling ${input.productTitle}?`
+        : `A week on — what did you think of ${input.productTitle}?`,
+    react: SampleConversionNudge({
+      buyerFirstName: input.buyerFirstName,
+      sellerBusinessName: input.sellerBusinessName,
+      productTitle: input.productTitle,
+      milestone: input.milestone,
+      rfqUrl: `${APP}/b2b/rfq/new?${input.rfqQuery}`,
+    }),
+    kind: "transactional",
+    template: "sample-conversion-nudge",
+    // Keyed on (orderNumber, milestone) so each milestone fires
+    // exactly once even if the hourly cron lapses + retries.
+    idempotencyKey: `sample-nudge-${input.milestone}:${input.orderNumber}`,
   });
 }
 

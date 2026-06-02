@@ -3,8 +3,10 @@ import { AttentionList } from "@/components/seller/AttentionList";
 import { MetricTile } from "@/components/seller/MetricTile";
 import { type RecentOrderRow, RecentOrdersTable } from "@/components/seller/RecentOrdersTable";
 import { TierProgressBanner } from "@/components/seller/TierProgressBanner";
+import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { formatCurrency } from "@/lib/i18n/format";
+import { getSampleStatsForSeller } from "@/lib/samples/stats";
 import { getAttentionItems } from "@/lib/seller/attention";
 import { getDashboardMetrics, metricSubtitles } from "@/lib/seller/metrics";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
@@ -39,6 +41,10 @@ export default async function SellerDashboardPage() {
   const subs = metricSubtitles(metrics);
   const attention = seller ? await getAttentionItems(seller) : [];
   const recentOrders: RecentOrderRow[] = []; // wired in P3.C056-060
+
+  // B2B sample-to-order stats — only surface for trade-tier
+  // sellers (they're the only ones who can receive sample orders).
+  const sampleStats = seller?.tier === "trade" ? await getSampleStatsForSeller(seller.id) : null;
 
   return (
     <div>
@@ -86,6 +92,37 @@ export default async function SellerDashboardPage() {
         <h2 className="font-serif text-h3 mb-4">Needs your attention</h2>
         <AttentionList items={attention} />
       </section>
+
+      {/* B2B sample-to-order stats (trade-tier sellers only) */}
+      {sampleStats && sampleStats.sent > 0 && (
+        <section className="mt-12">
+          <h2 className="font-serif text-h3 mb-4">B2B samples</h2>
+          <Card>
+            <div className="grid grid-cols-3 gap-6">
+              <div>
+                <p className="text-label text-stone uppercase tracking-[1.5px]">Samples sent</p>
+                <p className="font-serif text-h3 mt-1">{sampleStats.sent}</p>
+              </div>
+              <div>
+                <p className="text-label text-stone uppercase tracking-[1.5px]">Converted</p>
+                <p className="font-serif text-h3 mt-1">{sampleStats.converted}</p>
+              </div>
+              <div>
+                <p className="text-label text-stone uppercase tracking-[1.5px]">Conversion rate</p>
+                <p className="font-serif text-h3 mt-1">
+                  {sampleStats.conversionRate != null
+                    ? `${Math.round(sampleStats.conversionRate * 100)}%`
+                    : "—"}
+                </p>
+              </div>
+            </div>
+            <p className="text-caption text-stone mt-3">
+              A buyer counts as converted when they place any non-sample order from your shop after
+              receiving a sample.
+            </p>
+          </Card>
+        </section>
+      )}
 
       {/* Recent orders */}
       <section className="mt-12">
