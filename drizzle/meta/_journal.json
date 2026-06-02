@@ -141,6 +141,13 @@
       "when": 1780349003038,
       "tag": "0019_calm_steve_rogers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1780379809850,
+      "tag": "0020_petite_pride",
+      "breakpoints": true
     }
   ]
 }

@@ -112,6 +112,21 @@ export async function requireAdmin(nextPath = "/admin"): Promise<User> {
 }
 
 /**
+ * Require a B2B buyer. Anonymous → login; non-b2b types → /business/register
+ * so they can upgrade their account. Used by /b2b/* and /business/onboarding.
+ */
+export async function requireB2BBuyer(nextPath = "/b2b"): Promise<User> {
+  const profile = await getProfile();
+  if (!profile) {
+    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  }
+  if (profile.type !== "b2b_buyer") {
+    redirect("/business/register");
+  }
+  return profile;
+}
+
+/**
  * Idempotently ensure a public.users row exists for an auth user. Called after
  * signup and on the auth callback so the profile always exists even if a prior
  * step failed. Does not downgrade an existing type.

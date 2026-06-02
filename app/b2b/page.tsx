@@ -1,13 +1,20 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { getProfile } from "@/lib/auth/session";
 
 export const metadata = { title: "Source from India — haat trade" };
 
 /**
- * B2B landing — minimal stub. The full procurement pitch + RFQ entry land in
- * Phase 5 (B2B-01). Verifies the indigo B2B surface chrome for now.
+ * B2B landing — Plan P5.C018.
+ *
+ * Signed-in B2B buyer → /b2b/dashboard. Everyone else gets the
+ * procurement pitch.
  */
-export default function B2BLandingPage() {
+export default async function B2BLandingPage() {
+  const profile = await getProfile();
+  if (profile?.type === "b2b_buyer") redirect("/b2b/dashboard");
+
   return (
     <main className="mx-auto max-w-[1080px] px-6 py-24 md:px-8">
       <p className="text-label text-indigo mb-4 uppercase">haat trade</p>
