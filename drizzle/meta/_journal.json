@@ -204,6 +204,13 @@
       "when": 1780419584923,
       "tag": "0028_lucky_marvel_apes",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1780420624301,
+      "tag": "0029_chubby_mandrill",
+      "breakpoints": true
     }
   ]
 }

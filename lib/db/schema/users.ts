@@ -27,6 +27,13 @@ export const users = pgTable(
     preferredCurrency: text("preferred_currency"),
     marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
     whatsappOptIn: boolean("whatsapp_opt_in").notNull().default(false), // Phase 1.5
+    /** Wishlist price-drop alerts (P5.C067). Default on — buyers
+     *  who saved a product expect to hear when it gets cheaper. */
+    priceDropOptIn: boolean("price_drop_opt_in").notNull().default(true),
+    /** Back-in-stock alerts the buyer asked for on a sold-out
+     *  variant (P5.C068). Default on — these are explicit asks, so
+     *  saying no by default would lose the prompt. */
+    backInStockOptIn: boolean("back_in_stock_opt_in").notNull().default(true),
     ...timestamps,
   },
   (t) => [index("users_type_idx").on(t.type), index("users_country_idx").on(t.countryCode)],

@@ -9,10 +9,13 @@ import "server-only";
  * senders (digests) will gate on the recipient's marketing_opt_in.
  */
 
+import { BackInStockAlert } from "@/emails/BackInStockAlert";
 import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
+import { NewsletterDigest, type NewsletterDigestProps } from "@/emails/NewsletterDigest";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
 import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
+import { PriceDropAlert } from "@/emails/PriceDropAlert";
 import { SampleConversionNudge } from "@/emails/SampleConversionNudge";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
@@ -355,6 +358,105 @@ export function sendSampleConversionNudgeEmail(input: SendSampleConversionNudgeI
     // Keyed on (orderNumber, milestone) so each milestone fires
     // exactly once even if the hourly cron lapses + retries.
     idempotencyKey: `sample-nudge-${input.milestone}:${input.orderNumber}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Newsletter digest — Plan P5.C066
+// ---------------------------------------------------------------------------
+
+export type SendNewsletterDigestInput = {
+  to: string;
+  /** Cron-stamped issue id (e.g. "2026-W23") so the idempotency
+   *  key dedupes across retries. */
+  issueId: string;
+  unsubscribeToken: string;
+  payload: Omit<NewsletterDigestProps, "unsubscribeUrl">;
+};
+
+export function sendNewsletterDigestEmail(input: SendNewsletterDigestInput) {
+  const unsubscribeUrl = `${APP}/newsletter/unsubscribe?token=${encodeURIComponent(input.unsubscribeToken)}`;
+  return sendEmail({
+    to: input.to,
+    subject: "The haat journal — this week",
+    react: NewsletterDigest({ ...input.payload, unsubscribeUrl }),
+    kind: "marketing",
+    template: "newsletter-digest",
+    idempotencyKey: `newsletter-digest-${input.issueId}:${input.to}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Wishlist price-drop alert — Plan P5.C067
+// ---------------------------------------------------------------------------
+
+export type SendPriceDropAlertInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  productId: string;
+  productSlug: string;
+  productTitle: string;
+  sellerName: string;
+  oldPriceFormatted: string;
+  newPriceFormatted: string;
+  /** Snapshot of the new price in INR paise — used in the
+   *  idempotency key so two distinct price drops don't dedupe. */
+  newPriceInr: number;
+};
+
+export function sendPriceDropAlertEmail(input: SendPriceDropAlertInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Cheaper today — ${input.productTitle} dropped to ${input.newPriceFormatted}`,
+    react: PriceDropAlert({
+      buyerFirstName: input.buyerFirstName,
+      productTitle: input.productTitle,
+      sellerName: input.sellerName,
+      oldPriceFormatted: input.oldPriceFormatted,
+      newPriceFormatted: input.newPriceFormatted,
+      productUrl: `${APP}/products/${input.productSlug}`,
+      emailPreferencesUrl: `${APP}/account/email-preferences`,
+    }),
+    kind: "transactional",
+    template: "price-drop-alert",
+    // Keyed on (product, recipient, newPrice) so the same drop
+    // doesn't fire twice on cron retry, but a *subsequent* drop
+    // to a different price does fire.
+    idempotencyKey: `price-drop:${input.productId}:${input.newPriceInr}:${input.to}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Back-in-stock alert — Plan P5.C068
+// ---------------------------------------------------------------------------
+
+export type SendBackInStockAlertInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  variantId: string;
+  productSlug: string;
+  productTitle: string;
+  variantLabel: string;
+  sellerName: string;
+};
+
+export function sendBackInStockAlertEmail(input: SendBackInStockAlertInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `${input.productTitle} (${input.variantLabel}) is back`,
+    react: BackInStockAlert({
+      buyerFirstName: input.buyerFirstName,
+      productTitle: input.productTitle,
+      variantLabel: input.variantLabel,
+      sellerName: input.sellerName,
+      productUrl: `${APP}/products/${input.productSlug}`,
+      emailPreferencesUrl: `${APP}/account/email-preferences`,
+    }),
+    kind: "transactional",
+    template: "back-in-stock-alert",
+    // Keyed on (variant, recipient) — the cron flips notifiedAt
+    // anyway, but the email-layer key is a second guard.
+    idempotencyKey: `back-in-stock:${input.variantId}:${input.to}`,
   });
 }
 

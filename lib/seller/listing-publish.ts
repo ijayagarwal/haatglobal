@@ -30,6 +30,7 @@ import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
 import { track } from "@/lib/observability/analytics";
+import { firePriceDropAlerts } from "@/lib/wishlist/notify-price-drop";
 import { recordProductEvent } from "./audit";
 import { saveListingEditsSchema } from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
@@ -57,6 +58,7 @@ async function loadOwnedProduct(productId: string) {
       sellerId: sellers.id,
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       currentSlug: products.slug,
+      currentBasePriceInr: products.basePriceInr,
     })
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
@@ -243,6 +245,16 @@ export async function publishListing(
   } catch (e) {
     console.error("ERS recompute failed after publish", e);
   }
+
+  // Price-drop alerts (P5.C067). Fire-and-forget; a publish must
+  // never wait on an email fan-out. The pure detector returns
+  // false for first-publish (owned.currentBasePriceInr is null),
+  // so this is a no-op the first time a product goes live.
+  void firePriceDropAlerts({
+    productId: owned.productId,
+    oldPriceInrPaise: owned.currentBasePriceInr,
+    newPriceInrPaise: parsed.data.basePriceInr,
+  });
 
   track({
     event: "listing_published",
