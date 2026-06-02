@@ -1,8 +1,13 @@
+import { and, count, eq, gte } from "drizzle-orm";
 import Link from "next/link";
 import { SettingsForm } from "@/components/buyer/account/SettingsForm";
 import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db/client";
+import { viewHistory } from "@/lib/db/schema";
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { viewHistoryRetentionStart } from "@/lib/view-history/cap";
+import { ClearHistoryForm } from "./ClearHistoryForm";
 
 export const metadata = {
   title: "Settings",
@@ -17,7 +22,20 @@ export const metadata = {
  */
 export default async function SettingsPage() {
   const profile = await requireUser("/account/settings");
-  const [currency, country] = await Promise.all([resolveCurrency(), resolveCountry()]);
+  const [currency, country, [historyCountRow]] = await Promise.all([
+    resolveCurrency(),
+    resolveCountry(),
+    db
+      .select({ n: count() })
+      .from(viewHistory)
+      .where(
+        and(
+          eq(viewHistory.userId, profile.id),
+          gte(viewHistory.lastViewedAt, viewHistoryRetentionStart()),
+        ),
+      ),
+  ]);
+  const historyCount = Number(historyCountRow?.n ?? 0);
 
   return (
     <div className="flex flex-col gap-10">
@@ -61,6 +79,16 @@ export default async function SettingsPage() {
           </Link>
           .
         </p>
+      </section>
+
+      <section className="border-mist bg-paper rounded-card border p-6">
+        <h3 className="font-serif text-h3 mb-1">Viewing history</h3>
+        <p className="text-body-sm text-stone mb-4">
+          We use the products you've opened in the last 90 days to power the "Continue browsing"
+          strip on the home + category pages. Clearing wipes the list — your wishlist + orders stay
+          put.
+        </p>
+        <ClearHistoryForm count={historyCount} />
       </section>
     </div>
   );

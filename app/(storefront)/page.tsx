@@ -2,9 +2,11 @@ import { ArtisanStrip } from "@/components/buyer/home/ArtisanStrip";
 import { CategoryPortals } from "@/components/buyer/home/CategoryPortals";
 import { Hero } from "@/components/buyer/home/Hero";
 import { ProductRow } from "@/components/buyer/home/ProductRow";
+import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
 import { WhyHaat } from "@/components/buyer/home/WhyHaat";
 import { getProfile } from "@/lib/auth/session";
 import { loadHomepageData } from "@/lib/buyer/homepage";
+import { loadRecentlyViewedForHome } from "@/lib/view-history/read";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 /**
@@ -21,15 +23,22 @@ import { getWishlistProductIds } from "@/lib/wishlist/query";
  */
 export default async function HomePage() {
   const profile = await getProfile();
-  const [data, wishlistIds] = await Promise.all([
+  const [data, wishlistIds, recentlyViewed] = await Promise.all([
     loadHomepageData(),
     getWishlistProductIds(profile?.id ?? null),
+    profile ? loadRecentlyViewedForHome(profile.id) : Promise.resolve([]),
   ]);
   const isAuthenticated = profile !== null;
 
   return (
     <>
       <Hero featuredCollection={data.heroCollection} featuredProduct={data.hero} />
+
+      <RecentlyViewedStrip
+        items={recentlyViewed}
+        kicker="Continue browsing"
+        headline="Where you left off."
+      />
 
       <ProductRow
         kicker="GI Treasures"

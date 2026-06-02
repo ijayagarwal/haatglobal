@@ -40,4 +40,5 @@ export * from "./sellers";
 export * from "./shipments";
 export * from "./tax-ledger";
 export * from "./users";
+export * from "./view-history";
 export * from "./wishlists";

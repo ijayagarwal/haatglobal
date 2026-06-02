@@ -43,6 +43,7 @@ import {
 } from "@/lib/reviews/query";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { recordProductView } from "@/lib/view-history/record";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
@@ -178,6 +179,10 @@ export default async function PublicProductPage({
 
   const { product, sellerName, sellerBusinessName, sellerTier, sellerStorySlug } = row;
   const profile = await getProfile();
+
+  // Record this view in view_history (P5.C061). Fire-and-forget;
+  // a recording miss must not hold up the page render.
+  void recordProductView(profile?.id, product.id);
 
   // P5.C006-008: review sort + filters from URL params. Defaults to
   // helpful-sort with no filters; chips re-link with updated params.

@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { CategoryFilters } from "@/components/buyer/category/CategoryFilters";
 import { CategoryHero } from "@/components/buyer/category/CategoryHero";
 import { ProductGrid } from "@/components/buyer/category/ProductGrid";
+import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
 import { getProfile } from "@/lib/auth/session";
 import { buildCategoryHref, PAGE_SIZE, parseCategoryQuery } from "@/lib/buyer/category-query";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { loadRecentlyViewedInCategory } from "@/lib/view-history/read";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
@@ -190,11 +192,16 @@ export default async function CategoryPage({
   const clearAllHref = buildCategoryHref(cat.slug, {});
 
   const profile = await getProfile();
-  const wishlistIds = await getWishlistProductIds(profile?.id ?? null);
+  const [wishlistIds, recentlyViewedInCategory] = await Promise.all([
+    getWishlistProductIds(profile?.id ?? null),
+    profile ? loadRecentlyViewedInCategory(profile.id, cat.id) : Promise.resolve([]),
+  ]);
 
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
       <CategoryHero category={cat} />
+
+      <RecentlyViewedStrip items={recentlyViewedInCategory} kicker="Recently viewed" />
 
       <div className="mt-10 grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="md:sticky md:top-6 md:self-start">
