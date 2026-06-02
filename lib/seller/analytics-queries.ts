@@ -233,10 +233,44 @@ export async function loadProductDrill(input: {
   start: Date;
   end: Date;
 }): Promise<ProductAnalyticsRow | null> {
-  const rows = await loadProductBreakdown({
-    sellerId: input.sellerId,
-    start: input.start,
-    end: input.end,
-  });
-  return rows.find((r) => r.productId === input.productId) ?? null;
+  const [productRow] = await db
+    .select({
+      productId: products.id,
+      slug: products.slug,
+      titleEn: products.titleEn,
+      views: products.viewCount,
+    })
+    .from(products)
+    .where(and(eq(products.id, input.productId), eq(products.sellerId, input.sellerId)))
+    .limit(1);
+  if (!productRow) return null;
+
+  const [orderAgg] = await db
+    .select({
+      orders: sql<number>`COUNT(DISTINCT ${orders.id})::int`,
+      gmv: sql<number>`COALESCE(SUM(${orderItems.lineSubtotalMinor} + ${orderItems.lineDutyMinor}), 0)::bigint`,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(
+      and(
+        eq(orderItems.sellerId, input.sellerId),
+        eq(orderItems.productId, input.productId),
+        eq(orders.isSample, false),
+        gte(orders.placedAt, input.start),
+        lte(orders.placedAt, input.end),
+      ),
+    );
+
+  const orderCount = Number(orderAgg?.orders ?? 0);
+  const gmv = Number(orderAgg?.gmv ?? 0);
+  return {
+    productId: productRow.productId,
+    slug: productRow.slug,
+    titleEn: productRow.titleEn,
+    views: productRow.views,
+    orders: orderCount,
+    gmvUsdMinor: gmv,
+    conversion: productRow.views > 0 ? orderCount / productRow.views : null,
+  };
 }
