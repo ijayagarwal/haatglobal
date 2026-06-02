@@ -26,7 +26,6 @@ import { z } from "zod";
 import { requireB2BBuyer } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import {
-  escrowHolds,
   orderItems,
   orders,
   products,
@@ -201,10 +200,9 @@ export async function requestSample(
         ],
       });
 
-      // No escrow on a $1 sample — the platform's subsidy covers
-      // any seller-side reimbursement (RazorpayX payout in P4
-      // handles that separately). Skip escrow_holds insert.
-      void escrowHolds; // keep the import alive for future
+      // No escrow_holds insert on a $1 sample — the platform's
+      // subsidy covers any seller-side reimbursement (RazorpayX
+      // payout in P4 handles that separately).
     });
     createdOrderNumber = orderNumber;
   } catch (err) {
