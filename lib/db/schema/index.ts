@@ -29,6 +29,7 @@ export * from "./product-variants";
 export * from "./products";
 export * from "./refund-requests";
 export * from "./reviews";
+export * from "./rfq-contract-payments";
 export * from "./rfq-contract-signatures";
 export * from "./rfq-contracts";
 export * from "./rfq-production-milestones";

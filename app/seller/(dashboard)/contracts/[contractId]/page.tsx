@@ -6,6 +6,7 @@ import { db } from "@/lib/db/client";
 import {
   b2bProfiles,
   categories,
+  rfqContractPayments,
   rfqContractSignatures,
   rfqContracts,
   rfqProductionMilestones,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/rfq/milestone-progression";
 import { requireTradeSeller } from "@/lib/seller/require-trade";
 import { MilestoneForm } from "./MilestoneForm";
+import { SellerPaymentsSection } from "./SellerPaymentsSection";
 import { SellerSignContractForm } from "./SellerSignContractForm";
 
 export const metadata = {
@@ -89,6 +91,12 @@ export default async function SellerContractDetailPage({
     .where(eq(rfqContractSignatures.contractId, contract.id));
   const buyerSig = signatures.find((s) => s.party === "buyer");
   const sellerSig = signatures.find((s) => s.party === "seller");
+
+  const payments = await db
+    .select()
+    .from(rfqContractPayments)
+    .where(eq(rfqContractPayments.contractId, contract.id))
+    .orderBy(asc(rfqContractPayments.percent));
 
   const milestones = await db
     .select()
@@ -209,6 +217,11 @@ export default async function SellerContractDetailPage({
               )}
             </div>
           </div>
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-4">Payment</h2>
+          <SellerPaymentsSection payments={payments} />
         </Card>
 
         <Card>

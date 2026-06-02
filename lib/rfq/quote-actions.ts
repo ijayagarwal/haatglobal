@@ -27,6 +27,7 @@ import { db } from "@/lib/db/client";
 import {
   b2bProfiles,
   categories,
+  rfqContractPayments,
   rfqContractSignatures,
   rfqContracts,
   rfqQuotes,
@@ -39,6 +40,7 @@ import { captureException } from "@/lib/observability/capture";
 import { RFQ_PAYMENT_TERMS } from "./constants";
 import { renderContractPdf } from "./contract-pdf";
 import { uploadContractPdf } from "./contract-store";
+import { derivePaymentPlan } from "./payment-paths";
 import {
   type ContractTerms,
   canAcceptQuote,
@@ -195,6 +197,20 @@ export async function acceptQuote(
         signedAt: now,
         signatureIp: ip,
       });
+
+      // Payment plan (P5.C056-059). One row per installment; the
+      // contract's payment surfaces read this table to drive the
+      // wire / LC / escrow UI.
+      const plan = derivePaymentPlan(terms.totalUsdMinor, terms.paymentTerms);
+      await tx.insert(rfqContractPayments).values(
+        plan.installments.map((inst) => ({
+          contractId: contract.id,
+          method: plan.method,
+          role: inst.role,
+          percent: inst.percent,
+          amountUsdMinor: inst.amountUsdMinor,
+        })),
+      );
 
       return contract.id;
     });

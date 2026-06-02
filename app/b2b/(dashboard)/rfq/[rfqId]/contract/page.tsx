@@ -6,6 +6,7 @@ import { requireB2BBuyer } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import {
   categories,
+  rfqContractPayments,
   rfqContractSignatures,
   rfqContracts,
   rfqProductionMilestones,
@@ -21,11 +22,25 @@ import {
   type Milestone,
   progressFraction,
 } from "@/lib/rfq/milestone-progression";
+import { PaymentsSection } from "./PaymentsSection";
 
 export const metadata = {
   title: "Contract",
   robots: { index: false, follow: false },
 };
+
+/**
+ * haat's holding-bank wire instructions surfaced to buyers on
+ * ≥$10K contracts. Hardcoded for MVP — production sources from
+ * lib/env and reads the live HDFC/Citibank intermediary block.
+ */
+const WIRE_INSTRUCTIONS = [
+  "Beneficiary: haat Marketplace Pvt Ltd",
+  "Bank: HDFC Bank, Mumbai (Fort branch)",
+  "Account: 0007-83920-2914",
+  "IFSC / SWIFT: HDFCINBB / HDFCINBBXXX",
+  "Reference: include the contract ID in the wire memo",
+];
 
 /**
  * /b2b/rfq/[rfqId]/contract — Plan P5.C042.
@@ -78,6 +93,12 @@ export default async function BuyerContractPage({
     .where(eq(rfqContractSignatures.contractId, contract.id));
   const buyerSig = signatures.find((s) => s.party === "buyer");
   const sellerSig = signatures.find((s) => s.party === "seller");
+
+  const payments = await db
+    .select()
+    .from(rfqContractPayments)
+    .where(eq(rfqContractPayments.contractId, contract.id))
+    .orderBy(asc(rfqContractPayments.percent));
 
   const milestones = await db
     .select()
@@ -200,6 +221,11 @@ export default async function BuyerContractPage({
             PDF is being prepared. Refresh in a moment to download.
           </p>
         )}
+      </Card>
+
+      <Card className="mt-6">
+        <h2 className="font-serif text-h3 mb-4">Payment</h2>
+        <PaymentsSection payments={payments} wireAccountLines={WIRE_INSTRUCTIONS} />
       </Card>
 
       <Card className="mt-6">
