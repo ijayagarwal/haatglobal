@@ -27,6 +27,7 @@
     "db:studio": "drizzle-kit studio",
     "db:seed:categories": "tsx scripts/seed-categories.ts",
     "db:seed:phase2": "tsx scripts/seed-phase2.ts",
+    "db:seed:phase5": "tsx scripts/seed-phase5.ts",
     "db:seed:collections": "tsx scripts/seed-collections.ts",
     "ai:smoke:listing": "tsx scripts/test-listing-gen.ts",
     "prepare": "husky"
