@@ -69,6 +69,14 @@ export async function matchRfq(rfqId: string): Promise<MatchResult> {
     throw new Error(`matchRfq: rfq ${rfqId} not found`);
   }
 
+  // Admin flag (P6.C008): flagged RFQs silently skip the matcher.
+  // Sellers already invited keep their original visibility — no
+  // retroactive censoring.
+  if (rfq.flaggedAt) {
+    log.info({ rfqId }, "rfq matcher skipped — admin flag");
+    return { rfqId, candidateCount: 0, shortlistCount: 0, invited: 0 };
+  }
+
   // 1. Pull candidates: trade-tier sellers with ≥1 published
   //    product in the RFQ's category, that ship to dest.
   const candidates = await loadCandidates(rfq);

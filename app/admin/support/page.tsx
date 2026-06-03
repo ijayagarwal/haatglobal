@@ -2,9 +2,11 @@ import { desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { type SlaBucket, slaLabel, supportSlaBucket } from "@/lib/admin/queue-sla";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { supportMessages, supportTickets, users } from "@/lib/db/schema";
+import { assignTicketToMe } from "@/lib/help/ticket-actions";
 import { formatDate } from "@/lib/i18n/format";
 
 export const metadata = {
@@ -25,7 +27,7 @@ type StatusFilter = "all" | "open" | "in_progress" | "resolved" | "closed";
  * so the admin can scan without clicking each ticket.
  */
 export default async function AdminSupportPage({ searchParams }: { searchParams: SearchParams }) {
-  await requireAdmin("/admin/support");
+  const me = await requireAdmin("/admin/support");
 
   const raw = await searchParams;
   const statusParam = typeof raw.status === "string" ? raw.status : "";
@@ -42,6 +44,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
       email: supportTickets.email,
       name: supportTickets.name,
       createdAt: supportTickets.createdAt,
+      assignedToUserId: supportTickets.assignedToUserId,
       assignedToName: users.name,
       firstMessageBody: sql<string>`(
         SELECT ${supportMessages.body}
@@ -93,16 +96,22 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
       ) : (
         <Card inset="none">
           <ul className="divide-mist flex flex-col divide-y">
-            {tickets.map((t) => (
-              <li key={t.id}>
-                <Link
-                  href={`/admin/support/${t.id}`}
-                  className="hover:bg-bone/40 flex flex-col gap-2 p-5 md:flex-row md:items-baseline md:justify-between md:gap-6"
+            {tickets.map((t) => {
+              const showSla = t.status === "open" || t.status === "in_progress";
+              const bucket = showSla ? supportSlaBucket(t.createdAt) : null;
+              return (
+                <li
+                  key={t.id}
+                  className="flex flex-col gap-2 p-5 md:flex-row md:items-start md:gap-4"
                 >
-                  <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/admin/support/${t.id}`}
+                    className="hover:bg-bone/40 -m-2 flex min-w-0 flex-1 flex-col p-2"
+                  >
                     <div className="mb-1 flex flex-wrap items-baseline gap-2">
                       <h2 className="font-serif text-h4 text-ink">{t.subject}</h2>
                       <StatusPill status={t.status} />
+                      {bucket && <SlaPill bucket={bucket} createdAt={t.createdAt} />}
                       {t.tags.map((tag) => (
                         <span
                           key={tag}
@@ -119,10 +128,21 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
                       {t.name ?? t.email} · {formatDate(t.createdAt)}
                       {t.assignedToName && ` · assigned to ${t.assignedToName}`}
                     </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                  {t.assignedToUserId !== me.id && (
+                    <form action={assignTicketToMe} className="shrink-0">
+                      <input type="hidden" name="ticketId" value={t.id} />
+                      <button
+                        type="submit"
+                        className="border-mist text-body-sm text-ink hover:border-ink whitespace-nowrap rounded-card border bg-paper px-3 py-1.5 transition-colors"
+                      >
+                        Take it
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}
@@ -140,6 +160,20 @@ function labelFor(s: StatusFilter): string {
   if (s === "in_progress") return "In progress";
   if (s === "resolved") return "Resolved";
   return "Closed";
+}
+
+function SlaPill({ bucket, createdAt }: { bucket: SlaBucket; createdAt: Date }) {
+  const classes =
+    bucket === "fresh"
+      ? "bg-sage/15 text-sage border border-sage/40"
+      : bucket === "soon"
+        ? "bg-amber/15 text-amber border border-amber/40"
+        : "bg-madder/15 text-madder border border-madder/40";
+  return (
+    <span className={`text-caption inline-flex items-center rounded-full px-2 py-0.5 ${classes}`}>
+      {slaLabel(createdAt)}
+    </span>
+  );
 }
 
 function StatusPill({ status }: { status: "open" | "in_progress" | "resolved" | "closed" }) {

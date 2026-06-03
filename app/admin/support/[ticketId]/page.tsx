@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { supportMessages, supportTickets, users } from "@/lib/db/schema";
+import { assignTicketToMe } from "@/lib/help/ticket-actions";
 import { formatDate } from "@/lib/i18n/format";
 import { ReplyForm } from "./ReplyForm";
 import { StatusForm } from "./StatusForm";
@@ -25,7 +26,7 @@ type Params = Promise<{ ticketId: string }>;
  */
 export default async function AdminTicketDetailPage({ params }: { params: Params }) {
   const { ticketId } = await params;
-  await requireAdmin(`/admin/support/${ticketId}`);
+  const me = await requireAdmin(`/admin/support/${ticketId}`);
 
   const [ticket] = await db
     .select({
@@ -38,6 +39,7 @@ export default async function AdminTicketDetailPage({ params }: { params: Params
       createdAt: supportTickets.createdAt,
       firstResponseAt: supportTickets.firstResponseAt,
       resolvedAt: supportTickets.resolvedAt,
+      assignedToUserId: supportTickets.assignedToUserId,
       assignedToName: users.name,
     })
     .from(supportTickets)
@@ -91,6 +93,22 @@ export default async function AdminTicketDetailPage({ params }: { params: Params
               ))}
             </p>
           )}
+          <p className="text-body-sm text-stone mt-2">
+            {ticket.assignedToUserId
+              ? `Assigned to ${ticket.assignedToName ?? "another admin"}`
+              : "Unassigned"}
+            {ticket.assignedToUserId !== me.id && (
+              <form action={assignTicketToMe} className="ms-3 inline">
+                <input type="hidden" name="ticketId" value={ticket.id} />
+                <button
+                  type="submit"
+                  className="text-body-sm text-ink underline-offset-4 hover:underline"
+                >
+                  Take it
+                </button>
+              </form>
+            )}
+          </p>
         </div>
         <StatusForm ticketId={ticket.id} status={ticket.status} />
       </header>

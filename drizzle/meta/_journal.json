@@ -239,6 +239,13 @@
       "when": 1780482491291,
       "tag": "0033_dry_doctor_doom",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1780483703402,
+      "tag": "0034_premium_kang",
+      "breakpoints": true
     }
   ]
 }

@@ -112,6 +112,14 @@ export const rfqs = pgTable(
     awardedQuoteId: uuid("awarded_quote_id"),
     awardedAt: timestamp("awarded_at", { withTimezone: true }),
 
+    // Admin oversight flag (P6.C008). When set, the RFQ is hidden
+    // from the buyer's outgoing list + the matcher silently drops
+    // any subsequent invite cycles. Sellers who already received
+    // the invite see the original RFQ — no retroactive censoring.
+    flaggedAt: timestamp("flagged_at", { withTimezone: true }),
+    flaggedReason: text("flagged_reason"),
+    flaggedByUserId: uuid("flagged_by_user_id"),
+
     ...timestamps,
   },
   (t) => [

@@ -1,6 +1,13 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  type RefundSlaBucket,
+  refundSlaBucket,
+  refundSlaLabel,
+  refundTierHistogram,
+  refundTierLabel,
+} from "@/lib/admin/refund-queue-stats";
 import { db } from "@/lib/db/client";
 import { orders, refundRequests, sellers, users } from "@/lib/db/schema";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
@@ -54,8 +61,37 @@ export default async function AdminRefundsQueue() {
         <h1 className="font-serif text-h1">Refund queue</h1>
         <span className="text-body-sm text-stone">
           {rows.length} {rows.length === 1 ? "request" : "requests"} waiting
+          {(() => {
+            const overdue = rows.filter(
+              (r) => refundSlaBucket(r.contestedAt ?? r.createdAt) === "overdue",
+            ).length;
+            return overdue > 0 ? (
+              <span className="text-madder ms-2 font-medium">· {overdue} overdue</span>
+            ) : null;
+          })()}
         </span>
       </div>
+
+      {rows.length > 0 &&
+        (() => {
+          const histogram = refundTierHistogram(rows);
+          if (histogram.length === 0) return null;
+          return (
+            <div className="border-mist bg-paper mb-6 flex flex-wrap gap-2 rounded-card border p-3">
+              <p className="text-label text-stone me-2 uppercase tracking-[1.5px] self-center">
+                By tier
+              </p>
+              {histogram.map((h) => (
+                <span
+                  key={h.tier}
+                  className="border-mist bg-bone-d/40 text-body-sm text-ink rounded-full border px-3 py-1"
+                >
+                  {refundTierLabel(h.tier)} · {h.count}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
 
       {rows.length === 0 ? (
         <Card>
@@ -79,10 +115,16 @@ export default async function AdminRefundsQueue() {
                         {(REFUND_REASON_LABELS as Record<string, string | undefined>)[r.reason] ??
                           r.reason.replace(/_/g, " ")}
                       </h2>
-                      <p className="text-caption text-stone mt-1">
-                        Filed {formatDate(r.createdAt)}
-                        {r.contestedAt && ` · contested ${formatDate(r.contestedAt)}`} · tier{" "}
-                        {r.tier.replace(/_/g, " ")}
+                      <p className="text-caption text-stone mt-1 flex flex-wrap items-center gap-2">
+                        <SlaPill
+                          bucket={refundSlaBucket(r.contestedAt ?? r.createdAt)}
+                          label={refundSlaLabel(r.contestedAt ?? r.createdAt)}
+                        />
+                        <span>
+                          Filed {formatDate(r.createdAt)}
+                          {r.contestedAt && ` · contested ${formatDate(r.contestedAt)}`} ·{" "}
+                          {refundTierLabel(r.tier)}
+                        </span>
                       </p>
                     </div>
                     <div className="text-end">
@@ -150,5 +192,20 @@ export default async function AdminRefundsQueue() {
         </ul>
       )}
     </div>
+  );
+}
+
+function SlaPill({ bucket, label }: { bucket: RefundSlaBucket; label: string }) {
+  const classes =
+    bucket === "fresh"
+      ? "bg-sage/10 text-sage border border-sage/40"
+      : bucket === "soon"
+        ? "bg-amber/15 text-amber border border-amber/40"
+        : "bg-madder/15 text-madder border border-madder/40";
+  return (
+    <span className={`text-caption inline-flex items-center rounded-full px-2 py-0.5 ${classes}`}>
+      {bucket === "overdue" ? "Overdue · " : ""}
+      {label}
+    </span>
   );
 }

@@ -214,6 +214,35 @@ export async function postTicketMessage(
   return { ok: true, message: "Reply sent." };
 }
 
+/**
+ * assignTicketToMe — Plan P6.C009. Flips assignedToUserId to the
+ * caller's admin id so other admins know who's on it. Used by the
+ * "Take it" button on the queue + ticket detail page.
+ */
+export async function assignTicketToMe(formData: FormData): Promise<void> {
+  const profile = await requireAdmin("/admin/support");
+  const ticketId = String(formData.get("ticketId") ?? "");
+  if (!ticketId) return;
+
+  try {
+    await db
+      .update(supportTickets)
+      .set({ assignedToUserId: profile.id })
+      .where(eq(supportTickets.id, ticketId));
+  } catch (err) {
+    captureException(err, {
+      area: "support",
+      action: "assign-to-me",
+      ticketId,
+    });
+    return;
+  }
+
+  log.info({ actorId: profile.id, ticketId }, "support ticket self-assigned");
+  revalidatePath(`/admin/support/${ticketId}`);
+  revalidatePath("/admin/support");
+}
+
 const statusSchema = z.object({
   ticketId: z.string().uuid(),
   status: z.enum(["open", "in_progress", "resolved", "closed"]),

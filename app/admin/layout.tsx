@@ -44,10 +44,22 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             Users
           </Link>
           <Link
+            href="/admin/orders"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Orders
+          </Link>
+          <Link
             href="/admin/refunds"
             className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
           >
             Refunds
+          </Link>
+          <Link
+            href="/admin/rfqs"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            RFQs
           </Link>
           <Link
             href="/admin/support"
