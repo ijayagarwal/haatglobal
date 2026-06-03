@@ -31,8 +31,22 @@ export default async function StorefrontLayout({ children }: { children: React.R
   const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
   return (
     <>
+      {/*
+       * Skip-to-content link — Plan P6.C026. WCAG 2.1 §2.4.1.
+       * Visually hidden by default; keyboard focus brings it
+       * on-screen at the top-left so screen-reader and keyboard
+       * users can bypass the nav.
+       */}
+      <a
+        href="#main-content"
+        className="bg-ink text-paper sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-card focus:px-4 focus:py-2 focus:outline-none"
+      >
+        Skip to content
+      </a>
       <BuyerNav currency={currency} country={country} />
-      <div className="flex-1">{children}</div>
+      <div id="main-content" className="flex-1">
+        {children}
+      </div>
       <Footer />
       <CartDrawer />
       {!consent && <CookieConsentBanner />}

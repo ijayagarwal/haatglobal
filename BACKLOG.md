@@ -115,6 +115,20 @@ struck through are done.
   focus trap + ESC for free, focus-visible:outline on every interactive,
   labels + aria-labels on every form field). Automate the audit so
   regressions are caught at PR time. → **P6.C026-030**
+- [ ] **Brand palette darkenings to clear AA** — P6.C027 contrast
+  audit identified five token pairs under WCAG AA. Brand-sensitive,
+  needs user sign-off before the palette is touched. Proposed
+  darkenings (all in `docs/a11y-audit.md`):
+  - `stone` `#7A7268 → #6E665B` (captions / metadata; 4.21 → ~5.0)
+  - `sage`  `#6B7A5E → #5C6B4E` (verified badge; 3.95 → ~5.0)
+  - `amber` `#B87A1A → #8E5A13` (warnings; 3.00 → ~5.0)
+  - `brass` `#A88B5C → #8C7048` (GI Tag stamp — sacred token;
+    2.86/2.69 → ~3.5 AA Large)
+  After the user signs off: edit `tokens/colors.ts`, flip the five
+  `it.skip` blocks in `tests/unit/a11y-contrast.test.ts` to passing,
+  and remove the gap section from `docs/a11y-audit.md`.
+- [ ] **NVDA / VoiceOver manual SR pass** on the production build —
+  defer to P6.C091-095 soft-launch readiness pass.
 
 ## Testing
 - [ ] **axe-core automated a11y** in CI — Vitest + Playwright are wired (P1.C086-090),
