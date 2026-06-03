@@ -164,6 +164,24 @@ struck through are done.
   auth flow lands)
 
 ## i18n
+- [ ] **Hand-formatted USD on B2B pages** — `$X.XX` via
+  `(value/100).toFixed(2)` and `value.toLocaleString("en-US")` on
+  `/b2b/(dashboard)/rfq/[rfqId]/contract` + `/quotes`. Replace with
+  `formatCurrency(...)` from `lib/i18n/format`. Deferred from
+  P6.C032 — the B2B surface ships at MVP in en-US only, so the
+  visual output is correct; the i18n debt becomes load-bearing
+  when Phase 2 adds non-English B2B buyers. Tracked in
+  `docs/i18n-audit.md`.
+- [ ] **Bulk migration of legacy JSX strings to `t()`** —
+  ~1,330 candidate strings across ~216 files identified by
+  `npm run check:i18n`. Migrate alongside the Hindi bundle in
+  Phase 1.5. New code already routes through `t()` (enforced by
+  review).
+- [ ] **`dir="rtl"` switch on `<html>`** when locale changes — the
+  `LOCALES.ar.dir === "rtl"` config is in place but not yet wired.
+  Lands with Arabic bundle in Phase 2.
+
+## i18n (existing items)
 - [ ] **String externalisation** — `npm run check:i18n` reports 91+ candidate
   hardcoded JSX strings across surfaces. Per Phase-1 decision (user-approved),
   the *infrastructure* (`t()` + typed `en` bundle + `Intl` format) shipped now;

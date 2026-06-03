@@ -187,7 +187,7 @@ export default async function SellerAnalyticsPage({
               <table className="text-body-sm w-full">
                 <thead className="bg-bone-d/40 text-stone uppercase tracking-[1.5px] text-label">
                   <tr>
-                    <th className="p-3 text-left">Product</th>
+                    <th className="p-3 text-start">Product</th>
                     <th className="p-3 text-end">Views</th>
                     <th className="p-3 text-end">Orders</th>
                     <th className="p-3 text-end">GMV</th>

@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { b2bProfiles, rfqQuotes, rfqs } from "@/lib/db/schema";
-import { formatDate } from "@/lib/i18n/format";
+import { formatDate, formatNumber } from "@/lib/i18n/format";
 
 export const metadata = { title: "RFQs — Admin" };
 
@@ -154,7 +154,7 @@ export default async function AdminRfqsPage({ searchParams }: { searchParams: Se
                       </div>
                       <p className="text-body-sm text-stone mt-1">
                         {r.buyerBusinessName} · {r.buyerCountry} → {r.destinationCountry} ·{" "}
-                        {r.quantity.toLocaleString("en-US")} units
+                        {formatNumber(r.quantity)} units
                       </p>
                     </div>
                     <div className="text-end">

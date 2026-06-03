@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { db } from "@/lib/db/client";
 import { sellers, users } from "@/lib/db/schema";
-import { formatDate } from "@/lib/i18n/format";
+import { formatDate, formatNumber } from "@/lib/i18n/format";
 
 export const metadata = { title: "Sellers — Admin" };
 
@@ -143,7 +143,7 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
                     <p className="text-label text-stone uppercase tracking-[1.5px]">Joined</p>
                     <p className="text-body-sm text-ink">{formatDate(r.createdAt)}</p>
                     <p className="text-caption text-stone mt-0.5">
-                      {r.totalOrders.toLocaleString("en-US")} orders
+                      {formatNumber(r.totalOrders)} orders
                     </p>
                   </div>
                 </Link>

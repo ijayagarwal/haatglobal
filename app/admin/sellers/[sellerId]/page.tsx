@@ -10,7 +10,7 @@ import {
 } from "@/lib/admin/seller-actions";
 import { db } from "@/lib/db/client";
 import { sellers, users } from "@/lib/db/schema";
-import { formatDate } from "@/lib/i18n/format";
+import { formatDate, formatNumber } from "@/lib/i18n/format";
 
 export const metadata = {
   title: "Seller — Admin",
@@ -69,7 +69,7 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
           <h2 className="font-serif text-h3 mb-4">Snapshot</h2>
           <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
             <Row label="Tier" value={seller.tier} />
-            <Row label="Total orders" value={seller.totalOrders.toLocaleString("en-US")} />
+            <Row label="Total orders" value={formatNumber(seller.totalOrders)} />
             <Row
               label="Avg rating"
               value={seller.avgRating != null ? seller.avgRating.toFixed(1) : "—"}

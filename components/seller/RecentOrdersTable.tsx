@@ -47,7 +47,7 @@ export function RecentOrdersTable({ rows }: { rows: RecentOrderRow[] }) {
   return (
     <Card>
       <div className="-mx-6 overflow-x-auto">
-        <table className="w-full text-left">
+        <table className="w-full text-start">
           <thead>
             <tr className="text-caption text-stone border-mist border-b">
               <Th>Order</Th>

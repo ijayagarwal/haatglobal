@@ -6,7 +6,7 @@ import { flagRfq, unflagRfq } from "@/lib/admin/rfq-actions";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { b2bProfiles, rfqQuotes, rfqs, sellers } from "@/lib/db/schema";
-import { formatDate } from "@/lib/i18n/format";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/i18n/format";
 
 export const metadata = {
   title: "RFQ — Admin",
@@ -75,14 +75,14 @@ export default async function AdminRfqDetailPage({ params }: { params: Params })
           <h2 className="font-serif text-h3 mb-4">The ask</h2>
           <p className="text-body text-ink leading-relaxed whitespace-pre-line mb-4">{rfq.specs}</p>
           <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
-            <Row label="Quantity" value={`${rfq.quantity.toLocaleString("en-US")} units`} />
+            <Row label="Quantity" value={`${formatNumber(rfq.quantity)} units`} />
             <Row label="Quantity band" value={rfq.quantityBand} />
             <Row label="Destination" value={rfq.destinationCountry} />
             <Row
               label="Target unit price"
               value={
                 rfq.targetUnitPriceUsdMinor != null
-                  ? `$${(rfq.targetUnitPriceUsdMinor / 100).toFixed(2)}`
+                  ? formatCurrency(rfq.targetUnitPriceUsdMinor, "USD", { fromMinor: true })
                   : "Open"
               }
             />
@@ -110,7 +110,7 @@ export default async function AdminRfqDetailPage({ params }: { params: Params })
                     </div>
                     <p className="font-serif text-h4 tabular-nums">
                       {q.quote.unitPriceUsdMinor != null
-                        ? `$${(q.quote.unitPriceUsdMinor / 100).toFixed(2)}`
+                        ? formatCurrency(q.quote.unitPriceUsdMinor, "USD", { fromMinor: true })
                         : "—"}
                     </p>
                   </div>
