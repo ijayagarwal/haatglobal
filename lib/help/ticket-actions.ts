@@ -19,6 +19,7 @@ import { getProfile, requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { supportMessages, supportTickets } from "@/lib/db/schema";
 import { log } from "@/lib/log";
+import { createNotification } from "@/lib/notifications/create";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { nextStatusAfterAdminReply } from "./ticket-lifecycle";
@@ -157,6 +158,8 @@ export async function postTicketMessage(
       id: supportTickets.id,
       status: supportTickets.status,
       firstResponseAt: supportTickets.firstResponseAt,
+      userId: supportTickets.userId,
+      subject: supportTickets.subject,
     })
     .from(supportTickets)
     .where(eq(supportTickets.id, input.ticketId))
@@ -191,6 +194,19 @@ export async function postTicketMessage(
       ticketId: ticket.id,
     });
     return { ok: false, message: "Couldn't send the reply — please try again." };
+  }
+
+  // Notify the ticket's user when one is attached (guest tickets
+  // just get the email path — added in P6 inbound-email polish).
+  if (ticket.userId) {
+    void createNotification({
+      userId: ticket.userId,
+      kind: "support_reply",
+      title: "Support replied to your ticket",
+      body: ticket.subject,
+      href: "/account/support",
+      dedupeKey: `support:${ticket.id}:${now.toISOString()}`,
+    });
   }
 
   revalidatePath(`/admin/support/${ticket.id}`);

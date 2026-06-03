@@ -28,7 +28,16 @@ import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; Icon: typeof Package };
 
-export function SellerNav({ showRfqs = false }: { showRfqs?: boolean }) {
+export function SellerNav({
+  showRfqs = false,
+  notificationBell,
+}: {
+  showRfqs?: boolean;
+  /** Slot for the server-rendered <NotificationBell /> (P5.C087).
+   *  The seller layout fills this; the nav itself stays a client
+   *  component without dragging the bell's DB queries in. */
+  notificationBell?: React.ReactNode;
+}) {
   const pathname = usePathname();
 
   const items: NavItem[] = [
@@ -68,6 +77,7 @@ export function SellerNav({ showRfqs = false }: { showRfqs?: boolean }) {
             </ul>
           </div>
           <div className="flex items-center gap-1">
+            {notificationBell}
             <Link
               href="/help"
               aria-label="Help"

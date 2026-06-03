@@ -225,6 +225,13 @@
       "when": 1780470073596,
       "tag": "0031_useful_wild_pack",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1780472187503,
+      "tag": "0032_square_talkback",
+      "breakpoints": true
     }
   ]
 }

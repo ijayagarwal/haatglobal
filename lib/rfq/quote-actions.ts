@@ -35,6 +35,7 @@ import {
   sellers,
 } from "@/lib/db/schema";
 import { log } from "@/lib/log";
+import { createNotification } from "@/lib/notifications/create";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { RFQ_PAYMENT_TERMS } from "./constants";
@@ -248,6 +249,27 @@ export async function acceptQuote(
   }).catch((err) => {
     captureException(err, { area: "rfq", action: "render-contract", rfqId: input.rfqId });
   });
+
+  // Notify the winning seller. We look up sellers.userId by
+  // quote.sellerId; cheap one-row query, fire-and-forget on
+  // failure via the createNotification helper's internal catch.
+  void (async () => {
+    const [sellerOwner] = await db
+      .select({ userId: sellers.userId })
+      .from(sellers)
+      .where(eq(sellers.id, quote.sellerId))
+      .limit(1);
+    if (sellerOwner?.userId) {
+      await createNotification({
+        userId: sellerOwner.userId,
+        kind: "quote_accepted",
+        title: "Your quote was accepted",
+        body: `Buyer signed the contract for ${terms.quantity.toLocaleString("en-US")} units — open it on /seller/contracts.`,
+        href: `/seller/contracts/${contractId}`,
+        dedupeKey: `accept:${contractId}`,
+      });
+    }
+  })();
 
   revalidatePath(`/b2b/rfq/${input.rfqId}/quotes`);
   revalidatePath("/b2b/dashboard");

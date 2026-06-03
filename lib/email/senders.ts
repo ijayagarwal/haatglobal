@@ -12,6 +12,7 @@ import "server-only";
 import { BackInStockAlert } from "@/emails/BackInStockAlert";
 import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
 import { NewsletterDigest, type NewsletterDigestProps } from "@/emails/NewsletterDigest";
+import { NotificationDigest, type NotificationDigestItem } from "@/emails/NotificationDigest";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
 import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
@@ -457,6 +458,37 @@ export function sendBackInStockAlertEmail(input: SendBackInStockAlertInput) {
     // Keyed on (variant, recipient) — the cron flips notifiedAt
     // anyway, but the email-layer key is a second guard.
     idempotencyKey: `back-in-stock:${input.variantId}:${input.to}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Notification digest — Plan P5.C089
+// ---------------------------------------------------------------------------
+
+export type SendNotificationDigestInput = {
+  to: string;
+  recipientFirstName?: string | null;
+  items: NotificationDigestItem[];
+  feedUrl: string;
+  /** Cron-stamped run id so retries dedupe per recipient + run. */
+  runId: string;
+};
+
+export function sendNotificationDigestEmail(input: SendNotificationDigestInput) {
+  return sendEmail({
+    to: input.to,
+    subject:
+      input.items.length === 1
+        ? "One thing waiting on haat"
+        : `${input.items.length} things waiting on haat`,
+    react: NotificationDigest({
+      recipientFirstName: input.recipientFirstName,
+      items: input.items,
+      feedUrl: input.feedUrl,
+    }),
+    kind: "transactional",
+    template: "notification-digest",
+    idempotencyKey: `notif-digest-${input.runId}:${input.to}`,
   });
 }
 

@@ -1,3 +1,4 @@
+import { NotificationBell } from "@/components/shared/NotificationBell";
 import { SellerNav } from "@/components/shared/SellerNav";
 import { requireSeller } from "@/lib/auth/session";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
@@ -16,7 +17,7 @@ export default async function SellerDashboardLayout({ children }: { children: Re
 
   return (
     <div className="bg-bone min-h-screen">
-      <SellerNav showRfqs={showRfqs} />
+      <SellerNav showRfqs={showRfqs} notificationBell={<NotificationBell userId={profile.id} />} />
       <main className="mx-auto max-w-[1280px] px-6 pb-24 pt-8 md:px-8 md:pb-12">{children}</main>
     </div>
   );
