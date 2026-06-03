@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { CartHydrator } from "@/components/cart/CartHydrator";
+import { PwaInstallPrompt } from "@/components/shared/PwaInstallPrompt";
 import { Toaster } from "@/components/ui/Toaster";
 import { fontVariables } from "@/lib/fonts";
 import { siteInfo } from "@/lib/site-info";
@@ -75,6 +76,7 @@ export default function RootLayout({
         {children}
         <CartHydrator />
         <Toaster />
+        <PwaInstallPrompt />
       </body>
     </html>
   );
