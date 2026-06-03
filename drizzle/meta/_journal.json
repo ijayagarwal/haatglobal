@@ -246,6 +246,13 @@
       "when": 1780483703402,
       "tag": "0034_premium_kang",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1780492845714,
+      "tag": "0035_flaky_wolfpack",
+      "breakpoints": true
     }
   ]
 }

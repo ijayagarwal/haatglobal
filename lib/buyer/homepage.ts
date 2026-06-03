@@ -23,7 +23,7 @@ import "server-only";
  * <ProductCard /> renders the data without per-section adapters.
  */
 
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { db } from "@/lib/db/client";
 import {
@@ -87,6 +87,9 @@ export async function loadHomepageData(): Promise<HomepageData> {
   //   2. top-ERS GI product   (fallback — rule-based pick, P3.C076)
   // We fetch both unconditionally and let the renderer choose; lets us
   // change the priority later without a query-cardinality regression.
+  // Time-gate the featured-collection query: a publishedAt in the future
+  // is "scheduled", not live, and must not appear in the hero. P6.C017.
+  const now = new Date();
   const [featuredCollectionRow, heroRow, treasuresRaw, justLandedRaw, artisansRaw] =
     await Promise.all([
       db
@@ -99,7 +102,13 @@ export async function loadHomepageData(): Promise<HomepageData> {
           heroOverlayTint: collections.heroOverlayTint,
         })
         .from(collections)
-        .where(and(eq(collections.isFeatured, true), isNotNull(collections.publishedAt)))
+        .where(
+          and(
+            eq(collections.isFeatured, true),
+            isNotNull(collections.publishedAt),
+            lte(collections.publishedAt, now),
+          ),
+        )
         .orderBy(desc(collections.updatedAt))
         .limit(1),
       db
@@ -147,7 +156,13 @@ export async function loadHomepageData(): Promise<HomepageData> {
         .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
         .leftJoin(users, eq(users.id, sellers.userId))
         .where(and(eq(sellers.storyPublished, true), isNotNull(sellerStories.slug)))
-        .orderBy(desc(sellerStories.storyUpdatedAt))
+        .orderBy(
+          // Admin-curated stories (featuredAt set) lead, then newest
+          // by storyUpdatedAt. NULLS LAST keeps unfeatured at the
+          // bottom of the strip. P6.C019.
+          sql`${sellerStories.featuredAt} DESC NULLS LAST`,
+          desc(sellerStories.storyUpdatedAt),
+        )
         .limit(ARTISANS_LIMIT),
     ]);
 

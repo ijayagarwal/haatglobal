@@ -68,6 +68,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             Support
           </Link>
           <Link
+            href="/admin/collections"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Collections
+          </Link>
+          <Link
+            href="/admin/seller-stories"
+            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
+          >
+            Stories
+          </Link>
+          <Link
             href="/admin/tax"
             className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
           >

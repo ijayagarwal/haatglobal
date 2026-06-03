@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
@@ -22,7 +22,13 @@ async function loadCollection(slug: string) {
   const [row] = await db
     .select()
     .from(collections)
-    .where(and(eq(collections.slug, slug), isNotNull(collections.publishedAt)))
+    .where(
+      and(
+        eq(collections.slug, slug),
+        isNotNull(collections.publishedAt),
+        lte(collections.publishedAt, new Date()),
+      ),
+    )
     .limit(1);
   return row;
 }

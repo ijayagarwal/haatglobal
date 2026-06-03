@@ -1,0 +1,1 @@
+ALTER TABLE "seller_stories" ADD COLUMN "featured_at" timestamp with time zone;

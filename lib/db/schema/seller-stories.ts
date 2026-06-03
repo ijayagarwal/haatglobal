@@ -39,6 +39,15 @@ export const sellerStories = pgTable("seller_stories", {
 
   storyUpdatedAt: timestamp("story_updated_at", { withTimezone: true }).defaultNow().notNull(),
 
+  /**
+   * Admin curation flag (P6.C019). When set, the seller story is
+   * pinned to the homepage "From the haat" strip ahead of any
+   * unfeatured stories. The homepage loader sorts featuredAt DESC
+   * NULLS LAST then storyUpdatedAt DESC, so the most recently
+   * promoted story leads.
+   */
+  featuredAt: timestamp("featured_at", { withTimezone: true }),
+
   ...timestamps,
 });
 

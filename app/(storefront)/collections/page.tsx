@@ -1,4 +1,4 @@
-import { asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db/client";
@@ -36,7 +36,7 @@ export default async function CollectionsIndexPage() {
     })
     .from(collections)
     .leftJoin(collectionProducts, eq(collectionProducts.collectionId, collections.id))
-    .where(isNotNull(collections.publishedAt))
+    .where(and(isNotNull(collections.publishedAt), lte(collections.publishedAt, new Date())))
     .groupBy(collections.id)
     .orderBy(asc(collections.position));
 
