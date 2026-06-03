@@ -218,6 +218,13 @@
       "when": 1780422505166,
       "tag": "0030_curious_blockbuster",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1780470073596,
+      "tag": "0031_useful_wild_pack",
+      "breakpoints": true
     }
   ]
 }

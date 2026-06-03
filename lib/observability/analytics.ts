@@ -50,7 +50,9 @@ export type AnalyticsEvent =
   | "rfq_quote_submitted"
   | "quote_accepted"
   | "sample_requested"
-  | "sample_nudge_sent";
+  | "sample_nudge_sent"
+  // Support
+  | "support_ticket_created";
 
 export type AnalyticsProperties = Record<string, string | number | boolean | null | undefined>;
 

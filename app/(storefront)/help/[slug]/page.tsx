@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { findArticleBySlug, HELP_CATEGORIES, type HelpCategory } from "@/lib/help/articles";
+import { siteInfo } from "@/lib/site-info";
+
+type Params = Promise<{ slug: string }>;
+
+/**
+ * /help/[slug] — Plan P5.C081.
+ *
+ * Renders one article from the corpus. Body is plain text with
+ * paragraphs separated by blank lines; we split + render as a
+ * stack of <p> tags (no markdown parser dependency).
+ */
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { slug } = await params;
+  const article = findArticleBySlug(slug);
+  if (!article) return { title: "Help article" };
+  return {
+    title: article.title,
+    description: article.summary,
+    alternates: { canonical: `${siteInfo.url}/help/${article.slug}` },
+  };
+}
+
+export default async function HelpArticlePage({ params }: { params: Params }) {
+  const { slug } = await params;
+  const article = findArticleBySlug(slug);
+  if (!article) notFound();
+
+  const paragraphs = article.body
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+
+  return (
+    <main className="mx-auto max-w-[720px] px-6 py-16 md:px-8 md:py-20">
+      <Link
+        href={`/help?category=${article.category}`}
+        className="text-body-sm text-stone hover:text-ink mb-6 inline-block underline-offset-4 hover:underline"
+      >
+        ← {labelOf(article.category)}
+      </Link>
+
+      <header className="border-mist mb-8 border-b pb-8">
+        <p className="text-label text-stone mb-3 uppercase tracking-[2px]">
+          {labelOf(article.category)}
+        </p>
+        <h1 className="font-serif text-h1 text-ink leading-tight tracking-[-0.5px]">
+          {article.title}
+        </h1>
+        <p className="text-body text-stone mt-3">{article.summary}</p>
+      </header>
+
+      <div className="flex flex-col gap-4">
+        {paragraphs.map((para) => (
+          <p
+            key={`${article.slug}-${para.slice(0, 24)}`}
+            className="text-body text-ink leading-relaxed whitespace-pre-line"
+          >
+            {para}
+          </p>
+        ))}
+      </div>
+
+      <div className="border-mist mt-12 border-t pt-10">
+        <p className="text-body-sm text-stone mb-4">Didn't answer your question?</p>
+        <Link
+          href="/help/contact"
+          className="border-ink text-ink text-body-sm hover:bg-ink hover:text-paper inline-flex items-center justify-center rounded-card border px-4 py-2 font-medium transition-colors"
+        >
+          Open a ticket
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+function labelOf(c: HelpCategory): string {
+  return HELP_CATEGORIES.find((x) => x.key === c)?.label ?? c;
+}
