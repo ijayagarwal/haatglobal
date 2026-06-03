@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
+import { StoryFreshnessDot } from "@/components/brand/StoryFreshnessDot";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { makeArtisanExcerpt } from "@/lib/buyer/artisan-excerpt";
+import { isStoryFresh } from "@/lib/seller/story-freshness";
 
 /**
  * <ArtisanCard /> — Design System v2 §07 / §B-02 maker card.
@@ -30,6 +32,9 @@ export type ArtisanCardInput = {
   sellerBio: string | null;
   storySlug: string | null;
   portraitUrl: string | null;
+  /** When set, the freshness dot renders next to the tier badge
+   *  if the story was updated in the last 90 days. */
+  storyUpdatedAt?: Date | null;
 };
 
 export function ArtisanCard({ input }: { input: ArtisanCardInput }) {
@@ -70,6 +75,7 @@ export function ArtisanCard({ input }: { input: ArtisanCardInput }) {
 
         <div className="flex flex-wrap items-center gap-3">
           <TierBadge tier={input.sellerTier} />
+          {isStoryFresh(input.storyUpdatedAt ?? null) && <StoryFreshnessDot />}
           {location && <span className="text-body-sm text-stone">{location}</span>}
           {input.sellerCraft && (
             <>

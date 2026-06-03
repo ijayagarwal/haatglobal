@@ -114,10 +114,12 @@ function ReviewCard({ review }: { review: PublishedReview }) {
         </div>
         <div className="text-end">
           <p className="text-body-sm text-ink">{displayName}</p>
-          <p className="text-caption text-stone">
-            <span className="text-sage">Verified purchase</span>
-            {review.publishedAt && ` · ${formatDate(review.publishedAt)}`}
-          </p>
+          <div className="mt-1 flex items-center justify-end gap-2">
+            <VerifiedPurchaseBadge />
+            {review.publishedAt && (
+              <span className="text-caption text-stone">{formatDate(review.publishedAt)}</span>
+            )}
+          </div>
         </div>
       </header>
 
@@ -268,6 +270,26 @@ function FilterChip({
     >
       {children}
     </Link>
+  );
+}
+
+/**
+ * Verified-purchase pill — Plan P5.C091.
+ *
+ * Every review on haat is tied to a delivered order_item (the
+ * schema enforces it via the (orderItemId, userId) unique), so
+ * the badge always shows. The sage checkmark gives the trust
+ * signal a clear visual weight beyond a stray sage-text string.
+ */
+function VerifiedPurchaseBadge() {
+  return (
+    <span
+      className="bg-sage/10 text-sage border-sage/40 text-caption inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium"
+      title="The buyer placed this order through haat — the review is tied to a real shipment."
+    >
+      <span aria-hidden>✓</span>
+      Verified purchase
+    </span>
   );
 }
 

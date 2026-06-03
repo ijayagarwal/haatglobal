@@ -2,11 +2,13 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { StoryFreshnessDot } from "@/components/brand/StoryFreshnessDot";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { TrustStrip } from "@/components/buyer/seller/TrustStrip";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
+import { isStoryFresh } from "@/lib/seller/story-freshness";
 import { storyPublicUrl } from "@/lib/storage/story";
 
 type Params = Promise<{ slug: string }>;
@@ -82,6 +84,7 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
         <div className="mx-auto w-full max-w-[1080px] px-6 py-16 md:px-8 md:py-20">
           <div className="mb-4 flex items-center gap-3">
             <TierBadge tier={seller.tier} />
+            {isStoryFresh(story.storyUpdatedAt) && <StoryFreshnessDot />}
             {seller.city && (
               <span
                 className={`text-caption uppercase tracking-[2px] ${

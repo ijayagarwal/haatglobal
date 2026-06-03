@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
-import { GITagStamp } from "@/components/brand/GITagStamp";
+import { GITagStampPopover } from "@/components/brand/GITagStampPopover";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
 import { Breadcrumbs } from "@/components/buyer/product/Breadcrumbs";
@@ -308,7 +308,7 @@ export default async function PublicProductPage({
           <div className="mb-6 flex flex-wrap items-center gap-2">
             <TierBadge tier={sellerTier} />
             {product.giTagCertified && product.giTagRegion && (
-              <GITagStamp region={product.giTagRegion} />
+              <GITagStampPopover region={product.giTagRegion} />
             )}
             {typeof product.exportReadinessScore === "number" && (
               <ExportReadinessScore
