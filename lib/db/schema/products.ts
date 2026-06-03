@@ -106,6 +106,9 @@ export const products = pgTable(
     index("products_status_idx").on(t.status),
     index("products_published_at_idx").on(t.publishedAt),
     index("products_gi_idx").on(t.giTagCertified),
+    // P6.C023 — covers the homepage "Just landed" sort + the
+    // collection-index "by recency among published" reads.
+    index("products_status_published_at_idx").on(t.status, t.publishedAt.desc()),
   ],
 );
 

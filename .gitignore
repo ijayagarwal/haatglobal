@@ -90,3 +90,9 @@ logs/
 
 # Email previews (dev provider output)
 .email-previews/
+
+# Lighthouse CI output (P6.C021)
+.lighthouseci/
+
+# Bundle analyzer output (P6.C022) — handled by .next/ but explicit
+.next/analyze/

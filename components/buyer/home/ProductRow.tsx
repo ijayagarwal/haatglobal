@@ -23,6 +23,7 @@ export function ProductRow({
   wishlistIds,
   isAuthenticated,
   columns = 4,
+  priorityCount = 0,
 }: {
   items: ProductCardItem[];
   kicker: string;
@@ -33,6 +34,12 @@ export function ProductRow({
   wishlistIds: Set<string>;
   isAuthenticated: boolean;
   columns?: 3 | 4;
+  /**
+   * P6.C024 — number of leading cards to mark `priority` (above
+   * the fold). Default 0 → lazy load all. Set to `columns` on a
+   * row that is the first product row on the page.
+   */
+  priorityCount?: number;
 }) {
   if (items.length === 0) return null;
 
@@ -60,12 +67,13 @@ export function ProductRow({
       </header>
 
       <ul className={gridClass}>
-        {items.map((item) => (
+        {items.map((item, i) => (
           <li key={item.id}>
             <ProductCard
               item={item}
               initialSaved={wishlistIds.has(item.id)}
               isAuthenticated={isAuthenticated}
+              priority={i < priorityCount}
             />
           </li>
         ))}

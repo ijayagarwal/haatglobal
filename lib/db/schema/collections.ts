@@ -48,6 +48,9 @@ export const collections = pgTable(
     index("collections_position_idx").on(t.position),
     index("collections_featured_idx").on(t.isFeatured),
     index("collections_published_idx").on(t.publishedAt),
+    // P6.C023 — covers the homepage featured-collection probe
+    // (WHERE is_featured AND published_at <= now()).
+    index("collections_featured_published_idx").on(t.isFeatured, t.publishedAt),
   ],
 );
 

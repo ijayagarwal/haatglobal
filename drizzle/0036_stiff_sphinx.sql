@@ -1,0 +1,3 @@
+CREATE INDEX "collections_featured_published_idx" ON "collections" USING btree ("is_featured","published_at");--> statement-breakpoint
+CREATE INDEX "products_status_published_at_idx" ON "products" USING btree ("status","published_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "seller_stories_featured_updated_idx" ON "seller_stories" USING btree ("featured_at" DESC NULLS LAST,"story_updated_at" DESC NULLS LAST);

@@ -1,4 +1,15 @@
+import nextBundleAnalyzer from "@next/bundle-analyzer";
 import type { NextConfig } from "next";
+
+/**
+ * Bundle analyzer — wraps the build with stats output when
+ * `ANALYZE=true`. Used by `npm run analyze` to check the perf
+ * budget defined in docs/perf-budgets.md: main bundle ≤200KB
+ * gzipped, per-route chunks ≤80KB. P6.C022.
+ */
+const withBundleAnalyzer = nextBundleAnalyzer({
+  enabled: process.env.ANALYZE === "true",
+});
 
 /**
  * Security headers — Developer Build Spec §16.1.
@@ -63,4 +74,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withBundleAnalyzer(nextConfig);

@@ -253,6 +253,13 @@
       "when": 1780492845714,
       "tag": "0035_flaky_wolfpack",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1780494256538,
+      "tag": "0036_stiff_sphinx",
+      "breakpoints": true
     }
   ]
 }

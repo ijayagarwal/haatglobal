@@ -30,6 +30,8 @@
     "db:seed:phase5": "tsx scripts/seed-phase5.ts",
     "db:seed:collections": "tsx scripts/seed-collections.ts",
     "ai:smoke:listing": "tsx scripts/test-listing-gen.ts",
+    "analyze": "cross-env ANALYZE=true next build",
+    "lighthouse": "lhci autorun",
     "prepare": "husky"
   },
   "dependencies": {
@@ -67,6 +69,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",
+    "@lhci/cli": "^0.15.1",
+    "@next/bundle-analyzer": "^16.2.7",
     "@playwright/test": "1.60.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "6.9.1",
@@ -76,6 +80,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "6.0.2",
+    "cross-env": "^10.1.0",
     "dotenv": "17.4.2",
     "drizzle-kit": "0.31.10",
     "husky": "9.1.7",

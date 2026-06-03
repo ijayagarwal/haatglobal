@@ -43,10 +43,17 @@ export function ProductCard({
   item,
   initialSaved = false,
   isAuthenticated = false,
+  priority = false,
 }: {
   item: ProductCardItem;
   initialSaved?: boolean;
   isAuthenticated?: boolean;
+  /**
+   * P6.C024 — set on above-the-fold cards (homepage top row,
+   * category-page first row) so next/image preloads the AVIF.
+   * Default false → lazy load.
+   */
+  priority?: boolean;
 }) {
   const href = `/products/${item.slug}`;
   const price =
@@ -63,6 +70,7 @@ export function ProductCard({
               src={item.primaryPhoto.url}
               alt={item.primaryPhoto.alt}
               fill
+              priority={priority}
               sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
               className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             />

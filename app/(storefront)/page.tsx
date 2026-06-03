@@ -49,6 +49,7 @@ export default async function HomePage() {
         isAuthenticated={isAuthenticated}
         ctaHref="/collections/gi-treasures"
         ctaLabel="All GI Treasures"
+        priorityCount={4}
       />
 
       <CategoryPortals />

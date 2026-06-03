@@ -1,6 +1,13 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import type { HeroCollection, HeroProduct } from "@/lib/buyer/homepage";
+
+/**
+ * Shared `sizes` hint for the hero image — full-bleed, capped at
+ * the 1280px max-width container. P6.C024.
+ */
+const HERO_SIZES = "(min-width: 1280px) 1280px, 100vw";
 
 /**
  * Home hero — Design System v2 §09 B-01.
@@ -42,16 +49,27 @@ function CollectionHero({ featured }: { featured: HeroCollection }) {
   return (
     <section
       className="relative flex min-h-[70vh] items-end overflow-hidden"
-      style={
-        photoUrl
-          ? {
-              backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05)), url(${photoUrl})`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }
-          : { backgroundColor: tint }
-      }
+      style={photoUrl ? undefined : { backgroundColor: tint }}
     >
+      {photoUrl && (
+        <>
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            priority
+            sizes={HERO_SIZES}
+            className="object-cover -z-10"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10"
+            style={{
+              background: "linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05))",
+            }}
+          />
+        </>
+      )}
       <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
         <p className={`text-label mb-4 uppercase ${photoUrl ? "text-paper/80" : "text-stone"}`}>
           {featured.kicker ?? "Collection"}
@@ -95,16 +113,27 @@ function ProductHero({ featured }: { featured: HeroProduct }) {
   return (
     <section
       className="relative flex min-h-[70vh] items-end overflow-hidden"
-      style={
-        photoUrl
-          ? {
-              backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05)), url(${photoUrl})`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }
-          : { backgroundColor: "var(--color-bone-d)" }
-      }
+      style={photoUrl ? undefined : { backgroundColor: "var(--color-bone-d)" }}
     >
+      {photoUrl && (
+        <>
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            priority
+            sizes={HERO_SIZES}
+            className="object-cover -z-10"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10"
+            style={{
+              background: "linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05))",
+            }}
+          />
+        </>
+      )}
       <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
         <p className={`text-label mb-4 uppercase ${photoUrl ? "text-paper/80" : "text-stone"}`}>
           This week's feature
