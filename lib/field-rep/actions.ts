@@ -16,10 +16,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireFieldRep } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { sellers, users } from "@/lib/db/schema";
+import { products, sellers, users } from "@/lib/db/schema";
 import { kyc } from "@/lib/integrations/kyc";
 import { recordSellerEvent } from "@/lib/seller/audit";
-import { aadhaarInitSchema } from "@/lib/seller/schemas";
+import { aadhaarInitSchema, sellerBusinessSchema } from "@/lib/seller/schemas";
+import { guardRepAadhaarPhone, guardRepOnboardingSeed } from "./guards";
 import { repStartOnboardingSchema } from "./schemas";
 
 export type RepActionState = {
@@ -91,14 +92,17 @@ export async function startRepOnboarding(
   const { sellerEmail, sellerName, sellerPhone } = parsed.data;
 
   // The rep cannot enrol someone whose phone or email matches their own —
-  // that's a sign of impersonation. Hard reject + audit.
-  if (rep.email && rep.email.toLowerCase() === sellerEmail.toLowerCase()) {
-    await recordViolation(rep.id, null, "rep_email_self", {
-      attempted: sellerEmail,
-    });
-    return { ok: false, fieldErrors: { sellerEmail: "Use the seller's email, not your own." } };
-  }
-  if (rep.phone && rep.phone === sellerPhone) {
+  // that's a sign of impersonation. Hard reject + audit. Pure guard in
+  // lib/field-rep/guards.ts handles whitespace + casing.
+  const seedGuard = guardRepOnboardingSeed(
+    { email: rep.email, phone: rep.phone },
+    { email: sellerEmail, phone: sellerPhone },
+  );
+  if (!seedGuard.ok) {
+    if (seedGuard.reason === "rep_email_self") {
+      await recordViolation(rep.id, null, "rep_email_self", { attempted: sellerEmail });
+      return { ok: false, fieldErrors: { sellerEmail: "Use the seller's email, not your own." } };
+    }
     await recordViolation(rep.id, null, "rep_phone_self", {
       attempted: maskPhone(sellerPhone),
     });
@@ -141,6 +145,207 @@ export async function startRepOnboarding(
   });
 
   redirect(`/field-rep/onboard/${sellerId}`);
+}
+
+// ---------------------------------------------------------------------------
+// Rep-mode business basics — Plan P6.C012
+// ---------------------------------------------------------------------------
+
+/**
+ * Save business basics on a seller's behalf. Same validator as the
+ * self-onboarding action so the data shape is identical; differences:
+ *
+ *   • Scope check: seller must belong to this rep.
+ *   • No auth session for the seller — the rep is the actor; the
+ *     seller's userId is looked up via sellers.userId.
+ *   • Audit-logs `seller.rep_business_saved` with rep + IP + UA.
+ *   • Redirects back to the rep's per-seller view, not /seller/...
+ *
+ * The seller id rides on a hidden form field — `"use server"`
+ * modules can only export async functions, so the factory pattern
+ * is unavailable.
+ */
+export async function repSaveBusinessBasics(
+  _prev: RepActionState,
+  formData: FormData,
+): Promise<RepActionState> {
+  const rep = await requireFieldRep();
+  const sellerId = String(formData.get("sellerId") ?? "");
+  if (!sellerId) return { ok: false, message: "Missing seller." };
+
+  const [seller] = await db
+    .select()
+    .from(sellers)
+    .where(and(eq(sellers.id, sellerId), eq(sellers.onboardedByUserId, rep.id)))
+    .limit(1);
+  if (!seller) return { ok: false, message: "Seller not found or not yours." };
+
+  const str = (k: string): string => {
+    const v = formData.get(k);
+    return typeof v === "string" ? v : "";
+  };
+  const parsed = sellerBusinessSchema.safeParse({
+    businessName: str("businessName"),
+    businessType: str("businessType"),
+    city: str("city"),
+    state: str("state"),
+    pincode: str("pincode"),
+    categoryPrimary: str("categoryPrimary"),
+    languagesSpoken: formData.getAll("languagesSpoken").map(String),
+  });
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+  const data = parsed.data;
+
+  await db
+    .update(sellers)
+    .set({
+      businessName: data.businessName,
+      businessType: data.businessType,
+      city: data.city,
+      state: data.state,
+      pincode: data.pincode,
+      categoryPrimary: data.categoryPrimary,
+      languagesSpoken: data.languagesSpoken,
+    })
+    .where(eq(sellers.userId, seller.userId));
+
+  const meta = await reqMeta();
+  await recordSellerEvent({
+    actorId: rep.id,
+    sellerId,
+    action: "seller.rep_business_saved",
+    ip: meta.ip,
+    userAgent: meta.ua,
+    payload: {
+      businessName: data.businessName,
+      categoryPrimary: data.categoryPrimary,
+    },
+  });
+
+  redirect(`/field-rep/onboard/${sellerId}`);
+}
+
+// ---------------------------------------------------------------------------
+// Rep-mode draft listing — Plan P6.C013
+// ---------------------------------------------------------------------------
+
+/**
+ * Create an empty draft product for the seller and email them a
+ * direct link to the AI Listing Creator photos step so they can
+ * finish on their own device. We don't try to drive photo upload
+ * server-side from the rep view — the seller has the camera.
+ *
+ * Audit-logged with seller.rep_listing_draft_created carrying the
+ * productId so the audit trail can join through to the eventual
+ * published product.
+ */
+export async function repCreateDraftListing(formData: FormData): Promise<void> {
+  const rep = await requireFieldRep();
+  const sellerId = String(formData.get("sellerId") ?? "");
+  if (!sellerId) return;
+
+  const [row] = await db
+    .select({ seller: sellers, email: users.email, name: users.name })
+    .from(sellers)
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(sellers.id, sellerId), eq(sellers.onboardedByUserId, rep.id)))
+    .limit(1);
+  if (!row?.seller) return;
+  if (row.seller.onboardingCompletedAt === null) return; // hard rule: signup must be complete
+
+  const [draft] = await db
+    .insert(products)
+    .values({
+      sellerId,
+      status: "draft",
+      titleEn: "Untitled draft",
+    })
+    .returning({ id: products.id });
+
+  const meta = await reqMeta();
+  await recordSellerEvent({
+    actorId: rep.id,
+    sellerId,
+    action: "seller.rep_listing_draft_created",
+    ip: meta.ip,
+    userAgent: meta.ua,
+    payload: { productId: draft.id },
+  });
+
+  if (row.email) {
+    const photosPath = `/seller/listings/new/quick/${draft.id}/photos`;
+    const { sendSellerResumeEmail } = await import("@/lib/email/senders");
+    await sendSellerResumeEmail({
+      to: row.email,
+      name: row.name ?? row.seller.businessName ?? null,
+      nextStepPath: photosPath,
+    });
+    await recordSellerEvent({
+      actorId: rep.id,
+      sellerId,
+      action: "seller.rep_listing_link_sent",
+      ip: meta.ip,
+      userAgent: meta.ua,
+      payload: { productId: draft.id, photosPath },
+    });
+  }
+
+  redirect(`/field-rep/onboard/${sellerId}/listings`);
+}
+
+// ---------------------------------------------------------------------------
+// Resume-link email — Plan P6.C012
+// ---------------------------------------------------------------------------
+
+/**
+ * Email the seller a "pick up where you left off" link. Used when
+ * the next step requires the seller's own device (identity OTP,
+ * bank penny-drop). The rep clicks the button → the seller gets
+ * a transactional email pointing at the right /seller/signup step.
+ *
+ * Idempotent at the email-send layer (idempotencyKey scoped to
+ * (sellerId, nextStep)) so repeated clicks don't spam.
+ */
+export async function repSendResumeLink(formData: FormData): Promise<void> {
+  const rep = await requireFieldRep();
+  const sellerId = String(formData.get("sellerId") ?? "");
+  if (!sellerId) return;
+
+  const [row] = await db
+    .select({ seller: sellers, email: users.email, name: users.name })
+    .from(sellers)
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(sellers.id, sellerId), eq(sellers.onboardedByUserId, rep.id)))
+    .limit(1);
+  if (!row?.email) return;
+
+  const nextStepPath = computeNextSignupPath(row.seller);
+  const { sendSellerResumeEmail } = await import("@/lib/email/senders");
+  await sendSellerResumeEmail({
+    to: row.email,
+    name: row.name ?? row.seller.businessName ?? null,
+    nextStepPath,
+  });
+
+  const meta = await reqMeta();
+  await recordSellerEvent({
+    actorId: rep.id,
+    sellerId,
+    action: "seller.rep_resume_link_sent",
+    ip: meta.ip,
+    userAgent: meta.ua,
+    payload: { nextStepPath },
+  });
+}
+
+function computeNextSignupPath(seller: typeof sellers.$inferSelect): string {
+  if (!seller.businessName || !seller.pincode) return "/seller/signup/business";
+  if (!(seller.aadhaarVerified || seller.panVerified)) return "/seller/signup/identity";
+  if (!(seller.gstVerified || seller.iecVerified)) return "/seller/signup/gst";
+  if (!seller.bankAccountId) return "/seller/signup/bank";
+  return "/seller/signup/complete";
 }
 
 // ---------------------------------------------------------------------------
@@ -193,7 +398,10 @@ export async function repStartAadhaar(
 
   // Belt-and-suspenders: the rep's phone may match the seller's locked phone
   // through coincidence or seed-time mistake. Either way: hard reject.
-  if (rep.phone && rep.phone === sellerPhone) {
+  // Pure guard normalises whitespace/hyphens that may have slipped past
+  // start-of-onboarding validation.
+  const phoneGuard = guardRepAadhaarPhone({ email: rep.email, phone: rep.phone }, sellerPhone);
+  if (!phoneGuard.ok) {
     const meta = await reqMeta();
     await recordSellerEvent({
       actorId: rep.id,

@@ -41,10 +41,12 @@ export function SellerBusinessForm({
   categories,
   defaults,
   action,
+  hiddenFields,
 }: {
   categories: CategoryOption[];
   defaults: SellerBusinessDefaults;
   action: (prev: SellerActionState, formData: FormData) => Promise<SellerActionState>;
+  hiddenFields?: Record<string, string>;
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
   const errors = state.fieldErrors ?? {};
@@ -58,6 +60,10 @@ export function SellerBusinessForm({
       </p>
 
       <form action={formAction} className="flex flex-col gap-10" noValidate>
+        {hiddenFields &&
+          Object.entries(hiddenFields).map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
         {/* 1. Business identity */}
         <section className="flex flex-col gap-4">
           <h2 className="text-label text-stone uppercase tracking-[2px]">Business</h2>

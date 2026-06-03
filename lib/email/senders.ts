@@ -19,6 +19,7 @@ import { OrderShipped } from "@/emails/OrderShipped";
 import { PriceDropAlert } from "@/emails/PriceDropAlert";
 import { SampleConversionNudge } from "@/emails/SampleConversionNudge";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
+import { SellerResume } from "@/emails/SellerResume";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { SellerTierChange } from "@/emails/SellerTierChange";
@@ -81,6 +82,46 @@ export function sendSellerSignupCompleteEmail({
     // re-send because the page also guards via onboardingCompletedAt.
     idempotencyKey: `seller-signup-complete:${sellerId}`,
   });
+}
+
+/**
+ * Field-rep "resume your onboarding" link — Plan P6.C012. Sent
+ * when a rep clicks "Email resume link to seller" so the seller
+ * can pick up the next step on their own device (Aadhaar OTP,
+ * bank penny-drop). Idempotency-keyed on (sellerId, nextStepPath)
+ * so repeated rep clicks at the same step don't spam.
+ */
+export function sendSellerResumeEmail({
+  to,
+  name,
+  nextStepPath,
+}: {
+  to: string;
+  name: string | null;
+  nextStepPath: string;
+}) {
+  const continueUrl = `${APP}${nextStepPath}`;
+  return sendEmail({
+    to,
+    subject: "Pick up where you left off on haat",
+    react: SellerResume({
+      name,
+      continueUrl,
+      nextStepLabel: labelForResumeStep(nextStepPath),
+    }),
+    kind: "transactional",
+    template: "seller-resume",
+    idempotencyKey: `seller-resume:${to}:${nextStepPath}`,
+  });
+}
+
+function labelForResumeStep(path: string): string {
+  if (path.endsWith("/business")) return "business basics";
+  if (path.endsWith("/identity")) return "identity verification";
+  if (path.endsWith("/gst")) return "GST or IEC details";
+  if (path.endsWith("/bank")) return "your bank account";
+  if (path.endsWith("/complete")) return "finishing your signup";
+  return "the next step";
 }
 
 // ---------------------------------------------------------------------------
