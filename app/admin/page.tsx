@@ -112,8 +112,8 @@ export default async function AdminTodayPage() {
       </section>
 
       <section>
-        <h2 className="font-serif text-h3 mb-3">Quick links</h2>
-        <ul className="flex flex-col gap-2">
+        <h2 className="font-serif text-h3 mb-3">Queues</h2>
+        <ul className="grid gap-2 md:grid-cols-2">
           <li>
             <Link
               href="/admin/listings/review"
@@ -123,8 +123,23 @@ export default async function AdminTodayPage() {
             </Link>
           </li>
           <li>
+            <Link href="/admin/sellers" className="text-body underline-offset-4 hover:underline">
+              Sellers — tier + suspend →
+            </Link>
+          </li>
+          <li>
+            <Link href="/admin/users" className="text-body underline-offset-4 hover:underline">
+              Users — GDPR + search →
+            </Link>
+          </li>
+          <li>
             <Link href="/admin/refunds" className="text-body underline-offset-4 hover:underline">
               Refunds — disputes →
+            </Link>
+          </li>
+          <li>
+            <Link href="/admin/support" className="text-body underline-offset-4 hover:underline">
+              Support — tickets →
             </Link>
           </li>
           <li>

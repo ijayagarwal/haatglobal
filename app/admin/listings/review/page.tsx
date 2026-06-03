@@ -2,6 +2,12 @@ import { asc, desc, eq } from "drizzle-orm";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { approveProductReview, rejectProductReview } from "@/lib/admin/listing-review-actions";
+import {
+  type ReviewSlaBucket,
+  reviewSlaBucket,
+  reviewSlaLabel,
+  ruleHistogram,
+} from "@/lib/admin/review-queue-stats";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
@@ -38,14 +44,36 @@ export default async function AdminReviewQueuePage() {
     .where(eq(products.status, "review"))
     .orderBy(asc(products.updatedAt), desc(products.id));
 
+  const histogram = ruleHistogram(rows);
+  const overdueCount = rows.filter((r) => reviewSlaBucket(r.updatedAt) === "overdue").length;
+
   return (
     <div>
       <div className="mb-6 flex items-baseline justify-between">
         <h1 className="font-serif text-h1">Review queue</h1>
         <span className="text-body-sm text-stone">
           {rows.length} {rows.length === 1 ? "listing" : "listings"} waiting
+          {overdueCount > 0 && (
+            <span className="text-madder ms-2 font-medium">· {overdueCount} overdue</span>
+          )}
         </span>
       </div>
+
+      {histogram.length > 0 && (
+        <div className="border-mist bg-paper mb-6 flex flex-wrap gap-2 rounded-card border p-3">
+          <p className="text-label text-stone me-2 uppercase tracking-[1.5px] self-center">
+            By rule
+          </p>
+          {histogram.map((h) => (
+            <span
+              key={h.rule}
+              className="border-mist bg-bone-d/40 text-body-sm text-ink rounded-full border px-3 py-1"
+            >
+              {labelForRule(h.rule)} · {h.count}
+            </span>
+          ))}
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <Card>
@@ -63,6 +91,28 @@ export default async function AdminReviewQueuePage() {
       )}
     </div>
   );
+}
+
+function SlaPill({ bucket, label }: { bucket: ReviewSlaBucket; label: string }) {
+  const classes =
+    bucket === "fresh"
+      ? "bg-sage/10 text-sage border border-sage/40"
+      : bucket === "soon"
+        ? "bg-amber/15 text-amber border border-amber/40"
+        : "bg-madder/15 text-madder border border-madder/40";
+  return (
+    <span className={`text-caption inline-flex items-center rounded-full px-2 py-0.5 ${classes}`}>
+      {bucket === "overdue" ? "Overdue · " : ""}
+      {label}
+    </span>
+  );
+}
+
+function labelForRule(rule: string): string {
+  if (rule === "counterfeit") return "Counterfeit";
+  if (rule === "restricted_goods") return "Restricted goods";
+  if (rule === "admin_override") return "Admin override";
+  return "Other";
 }
 
 async function ReviewRow({
@@ -129,7 +179,10 @@ async function ReviewRow({
           </div>
         )}
 
-        <p className="text-caption text-stone">Last edited {formatDate(row.updatedAt)}</p>
+        <p className="text-caption text-stone flex items-center gap-2">
+          <SlaPill bucket={reviewSlaBucket(row.updatedAt)} label={reviewSlaLabel(row.updatedAt)} />
+          <span>Last edited {formatDate(row.updatedAt)}</span>
+        </p>
       </div>
 
       <div className="flex shrink-0 flex-col gap-2 md:w-56">

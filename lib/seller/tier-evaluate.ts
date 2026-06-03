@@ -46,6 +46,22 @@ export async function applyTierEvaluation(
   actorId: string,
   seller: Seller,
 ): Promise<ApplyTierResult> {
+  // Admin tier override (P6.C003): when a human admin has pinned
+  // the tier, the automatic evaluator never touches it. Returns
+  // a no-change result so callers don't act on a stale eval.
+  if (seller.tierOverrideAt !== null) {
+    return {
+      previous: seller.tier,
+      next: seller.tier,
+      changed: false,
+      promoted: false,
+      demoted: false,
+      persisted: false,
+      warned: false,
+      warningCleared: false,
+    };
+  }
+
   const evalResult = evaluateTier(seller);
 
   // ---------------------------------------------------------------------

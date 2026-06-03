@@ -122,6 +122,19 @@ export const sellers = pgTable(
     tierDemotionWarnedAt: timestamp("tier_demotion_warned_at", { withTimezone: true }),
     tierDemotionWarnedTo: sellerTierEnum("tier_demotion_warned_to"),
 
+    // Admin tier override (P6.C003). When set, the automatic tier
+    // evaluator skips this seller — manually-pinned tiers stick
+    // until the admin clears the override. Recorded reason + stamp
+    // for the audit trail.
+    tierOverrideReason: text("tier_override_reason"),
+    tierOverrideAt: timestamp("tier_override_at", { withTimezone: true }),
+
+    // Account suspension (P6.C003). Suspended sellers can't accept
+    // new orders + their listings hide from the storefront. The
+    // suspend action audit-logs by, when, and why.
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+    suspendedReason: text("suspended_reason"),
+
     ...timestamps,
   },
   (t) => [

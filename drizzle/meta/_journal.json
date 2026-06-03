@@ -232,6 +232,13 @@
       "when": 1780472187503,
       "tag": "0032_square_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1780482491291,
+      "tag": "0033_dry_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

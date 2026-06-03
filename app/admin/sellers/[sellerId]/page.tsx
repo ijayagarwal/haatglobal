@@ -1,0 +1,229 @@
+import { eq } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Card } from "@/components/ui/Card";
+import {
+  clearTierOverride,
+  overrideSellerTier,
+  suspendSeller,
+  unsuspendSeller,
+} from "@/lib/admin/seller-actions";
+import { db } from "@/lib/db/client";
+import { sellers, users } from "@/lib/db/schema";
+import { formatDate } from "@/lib/i18n/format";
+
+export const metadata = {
+  title: "Seller — Admin",
+  robots: { index: false, follow: false },
+};
+
+type Params = Promise<{ sellerId: string }>;
+
+/**
+ * /admin/sellers/[sellerId] — Plan P6.C003.
+ *
+ * Full seller record + the two admin levers: tier override (pin to
+ * an explicit tier, automatic evaluator skips) and suspend / unsuspend
+ * (block new orders + hide listings). Both actions require a reason
+ * + audit-log via recordSellerEvent.
+ */
+export default async function AdminSellerDetailPage({ params }: { params: Params }) {
+  const { sellerId } = await params;
+
+  const [row] = await db
+    .select({
+      seller: sellers,
+      ownerName: users.name,
+      ownerEmail: users.email,
+    })
+    .from(sellers)
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(eq(sellers.id, sellerId))
+    .limit(1);
+  if (!row) notFound();
+
+  const { seller } = row;
+
+  return (
+    <div>
+      <Link
+        href="/admin/sellers"
+        className="text-body-sm text-stone hover:text-ink mb-6 inline-block underline-offset-4 hover:underline"
+      >
+        ← All sellers
+      </Link>
+
+      <header className="mb-6">
+        <p className="text-label text-stone uppercase tracking-[2px]">Seller</p>
+        <h1 className="font-serif text-h1 mt-1">{seller.businessName ?? "Unnamed shop"}</h1>
+        <p className="text-body text-stone mt-2">
+          Owned by {row.ownerName ?? row.ownerEmail ?? "—"}
+          {row.ownerEmail && row.ownerName && (
+            <span className="text-stone/70 ms-2 font-mono">{row.ownerEmail}</span>
+          )}
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-6">
+        <Card>
+          <h2 className="font-serif text-h3 mb-4">Snapshot</h2>
+          <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
+            <Row label="Tier" value={seller.tier} />
+            <Row label="Total orders" value={seller.totalOrders.toLocaleString("en-US")} />
+            <Row
+              label="Avg rating"
+              value={seller.avgRating != null ? seller.avgRating.toFixed(1) : "—"}
+            />
+            <Row label="GST verified" value={seller.gstVerified ? "Yes" : "No"} />
+            <Row label="IEC verified" value={seller.iecVerified ? "Yes" : "No"} />
+            <Row label="Joined" value={formatDate(seller.createdAt)} />
+            <Row
+              label="City"
+              value={[seller.city, seller.state].filter(Boolean).join(", ") || "—"}
+            />
+            <Row
+              label="Onboarded"
+              value={seller.onboardingCompletedAt ? formatDate(seller.onboardingCompletedAt) : "—"}
+            />
+            <Row label="Story" value={seller.storyPublished ? "Published" : "Draft"} />
+          </dl>
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Tier override</h2>
+          <p className="text-body-sm text-stone mb-4">
+            Pinning sets the seller's tier explicitly and the nightly evaluator stops touching them.
+            Use sparingly — most tier changes should happen automatically off the trust rollups.
+          </p>
+
+          {seller.tierOverrideAt ? (
+            <div className="border-amber/40 bg-amber/5 rounded-card border p-4">
+              <p className="text-body-sm text-ink">
+                <span className="text-label text-amber uppercase tracking-[1.5px]">
+                  Tier pinned
+                </span>{" "}
+                · {formatDate(seller.tierOverrideAt)}
+              </p>
+              {seller.tierOverrideReason && (
+                <p className="text-body-sm text-ink mt-2 whitespace-pre-line">
+                  {seller.tierOverrideReason}
+                </p>
+              )}
+              <form action={clearTierOverride} className="mt-3">
+                <input type="hidden" name="sellerId" value={seller.id} />
+                <button
+                  type="submit"
+                  className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
+                >
+                  Release the pin
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form action={overrideSellerTier} className="flex flex-col gap-3">
+              <input type="hidden" name="sellerId" value={seller.id} />
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Pin tier to
+                </span>
+                <select
+                  name="tier"
+                  defaultValue={seller.tier}
+                  className="border-mist bg-paper focus:border-ink text-body w-full max-w-xs rounded-card border px-3 py-2 outline-none"
+                >
+                  <option value="new">New</option>
+                  <option value="verified">haat verified</option>
+                  <option value="trade">Trade</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Reason (audit-logged)
+                </span>
+                <textarea
+                  name="reason"
+                  required
+                  minLength={8}
+                  maxLength={500}
+                  rows={3}
+                  placeholder="What's driving the override?"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+                />
+              </label>
+              <button
+                type="submit"
+                className="bg-ink text-paper text-body-sm hover:bg-ink/90 inline-flex items-center justify-center self-start rounded-card px-4 py-2 font-medium transition-colors"
+              >
+                Pin tier
+              </button>
+            </form>
+          )}
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Suspension</h2>
+          <p className="text-body-sm text-stone mb-4">
+            Suspended sellers can't accept new orders. Their published listings hide from the
+            storefront until you lift the suspension.
+          </p>
+
+          {seller.suspendedAt ? (
+            <div className="border-madder/40 bg-madder/5 rounded-card border p-4">
+              <p className="text-body-sm text-ink">
+                <span className="text-label text-madder uppercase tracking-[1.5px]">Suspended</span>{" "}
+                · {formatDate(seller.suspendedAt)}
+              </p>
+              {seller.suspendedReason && (
+                <p className="text-body-sm text-ink mt-2 whitespace-pre-line">
+                  {seller.suspendedReason}
+                </p>
+              )}
+              <form action={unsuspendSeller} className="mt-3">
+                <input type="hidden" name="sellerId" value={seller.id} />
+                <button
+                  type="submit"
+                  className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
+                >
+                  Lift suspension
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form action={suspendSeller} className="flex flex-col gap-3">
+              <input type="hidden" name="sellerId" value={seller.id} />
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Reason (audit-logged + visible to seller)
+                </span>
+                <textarea
+                  name="reason"
+                  required
+                  minLength={8}
+                  maxLength={500}
+                  rows={3}
+                  placeholder="What's driving the suspension?"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+                />
+              </label>
+              <button
+                type="submit"
+                className="border-madder text-madder text-body-sm hover:bg-madder hover:text-paper inline-flex items-center justify-center self-start rounded-card border px-4 py-2 font-medium transition-colors"
+              >
+                Suspend account
+              </button>
+            </form>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-label text-stone uppercase tracking-[1.5px]">{label}</dt>
+      <dd className="text-body-sm text-ink mt-0.5 font-medium">{value}</dd>
+    </div>
+  );
+}
