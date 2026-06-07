@@ -6,6 +6,7 @@ import { Footer } from "@/components/shared/Footer";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { organizationJsonLd } from "@/lib/seo/json-ld";
 
 /**
  * Storefront (buyer) surface — editorial. BuyerNav on top, Footer beneath,
@@ -43,6 +44,16 @@ export default async function StorefrontLayout({ children }: { children: React.R
       >
         Skip to content
       </a>
+      {/*
+       * Organization JSON-LD — Plan P6.C048. Site-wide identity
+       * payload so Google's knowledge panel + brand carousel
+       * have a consistent source.
+       */}
+      <script
+        type="application/ld+json"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }}
+      />
       <BuyerNav currency={currency} country={country} />
       <div id="main-content" className="flex-1">
         {children}

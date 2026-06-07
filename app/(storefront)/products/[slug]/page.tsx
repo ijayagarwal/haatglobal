@@ -41,6 +41,7 @@ import {
   type ReviewFilters,
   type ReviewSort,
 } from "@/lib/reviews/query";
+import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { recordProductView } from "@/lib/view-history/record";
@@ -272,8 +273,51 @@ export default async function PublicProductPage({
     { label: product.titleEn },
   ].filter((x): x is { label: string; href?: string } => x !== null);
 
+  // JSON-LD structured data — Plan P6.C048. The product payload
+  // drives Google's rich-snippet (photo, price, rating); the
+  // breadcrumb payload drives the trail Google may render
+  // instead of the URL.
+  const canonical = `${siteInfo.url}/products/${product.slug}`;
+  const priceMajor =
+    landed?.ok === true ? landed.quote.totalMinor / 100 : (product.basePriceInr ?? 0) / 100;
+  const priceCurrency = landed?.ok === true ? landed.quote.currency : "INR";
+  const productLd = productJsonLd({
+    name: product.titleEn,
+    description:
+      product.descriptionEn ?? `Made in India by hand from ${sellerBusinessName ?? "the artisan"}.`,
+    url: canonical,
+    images: photos.map((p) => p.url).slice(0, 6),
+    currency: priceCurrency,
+    price: priceMajor,
+    inStock: true,
+    brandName: sellerBusinessName ?? sellerName,
+    rating:
+      reviewAggregate && reviewAggregate.count > 0
+        ? { ratingValue: reviewAggregate.avg, reviewCount: reviewAggregate.count }
+        : null,
+    sku: product.id,
+  });
+  const breadcrumbLd = breadcrumbJsonLd(
+    trail.map((c) => ({
+      name: c.label,
+      url: c.href ? `${siteInfo.url}${c.href}` : canonical,
+    })),
+  );
+
   return (
     <article className="mx-auto max-w-[1280px] px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16">
+      <script
+        type="application/ld+json"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productLd) }}
+      />
+      {breadcrumbLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        />
+      )}
       <Breadcrumbs items={trail} />
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">

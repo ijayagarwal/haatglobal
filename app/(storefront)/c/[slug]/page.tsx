@@ -43,16 +43,30 @@ async function loadCategory(slug: string) {
   return row;
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}): Promise<Metadata> {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const cat = await loadCategory(slug);
   if (!cat) return { title: "Category" };
   const description = cat.descriptionEn ?? `${cat.nameEn} on haat — made in India, by hand.`;
   const canonical = `${siteInfo.url}/c/${cat.slug}`;
+  // P6.C049 — filtered category URLs noindex so Google doesn't
+  // split crawl budget across thousands of permutations. The
+  // canonical stays at the bare /c/[slug] so link equity flows
+  // back to the unfiltered landing.
+  const hasFilters = Object.keys(sp).some(
+    (k) => sp[k] !== undefined && sp[k] !== "" && k !== "page",
+  );
   return {
     title: cat.nameEn,
     description,
     alternates: { canonical },
+    robots: hasFilters ? { index: false, follow: true } : undefined,
     openGraph: {
       title: cat.nameEn,
       description,

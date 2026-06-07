@@ -9,6 +9,7 @@ import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { isStoryFresh } from "@/lib/seller/story-freshness";
+import { siteInfo } from "@/lib/site-info";
 import { storyPublicUrl } from "@/lib/storage/story";
 
 type Params = Promise<{ slug: string }>;
@@ -34,10 +35,29 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!row || !row.seller.storyPublished) return { title: "Artisan story" };
   const name = row.sellerName ?? row.seller.businessName ?? "Artisan";
   const craft = row.story.craft ? ` · ${row.story.craft}` : "";
+  const title = `${name}${craft}`;
+  const description =
+    row.story.bio ?? "Made in India by hand. One artisan, one workshop, one honest price.";
+  const canonical = `${siteInfo.url}/sellers/${slug}`;
+  const photo = row.story.workshopPhotos?.[0]?.path;
+  const ogImage = photo && /^https?:\/\//.test(photo) ? photo : undefined;
   return {
-    title: `${name}${craft}`,
-    description:
-      row.story.bio ?? "Made in India by hand. One artisan, one workshop, one honest price.",
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      type: "profile",
+      images: ogImage ? [{ url: ogImage, alt: name }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
   };
 }
 
