@@ -31,6 +31,7 @@
     "db:seed:phase5": "tsx scripts/seed-phase5.ts",
     "db:seed:collections": "tsx scripts/seed-collections.ts",
     "ai:smoke:listing": "tsx scripts/test-listing-gen.ts",
+    "compliance:purge": "tsx scripts/compliance-hard-purge.ts",
     "analyze": "cross-env ANALYZE=true next build",
     "lighthouse": "lhci autorun",
     "prepare": "husky"
