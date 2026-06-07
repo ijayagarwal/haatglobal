@@ -5,19 +5,28 @@ import { defineConfig, devices } from "@playwright/test";
  * dev server (reusing an already-running one locally) and waits for it before
  * running.
  *
- * Browser strategy (P3.C099 — Phase 3 cross-browser smoke):
- *   • chromium  — runs every spec (primary CI target, full purchase flow).
- *   • firefox   — smokes the essential renders (home + signup) so we catch
- *                 engine-specific layout/JS breakage early on Gecko.
- *   • webkit    — same smoke set; covers Safari-shaped quirks.
+ * Browser strategy (P3.C099 + P6.C041-045 cross-browser sweep):
+ *   • chromium             — runs every spec (primary CI target, full
+ *                            purchase flow).
+ *   • firefox              — render smoke set (catches Gecko quirks).
+ *   • webkit               — render smoke set (Safari-shaped quirks).
+ *   • webkit-mobile        — iPhone-13 viewport on webkit (iOS Safari quirks
+ *                            in particular: date inputs render as native
+ *                            scroll wheels, no rgba() interpolation).
+ *   • chromium-mobile      — Pixel-7 viewport on chromium (Android Chrome +
+ *                            Samsung Internet share Blink — covers both).
+ *   • edge                 — explicit Edge channel; same Blink as chromium
+ *                            but the install + telemetry surface differs.
  *
- * The two smoke browsers are scoped via `testMatch` to keep the run quick:
- * we're proving "the surface renders here", not re-exercising the
- * order-creation transaction across engines. The full cross-browser sweep
- * across the whole purchase flow ships with Phase 6 (P6.C041-045) once
- * `next start` replaces the dev server and parallel workers are safe.
+ * Each non-primary project runs CROSS_BROWSER_SMOKE only — that's the
+ * cross-browser-smoke.spec.ts file (render-only, no state mutation, no
+ * seed-data dependency). The full purchase transaction stays on chromium.
  */
-const CROSS_BROWSER_SMOKE = [/home\.spec\.ts/, /buyer-signup\.spec\.ts/];
+const CROSS_BROWSER_SMOKE = [
+  /home\.spec\.ts/,
+  /buyer-signup\.spec\.ts/,
+  /cross-browser-smoke\.spec\.ts/,
+];
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -49,6 +58,23 @@ export default defineConfig({
     {
       name: "webkit",
       use: { ...devices["Desktop Safari"] },
+      testMatch: CROSS_BROWSER_SMOKE,
+    },
+    {
+      name: "webkit-mobile",
+      use: { ...devices["iPhone 13"] },
+      testMatch: CROSS_BROWSER_SMOKE,
+    },
+    {
+      name: "chromium-mobile",
+      use: { ...devices["Pixel 7"] },
+      testMatch: CROSS_BROWSER_SMOKE,
+    },
+    {
+      // Edge ships Blink but its own channel + telemetry; useful as a
+      // distinct project so a Edge-specific regression (rare) is visible.
+      name: "edge",
+      use: { ...devices["Desktop Edge"], channel: "msedge" },
       testMatch: CROSS_BROWSER_SMOKE,
     },
   ],
