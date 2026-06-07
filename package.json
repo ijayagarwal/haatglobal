@@ -32,6 +32,7 @@
     "db:seed:collections": "tsx scripts/seed-collections.ts",
     "ai:smoke:listing": "tsx scripts/test-listing-gen.ts",
     "compliance:purge": "tsx scripts/compliance-hard-purge.ts",
+    "invite:sellers": "tsx scripts/invite-sellers.ts",
     "analyze": "cross-env ANALYZE=true next build",
     "lighthouse": "lhci autorun",
     "prepare": "husky"

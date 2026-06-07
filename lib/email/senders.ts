@@ -11,6 +11,7 @@ import "server-only";
 
 import { BackInStockAlert } from "@/emails/BackInStockAlert";
 import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
+import { LifecycleNudge } from "@/emails/LifecycleNudge";
 import { NewsletterDigest, type NewsletterDigestProps } from "@/emails/NewsletterDigest";
 import { NotificationDigest, type NotificationDigestItem } from "@/emails/NotificationDigest";
 import { OrderConfirmation, type OrderConfirmationLine } from "@/emails/OrderConfirmation";
@@ -123,6 +124,48 @@ function labelForResumeStep(path: string): string {
   if (path.endsWith("/bank")) return "your bank account";
   if (path.endsWith("/complete")) return "finishing your signup";
   return "the next step";
+}
+
+/**
+ * Lifecycle nudge — Plan P6.C078 + C079. One template, four
+ * (audience × stage) variants. Idempotency-keyed on
+ * (audience, stage, userId) so the daily cron is safe to
+ * over-fire.
+ */
+export function sendLifecycleNudgeEmail({
+  to,
+  audience,
+  stage,
+  name,
+  userId,
+}: {
+  to: string;
+  audience: "buyer" | "seller";
+  stage: "day3" | "day7";
+  name: string | null;
+  userId: string;
+}) {
+  const ctaPath = audience === "seller" ? "/seller" : "/collections/gi-treasures";
+  return sendEmail({
+    to,
+    subject:
+      audience === "seller" && stage === "day3"
+        ? "A quick lift for your listings"
+        : audience === "seller" && stage === "day7"
+          ? "Let's get your story published"
+          : audience === "buyer" && stage === "day3"
+            ? "Three days in — a few pieces to see"
+            : "A week with haat",
+    react: LifecycleNudge({
+      audience,
+      stage,
+      name,
+      ctaUrl: `${APP}${ctaPath}`,
+    }),
+    kind: "marketing",
+    template: `lifecycle-${audience}-${stage}`,
+    idempotencyKey: `lifecycle-${audience}-${stage}:${userId}`,
+  });
 }
 
 /**

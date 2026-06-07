@@ -20,6 +20,7 @@ export * from "./categories";
 export * from "./collection-products";
 export * from "./collections";
 export * from "./escrow-holds";
+export * from "./invite-codes";
 export * from "./mailing-list";
 export * from "./notifications";
 export * from "./order-items";

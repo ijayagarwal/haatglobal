@@ -260,6 +260,13 @@
       "when": 1780494256538,
       "tag": "0036_stiff_sphinx",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1780847211921,
+      "tag": "0037_green_pyro",
+      "breakpoints": true
     }
   ]
 }
