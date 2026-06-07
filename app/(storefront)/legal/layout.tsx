@@ -17,6 +17,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
     { href: "/legal/privacy", label: "Privacy" },
     { href: "/legal/returns", label: "Returns" },
     { href: "/legal/cookies", label: "Cookies" },
+    { href: "/legal/seller-agreement", label: "Seller agreement" },
   ];
 
   return (

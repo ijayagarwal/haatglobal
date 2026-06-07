@@ -77,13 +77,13 @@ export function StoryPhotoUploader({
               type="button"
               onClick={() => handleRemove(p.path)}
               disabled={pending}
-              className="bg-paper/95 text-ink border-mist absolute right-2 top-2 inline-flex items-center justify-center rounded-pill border p-1.5 transition-colors hover:text-brick disabled:opacity-50"
+              className="bg-paper/95 text-ink border-mist absolute end-2 top-2 inline-flex items-center justify-center rounded-pill border p-1.5 transition-colors hover:text-brick disabled:opacity-50"
               aria-label="Remove photo"
             >
               <Trash size={16} weight="regular" />
             </button>
             {i === 0 && (
-              <span className="bg-ink text-paper text-caption absolute bottom-2 left-2 rounded-pill px-2 py-0.5 uppercase tracking-[1px]">
+              <span className="bg-ink text-paper text-caption absolute bottom-2 start-2 rounded-pill px-2 py-0.5 uppercase tracking-[1px]">
                 Hero
               </span>
             )}

@@ -41,7 +41,7 @@ export function CookieConsentBanner() {
   return (
     <aside
       aria-label="Cookie consent"
-      className="border-mist bg-paper text-ink fixed bottom-4 left-4 right-4 z-50 max-w-[640px] rounded-card border p-5 shadow-lg md:left-6 md:right-auto"
+      className="border-mist bg-paper text-ink fixed bottom-4 start-4 end-4 z-50 max-w-[640px] rounded-card border p-5 shadow-lg md:start-6 md:end-auto"
     >
       <h2 className="font-serif text-h4 mb-2">A note on cookies</h2>
       <p className="text-body-sm text-stone">

@@ -52,7 +52,9 @@ export type AnalyticsEvent =
   | "sample_requested"
   | "sample_nudge_sent"
   // Support
-  | "support_ticket_created";
+  | "support_ticket_created"
+  // Compliance (P6.C053)
+  | "user_self_delete_requested";
 
 export type AnalyticsProperties = Record<string, string | number | boolean | null | undefined>;
 

@@ -181,7 +181,7 @@ function QuoteCard({
   return (
     <article className="border-mist bg-paper relative flex h-full flex-col rounded-card border p-5">
       {isBestMatch && (
-        <span className="bg-indigo text-paper text-caption absolute -top-2 right-4 rounded-full px-3 py-0.5 font-medium uppercase tracking-[1px]">
+        <span className="bg-indigo text-paper text-caption absolute -top-2 end-4 rounded-full px-3 py-0.5 font-medium uppercase tracking-[1px]">
           Best match
         </span>
       )}

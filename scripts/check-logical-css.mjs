@@ -35,6 +35,16 @@ const PATTERNS = [
   { re: /(?:^|[\s"'])pr-\d/g, name: "pr-N (use pe-N)" },
   { re: /(?:^|[\s"'])text-left(?:\s|"|'|$)/g, name: "text-left (use text-start)" },
   { re: /(?:^|[\s"'])text-right(?:\s|"|'|$)/g, name: "text-right (use text-end)" },
+  // Positional left/right on absolute / fixed elements (P6.C052).
+  // Tailwind ships start-* and end-* logical equivalents.
+  // Allowed: -left-N (negative offsets, rare on icon overlays);
+  // catch only the unprefixed forms.
+  { re: /(?:^|[\s"'])left-\d/g, name: "left-N (use start-N)" },
+  { re: /(?:^|[\s"'])right-\d/g, name: "right-N (use end-N)" },
+  { re: /(?:^|[\s"'])left-0(?:\s|"|'|$)/g, name: "left-0 (use start-0)" },
+  { re: /(?:^|[\s"'])right-0(?:\s|"|'|$)/g, name: "right-0 (use end-0)" },
+  { re: /(?:^|[\s"'])left-auto(?:\s|"|'|$)/g, name: "left-auto (use start-auto)" },
+  { re: /(?:^|[\s"'])right-auto(?:\s|"|'|$)/g, name: "right-auto (use end-auto)" },
   // CSS property form in style strings / globals.css
   { re: /margin-left:/g, name: "margin-left: (use margin-inline-start)" },
   { re: /margin-right:/g, name: "margin-right: (use margin-inline-end)" },

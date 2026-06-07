@@ -21,6 +21,7 @@ import { LanguagePicker } from "@/components/shared/LanguagePicker";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { siteInfo } from "@/lib/site-info";
 
 // i18n-pending: footer strings will move to lib/i18n/bundles/en.ts in P1.C046
 
@@ -131,8 +132,25 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
           ))}
         </nav>
 
+        {/*
+         * Data Protection contact — Plan P6.C054. Per DPDP §10
+         * (India) and GDPR Art. 37 (EU) we have to expose a
+         * reachable DPO. Surfaced as a quiet line above copyright
+         * so privacy-conscious users find it without nav noise.
+         */}
+        <div className="border-mist text-caption text-stone border-t pt-8 pb-4">
+          Data protection enquiries:{" "}
+          <a
+            href={`mailto:${siteInfo.dpo.email}`}
+            className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
+          >
+            {siteInfo.dpo.email}
+          </a>{" "}
+          ({siteInfo.dpo.name}, Data Protection Officer).
+        </div>
+
         {/* Base band — pickers + copyright */}
-        <div className="border-mist flex flex-col gap-6 border-t pt-8 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <p className="text-caption text-stone">
             © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
           </p>

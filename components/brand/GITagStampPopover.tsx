@@ -50,7 +50,7 @@ export function GITagStampPopover({
           <div
             role="dialog"
             aria-label="GI registration"
-            className="border-mist bg-paper text-ink absolute left-0 top-full z-40 mt-2 w-[280px] rounded-card border p-4 shadow-xl"
+            className="border-mist bg-paper text-ink absolute start-0 top-full z-40 mt-2 w-[280px] rounded-card border p-4 shadow-xl"
           >
             <p className="text-label text-stone mb-1 uppercase tracking-[1.5px]">GI registration</p>
             <p className="font-serif text-h4">{region ?? "GI Certified"}</p>

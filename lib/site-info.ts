@@ -45,6 +45,20 @@ export const siteInfo = {
     instagram: null as string | null,
     linkedin: null as string | null,
   },
+
+  /**
+   * Data Protection Officer contact — Plan P6.C054.
+   *
+   * Per DPDP §10 (India) and GDPR Article 37 (EU), the DPO is the
+   * named human a data subject can reach to exercise their rights
+   * (access, erasure, rectification, portability). MVP routes
+   * everything to the founder; a formal DPO appointment is a
+   * post-launch decision.
+   */
+  dpo: {
+    name: "Jay Agarwal",
+    email: "privacy@ganges.world",
+  },
 } as const;
 
 export type SiteInfo = typeof siteInfo;
