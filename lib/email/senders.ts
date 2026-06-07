@@ -23,6 +23,7 @@ import { SellerResume } from "@/emails/SellerResume";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { SellerTierChange } from "@/emails/SellerTierChange";
+import { WarRoomDigest } from "@/emails/WarRoomDigest";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
 import { env } from "@/lib/env";
@@ -122,6 +123,40 @@ function labelForResumeStep(path: string): string {
   if (path.endsWith("/bank")) return "your bank account";
   if (path.endsWith("/complete")) return "finishing your signup";
   return "the next step";
+}
+
+/**
+ * War-room daily digest — Plan P6.C072. Sent at 8am IST by the
+ * cron at /api/v1/cron/war-room-email. Idempotency-keyed on
+ * (recipient, day) so a cron re-fire never spams.
+ */
+export function sendWarRoomDigestEmail({
+  to,
+  date,
+  metrics,
+  queues,
+  disabledFlags,
+}: {
+  to: string;
+  date: string;
+  metrics: Array<{ label: string; value: number; caption?: string }>;
+  queues: Array<{ label: string; value: number }>;
+  disabledFlags: Array<{ key: string; description: string }>;
+}) {
+  return sendEmail({
+    to,
+    subject: `haat war-room digest · ${date}`,
+    react: WarRoomDigest({
+      date,
+      metrics,
+      queues,
+      disabledFlags,
+      dashboardUrl: `${APP}/admin`,
+    }),
+    kind: "transactional",
+    template: "war-room-digest",
+    idempotencyKey: `war-room-digest:${to}:${date}`,
+  });
 }
 
 // ---------------------------------------------------------------------------

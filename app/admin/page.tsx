@@ -2,7 +2,7 @@ import { and, gte, lt, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { db } from "@/lib/db/client";
-import { orders, refundRequests, taxLedger, users } from "@/lib/db/schema";
+import { orders, refundRequests, supportTickets, taxLedger, users } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 
 export const metadata = { title: "Admin · Today" };
@@ -28,7 +28,7 @@ export default async function AdminTodayPage() {
   const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const startOfTomorrow = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
-  const [ordersAgg, signupsAgg, refundsPending, tcsAgg] = await Promise.all([
+  const [ordersAgg, signupsAgg, refundsPending, tcsAgg, supportOpen] = await Promise.all([
     db
       .select({
         count: sql<number>`COUNT(*)::int`,
@@ -58,6 +58,12 @@ export default async function AdminTodayPage() {
       })
       .from(taxLedger)
       .where(and(gte(taxLedger.accruedAt, startOfDay), lt(taxLedger.accruedAt, startOfTomorrow))),
+    // P6.C071 — open support tickets (open + in_progress) so the
+    // morning glance includes the inbox depth alongside refunds.
+    db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(supportTickets)
+      .where(sql`${supportTickets.status} IN ('open', 'in_progress')`),
   ]);
 
   const todayOrders = ordersAgg[0]?.count ?? 0;
@@ -65,6 +71,7 @@ export default async function AdminTodayPage() {
   const todayQueueDepth = refundsPending[0]?.count ?? 0;
   const todayTaxable = Number(tcsAgg[0]?.taxableInrMinor ?? 0);
   const todayTcs = Number(tcsAgg[0]?.tcsInrMinor ?? 0);
+  const todaySupportOpen = supportOpen[0]?.count ?? 0;
   const inr = (paise: number) => formatCurrency(paise, "INR", { fromMinor: true });
 
   return (
@@ -107,7 +114,15 @@ export default async function AdminTodayPage() {
           <Tile label="TCS accrued (INR)" value={inr(todayTcs)} />
         </Card>
         <Card>
-          <Tile label="AI cost · today" value="—" hint="Langfuse rollup lands in P6" />
+          <Tile
+            label="Support inbox"
+            value={todaySupportOpen}
+            href={todaySupportOpen > 0 ? "/admin/support" : undefined}
+            tone={todaySupportOpen > 0 ? "amber" : undefined}
+          />
+        </Card>
+        <Card>
+          <Tile label="AI cost · today" value="—" hint="Langfuse rollup lands post-launch" />
         </Card>
       </section>
 
