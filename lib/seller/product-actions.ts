@@ -24,6 +24,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers } from "@/lib/db/schema";
+import { isOwnedProductPhotoPath } from "@/lib/storage/path-guard";
 import {
   createProductPhotoUploadTicket,
   deleteProductPhoto,
@@ -150,6 +151,17 @@ export async function recordProductPhoto(input: {
 
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
+
+  // P6.C059 — path-traversal + cross-product spoof guard. The
+  // upload ticket mints paths shaped {sellerId}/{productId}/...;
+  // recordProductPhoto is the trust boundary where the client
+  // hands a path back to us. isOwnedProductPhotoPath rejects
+  // anything not anchored to the owned (seller, product) pair.
+  // Defense in depth even though loadOwnedProduct already
+  // verifies the product is the caller's.
+  if (!isOwnedProductPhotoPath(parsed.data.path, owned.sellerId, owned.productId)) {
+    return { ok: false, message: "Invalid upload path." };
+  }
 
   // Lock position to (max position + 1); first photo becomes the hero.
   const ordered = await db

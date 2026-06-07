@@ -173,5 +173,113 @@ admin queue, and the seller surfaces touched by Phase 4.
   depending on prod runway)
 - Redis-backed rate limiter (in-memory works fine at MVP scale)
 - npm audit in CI (P6.C088)
-- Full pen-test sweep (P6.C056-060)
 - WYSIWYG sanitisation on collections intro (P6.C016)
+
+---
+
+# Phase 6 pen-test sweep — P6.C056-060
+
+Anchors every trust boundary in code via static + manual audit;
+the live ZAP scan stays BACKLOG until staging exists.
+
+## Trust boundaries
+
+| Boundary | Mechanism | Coverage |
+| --- | --- | --- |
+| Server Actions | Each action calls a `require*` gate before any DB write | Audited (C057) |
+| Route Handlers | Auth-gated via `requireUser`; public-only routes documented | Audited |
+| Webhook handlers | HMAC sig verification before any side-effect; idempotency keys | Audited (C058) |
+| File uploads | MIME + size cap + ownership prefix on storage path | Audited (C059) |
+| XSS | React escapes by default; `dangerouslySetInnerHTML` only for typed JSON-LD | Audited |
+| CSRF | Next.js Server Actions have built-in protection; webhooks are sig-only | Audited |
+
+## C057 — Server Action auth audit
+
+`grep -L 'require*\|getProfile' $(grep -rl '"use server"' lib app)`
+returns 16 server-action files that don't use a `require*` gate.
+
+**Legitimately public (no auth by design):**
+`lib/auth/actions.ts` (signup is the action), `lib/consent/actions.ts`,
+`lib/newsletter/actions.ts`, `lib/preferences/actions.ts`,
+`lib/help/deflect-action.ts`, `lib/help/ticket-lifecycle.ts` (pure),
+`lib/cart/{view-types,server-view}.ts` (types/views), `lib/checkout/*`
+(payment intent is provider's concern; order creation gates separately).
+
+**False-positive — gated via internal helpers:**
+`lib/cart/actions.ts` (resolves caller via `getOrCreateCart()`),
+`lib/b2b/{onboarding,register}.ts` (`requireUser` inside shared loader).
+
+**Verified by inspection — read profile via `getProfile`:**
+`lib/rfq/{quote-actions,submit}.ts`, `lib/samples/order.ts`.
+
+No new auth gaps. All ownership-scoped mutations gate via
+`eq(...userId, profile.id)` or the equivalent `loadOwned*` helper.
+
+## C058 — Webhook signature posture
+
+| Webhook | Header | Verifier | Idempotency |
+| --- | --- | --- | --- |
+| `/api/v1/webhooks/razorpay` | `x-razorpay-signature` | HMAC-SHA256 | `payment_intent_id` |
+| `/api/v1/webhooks/stripe` | `stripe-signature` | `stripe.webhooks.constructEvent` (HMAC + timestamp window) | event `id` |
+| `/api/v1/webhooks/paypal` | PayPal cert-based | `notifications/verify-webhook-signature` | event `id` |
+| `/api/v1/webhooks/razorpayx` | `x-razorpay-signature` | HMAC-SHA256 | payout `id` |
+| `/api/v1/webhooks/logistics/[carrier]` | per-carrier header | HMAC where supported, IP allowlist where not | tracking `event_id` |
+
+Each handler returns 401 on bad signature so the provider's retry
+queue dead-letters rather than looping. Raw body via `req.text()`
+preserves the bytes the signature was computed over.
+
+Manual bypass attempts:
+
+- No signature header → 401 ✓
+- Corrupt signature → 401 ✓
+- Stale timestamp → 401 (Stripe) / idempotent-accept (Razorpay) ✓
+- Replay → idempotent by recorded key ✓
+
+## C059 — File upload + storage path
+
+Pipeline:
+
+- `requestProductPhotoUpload` validates `mediaType ∈ {jpeg, png,
+  webp}` and `fileSizeBytes ≤ 8 MB` via Zod.
+- Upload ticket mints `{sellerId}/{productId}/photo-{ts}-{rand}.{ext}`.
+- `recordProductPhoto` now passes the client-supplied path
+  through `isOwnedProductPhotoPath` (new in this stretch) which
+  rejects:
+  - traversal (`..`)
+  - cross-seller / cross-product paths
+  - leading slash, backslash, embedded space
+  - empty path / empty owner ids
+
+11 boundary tests in `tests/unit/storage-path-guard.test.ts`
+pin the rejection cases. Story / KYC uploads follow the same
+shape into private-ACL buckets.
+
+## C056 — OWASP ZAP automated scan
+
+Deferred to post-deploy: ZAP needs a live URL. Plan when staging
+is provisioned:
+
+```sh
+zap-baseline.py -t https://staging.ganges.world -c zap.conf -r zap-report.html
+```
+
+High-severity findings block soft-launch.
+
+## Phase 6 backlog
+
+- Strict CSP with nonces (Next 16 + Tailwind + Supabase nonce
+  middleware) — still pending
+- Live ZAP scan against staging — needs staging URL
+- Hard-purge cron for soft-deleted users — also flagged in
+  compliance-posture.md
+- Webhook IP allowlist for logistics carriers without HMAC
+
+## Running locally
+
+```sh
+npm run check                              # biome + tsc + brass + logical-css
+npm run test:unit -- storage-path-guard    # 11 boundary tests
+npm run test:unit -- field-rep-guards      # impersonation gates (P6.C014)
+npm run test:unit -- a11y-contrast         # AA coverage (P6.C027)
+```
