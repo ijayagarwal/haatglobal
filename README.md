@@ -4,7 +4,7 @@
 
 A premium global e-commerce platform that enables verified Indian sellers to reach buyers in 75+ countries — handling language, compliance, payments, and logistics so makers can focus on their craft.
 
-**Status:** Phase 4 (orders, payments, fulfillment, compliance) complete — see `docs/adr/ADR-PHASE-4-EXIT.md`. Tagged `v0.4-phase4`.
+**Status:** Phase 5 (B2B + trust + reviews) complete and tagged `v0.5-phase5`. Phase 6 (admin · compliance · readiness) in progress — see the chunks log in `docs/adr/` and the per-stretch readiness docs (`perf-budgets.md`, `a11y-audit.md`, `cross-browser-readiness.md`, `seo-readiness.md`, `compliance-posture.md`, `security-audit.md`, `data-integrity.md`).
 **Audience:** internal engineering only. See `docs/`, `AGENTS.md`, and `CLAUDE.md` for working context.
 
 ---
@@ -60,9 +60,13 @@ Full walkthrough: [`docs/runbooks/local-dev.md`](./docs/runbooks/local-dev.md).
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` / `lint:fix` | Biome check (write) |
 | `npm run format` | Biome format (write) |
-| `npm run check` | **The pre-commit gate**: biome + tsc + brass-guard |
+| `npm run check` | **The pre-commit gate**: biome + tsc + brass-guard + logical-css guard |
 | `npm run check:i18n` | Advisory scan of hardcoded JSX strings |
 | `npm run guard:brass` | Enforce `brass` colour usage only in `GITagStamp` |
+| `npm run guard:logical-css` | Enforce logical CSS (no `ml-*`/`mr-*`/`left-*`/`right-*`) |
+| `npm run analyze` | Bundle-size treemap (`ANALYZE=true next build`) — P6.C022 |
+| `npm run lighthouse` | Lighthouse CI against `npm start` — P6.C021 |
+| `npm run compliance:purge` | Daily hard-purge sweep for soft-deleted users — P6.C064 |
 | `npm run test` / `test:unit` | Vitest run |
 | `npm run test:watch` | Vitest watch |
 | `npm run test:e2e` | Playwright (auto-starts dev) |
