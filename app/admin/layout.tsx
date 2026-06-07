@@ -3,6 +3,15 @@ import { Wordmark } from "@/components/brand/Wordmark";
 import { requireAdmin } from "@/lib/auth/session";
 
 /**
+ * Force every admin route off the prerender pass — Plan P6.C085
+ * follow-up. Admin pages all hit the DB through the layout's
+ * requireAdmin + each page's own queries; static export ran
+ * those at build time and failed when the build environment
+ * has no DB (Vercel preview deploys, fresh local builds).
+ */
+export const dynamic = "force-dynamic";
+
+/**
  * /admin shell — hard-gated to type=admin at the layout level.
  *
  * Ops/admin surface, visually distinct from buyer + seller. Ink top bar
