@@ -37,7 +37,7 @@
     "invite:sellers": "tsx scripts/invite-sellers.ts",
     "analyze": "cross-env ANALYZE=true next build",
     "lighthouse": "lhci autorun",
-    "prepare": "husky"
+    "prepare": "husky || true"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
