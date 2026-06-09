@@ -1,59 +1,115 @@
 # Production deployment runbook
 
 Plan P6.C096. The path from local clean build to a live
-soft-launch URL. Assumes Supabase Pro is already provisioned.
+soft-launch URL. **Updated**: the existing Supabase project
+is already upgraded to **Pro**, already connected to local
+dev (`.env.local` has working keys), and 37 migrations have
+already been applied to it. The remaining work is turning
+on Pro-only safety nets, swapping the runtime over to a
+pooled connection, and pointing Vercel at the same project.
 
 ## Pre-flight
 
 - [ ] Local clean build passes: `npm run check && npm run test:unit && npm run build`
+- [ ] `git tag --list` shows `v1.0-mvp`
 - [ ] All Phase 6 readiness docs reviewed
 - [ ] Founder sign-off captured (the v1.0-mvp tag commit is the
       gate)
 - [ ] DNS records ready: apex + www both pointing where Vercel
       asks them to
 
-## Step 1 — Supabase Pro project provisioning
+## Step 1 — Supabase Pro hardening (existing project)
 
-The user has Supabase Pro. Provision a new project (or
-re-target the existing dev project):
+The Supabase project that local dev hits is already on Pro;
+the dev keys in `.env.local` are the same keys production will
+use. The remaining work in the Supabase dashboard:
 
-1. Supabase dashboard → New project
-   - Name: `haat-production`
-   - Region: `ap-south-1` (Mumbai) — closest to the seller
-     base
-   - Plan: Pro
-   - Compute add-on: start at small; scale when load test
-     justifies
-2. Database settings:
-   - **Enable point-in-time recovery** (Pro feature — required
-     for the RPO 1h commitment in `docs/data-integrity.md`)
-   - Set strong DB password; record in 1Password
-   - Connection pooling: Transaction mode for the runtime
-     `DATABASE_URL`, Session mode for migrations
-3. Auth settings:
-   - Email confirmations required
-   - JWT expiry: 1 hour (default)
-   - Allowed redirect URLs: `https://www.ganges.world/auth/callback`
-   - Site URL: `https://www.ganges.world`
-4. Storage settings:
-   - Buckets: `products`, `story`, `kyc` — all created
-     server-side on first write (per `lib/storage/products.ts`
-     `ensureProductsBucket`)
-   - Bucket policies: `kyc` private; `products` + `story`
-     public-read
-5. Database extensions: enable `pgvector` (needed for the
-   semantic-search embeddings in `lib/search/semantic.ts`)
-6. Apply migrations:
-   ```sh
-   DATABASE_URL='postgresql://…direct…' npm run db:migrate
-   ```
-   Uses the session-mode connection string (migrations need a
-   real session, not the transaction pooler).
-7. Seed categories (the only seed required in prod — products
-   come from real sellers):
-   ```sh
-   DATABASE_URL='postgresql://…direct…' npm run db:seed:categories
-   ```
+### 1a — Turn on the Pro-only safety nets
+
+1. **Point-in-time recovery (PITR)** — Settings → Database →
+   Backups → enable PITR. This is the RPO 1h commitment in
+   `docs/data-integrity.md`; without it the runbook there is
+   honest fiction.
+2. **Daily snapshot retention** — confirm 7 days (Pro default).
+3. **Compute size** — start at the Pro default; the war-room
+   digest's `Database (Supabase)` row will surface load if it
+   creeps up. Scale when sustained CPU > 60% or connection
+   count > 50.
+4. **Read replicas** — skip at MVP. Wire one in if `EXPLAIN
+   ANALYZE` on the homepage data loader (P6.C023 indices) ever
+   pushes past 200ms.
+
+### 1b — Connection strings
+
+The project exposes two strings under Settings → Database →
+Connection string:
+
+- **Pooled (port 6543, mode=transaction)** → use for runtime
+  `DATABASE_URL`. This is the value Vercel sees at request
+  time. Append `?pgbouncer=true&connection_limit=1` for
+  serverless safety.
+- **Direct (port 5432)** → use for `DIRECT_URL`.
+  `drizzle.config.ts` already prefers `DIRECT_URL` for
+  migrations; the deploy reuses that env var.
+
+Both URLs use the same DB password — the password the project
+was created with. Already in `.env.local`; copy verbatim to
+Vercel.
+
+### 1c — Auth settings (one-time, dashboard)
+
+- Site URL: `https://www.ganges.world`
+- Additional redirect URLs:
+  - `https://www.ganges.world/auth/callback`
+  - `https://*-vercel-haat.vercel.app/auth/callback` (preview
+    deploys — wildcard match)
+- Email confirmations: required
+- JWT expiry: 1 hour (default)
+
+### 1d — Storage buckets (probably already set up)
+
+The buckets `products`, `story`, `kyc` get auto-provisioned on
+first write via `lib/storage/products.ts` `ensureProductsBucket`.
+Local dev has already triggered this against the connected
+project, so in production they exist. Confirm via Storage tab
+in the dashboard. Policies:
+
+- `kyc` → private
+- `products` + `story` → public-read
+
+### 1e — Database extensions
+
+`pgvector` ships enabled by default on new Pro projects and
+the embeddings in `lib/search/semantic.ts` have been writing
+to it locally — already on.
+
+### 1f — Migrations
+
+37 migrations have already been applied to the connected
+project from local dev (`drizzle/__drizzle_migrations` carries
+the history). No migration step needed at deploy time.
+
+Sanity check before flipping prod:
+
+```sh
+# From local with .env.local pointing at the same project:
+npx drizzle-kit check
+# Reports "schema up to date" — means prod schema matches code
+```
+
+### 1g — Seed categories (one-time)
+
+The only seed required in prod (products come from real
+sellers). Already run locally; verify in the dashboard's Table
+Editor → `categories` → 12 rows.
+
+If missing:
+
+```sh
+npm run db:seed:categories
+```
+
+(reads `.env.local`; against the connected Pro project).
 
 ## Step 2 — Vercel project provisioning
 
@@ -71,12 +127,16 @@ Copy from `.env.example` `[NOW]` block. The bare minimum:
 NODE_ENV=production
 NEXT_PUBLIC_APP_URL=https://www.ganges.world
 
-# Supabase
+# Supabase — same project as local dev. Pull anon + service
+# role from Settings → API; pull DATABASE_URL (pooled) +
+# DIRECT_URL (session) from Settings → Database → Connection
+# string. The connection password is the one set when the
+# project was created (already in .env.local).
 NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
 SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-DATABASE_URL=<transaction-pooler-url>
-DIRECT_DATABASE_URL=<session-mode-url>
+DATABASE_URL=<pooled, port 6543, ?pgbouncer=true&connection_limit=1>
+DIRECT_URL=<direct, port 5432>
 
 # Anthropic
 ANTHROPIC_API_KEY=<key>
