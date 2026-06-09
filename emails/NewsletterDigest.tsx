@@ -199,18 +199,18 @@ NewsletterDigest.PreviewProps = {
   featuredCollection: {
     title: "Diwali Edit",
     tease: "Brass diyas, marigold textiles, and a few pieces that catch every light.",
-    url: "https://www.ganges.world/collections/diwali-edit",
+    url: "https://haatglobal.com/collections/diwali-edit",
   },
   featuredProducts: [
     {
       title: "Banarasi silk wrap",
       sellerName: "Priya Sharma",
-      url: "https://www.ganges.world/products/banarasi-silk-wrap",
+      url: "https://haatglobal.com/products/banarasi-silk-wrap",
     },
     {
       title: "Channapatna stacking blocks",
       sellerName: "Rajesh Kumar",
-      url: "https://www.ganges.world/products/channapatna-stacking-blocks",
+      url: "https://haatglobal.com/products/channapatna-stacking-blocks",
     },
   ],
   featuredArtisan: {
@@ -218,9 +218,9 @@ NewsletterDigest.PreviewProps = {
     craft: "Madhubani painting",
     tease:
       "Forty years at the same kitchen-table easel; her cranes have travelled to fifteen countries.",
-    url: "https://www.ganges.world/sellers/sumitra-devi",
+    url: "https://haatglobal.com/sellers/sumitra-devi",
   },
-  unsubscribeUrl: "https://www.ganges.world/newsletter/unsubscribe?token=abc",
+  unsubscribeUrl: "https://haatglobal.com/newsletter/unsubscribe?token=abc",
 } as NewsletterDigestProps;
 
 export default NewsletterDigest;

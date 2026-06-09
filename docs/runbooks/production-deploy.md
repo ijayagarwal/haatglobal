@@ -58,11 +58,13 @@ Vercel.
 
 ### 1c — Auth settings (one-time, dashboard)
 
-- Site URL: `https://www.ganges.world`
+- Site URL: `https://haatglobal.com`
 - Additional redirect URLs:
-  - `https://www.ganges.world/auth/callback`
-  - `https://*-vercel-haat.vercel.app/auth/callback` (preview
-    deploys — wildcard match)
+  - `https://haatglobal.com/auth/callback`
+  - `https://*-<vercel-project-slug>.vercel.app/auth/callback`
+    (preview deploys — wildcard match; replace
+    `<vercel-project-slug>` with the project name you choose
+    in Vercel, e.g. `haat`)
 - Email confirmations: required
 - JWT expiry: 1 hour (default)
 
@@ -125,7 +127,7 @@ Copy from `.env.example` `[NOW]` block. The bare minimum:
 
 ```
 NODE_ENV=production
-NEXT_PUBLIC_APP_URL=https://www.ganges.world
+NEXT_PUBLIC_APP_URL=https://haatglobal.com
 
 # Supabase — same project as local dev. Pull anon + service
 # role from Settings → API; pull DATABASE_URL (pooled) +
@@ -195,11 +197,11 @@ in each provider dashboard:
 
 | Provider | URL |
 | --- | --- |
-| Razorpay | `https://www.ganges.world/api/v1/webhooks/razorpay` |
-| Stripe | `https://www.ganges.world/api/v1/webhooks/stripe` |
-| PayPal | `https://www.ganges.world/api/v1/webhooks/paypal` |
-| RazorpayX | `https://www.ganges.world/api/v1/webhooks/razorpayx` |
-| Logistics (per carrier) | `https://www.ganges.world/api/v1/webhooks/logistics/{carrier}` |
+| Razorpay | `https://haatglobal.com/api/v1/webhooks/razorpay` |
+| Stripe | `https://haatglobal.com/api/v1/webhooks/stripe` |
+| PayPal | `https://haatglobal.com/api/v1/webhooks/paypal` |
+| RazorpayX | `https://haatglobal.com/api/v1/webhooks/razorpayx` |
+| Logistics (per carrier) | `https://haatglobal.com/api/v1/webhooks/logistics/{carrier}` |
 
 Each provider mints a signing secret on save; copy that into
 the matching `*_WEBHOOK_SECRET` env var + redeploy.
@@ -229,8 +231,13 @@ $CRON_SECRET` header so the existing auth check Just Works.
 
 ## Step 5 — DNS
 
-1. Apex (`ganges.world`): A record → Vercel's recommended IP
-2. WWW (`www.ganges.world`): CNAME → `cname.vercel-dns.com`
+1. Apex (`haatglobal.com`): A record → Vercel's recommended IP
+   (or, if your registrar supports it, ALIAS / ANAME → Vercel's
+   target — same effect, cleaner). Vercel will display the
+   exact value when you add the domain.
+2. WWW (`www.haatglobal.com`): CNAME → `cname.vercel-dns.com`.
+   Configure as a redirect to the apex in Vercel Domains so the
+   canonical surface stays `haatglobal.com`.
 3. Verify in Vercel dashboard → Domains
 4. SSL provisioning is automatic; wait ~5 minutes
 
@@ -256,7 +263,7 @@ If anything goes sideways:
 - [ ] `/sitemap.xml` builds with at least the static routes
 - [ ] `/robots.txt` returns
 - [ ] OG image renders: `/opengraph-image`
-- [ ] Lighthouse against `https://www.ganges.world` hits the
+- [ ] Lighthouse against `https://haatglobal.com` hits the
       `lighthouserc.json` thresholds
 - [ ] Founder sign-off recorded in the v1.0-mvp tag commit
       message

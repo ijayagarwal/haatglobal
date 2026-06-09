@@ -185,7 +185,7 @@ SellerRfqInvite.PreviewProps = {
   specsExcerpt:
     "Looking for GSM 200-220, undyed/natural off-white, plain weave. Sample pack first, then bulk.",
   closesAtLabel: "Jun 4, 2026",
-  rfqUrl: "https://www.ganges.world/seller/rfqs/abc-123",
+  rfqUrl: "https://haatglobal.com/seller/rfqs/abc-123",
 } as SellerRfqInviteProps;
 
 export default SellerRfqInvite;

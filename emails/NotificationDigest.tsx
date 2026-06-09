@@ -127,15 +127,15 @@ NotificationDigest.PreviewProps = {
     {
       title: "New order on Banarasi silk wrap",
       body: "HAT-2026-001234 — ship by Jun 8.",
-      href: "https://www.ganges.world/seller/orders/HAT-2026-001234",
+      href: "https://haatglobal.com/seller/orders/HAT-2026-001234",
     },
     {
       title: "Your quote was accepted",
       body: "Buyer signed the contract for 5,000 units.",
-      href: "https://www.ganges.world/seller/contracts/abc-123",
+      href: "https://haatglobal.com/seller/contracts/abc-123",
     },
   ],
-  feedUrl: "https://www.ganges.world/seller/notifications",
+  feedUrl: "https://haatglobal.com/seller/notifications",
 } as NotificationDigestProps;
 
 export default NotificationDigest;

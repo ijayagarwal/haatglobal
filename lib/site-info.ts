@@ -15,8 +15,8 @@ export const siteInfo = {
   legalName: "Ganges",
   legalNameLong: "Ganges (a sole proprietorship, India)",
 
-  domain: "ganges.world",
-  url: "https://www.ganges.world",
+  domain: "haatglobal.com",
+  url: "https://haatglobal.com",
 
   email: "jay@ganges.world",
   emailFromHeader: "haat <jay@ganges.world>",

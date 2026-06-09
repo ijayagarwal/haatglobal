@@ -107,7 +107,7 @@ SampleConversionNudge.PreviewProps = {
   sellerBusinessName: "Vrindavan Handlooms",
   productTitle: "handwoven cotton dish towel",
   milestone: "7d",
-  rfqUrl: "https://www.ganges.world/b2b/rfq/new?seller=abc-123",
+  rfqUrl: "https://haatglobal.com/b2b/rfq/new?seller=abc-123",
 } as SampleConversionNudgeProps;
 
 export default SampleConversionNudge;

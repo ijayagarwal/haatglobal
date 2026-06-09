@@ -122,7 +122,7 @@ OrderShipped.PreviewProps = {
   carrier: "DHL Express",
   trackingNumber: "1Z 999 AA1 0123 4567 84",
   etaWindowText: "5–9 business days",
-  trackingUrl: "https://www.ganges.world/orders/HAT-2026-001247",
+  trackingUrl: "https://haatglobal.com/orders/HAT-2026-001247",
 } as OrderShippedProps;
 
 export default OrderShipped;

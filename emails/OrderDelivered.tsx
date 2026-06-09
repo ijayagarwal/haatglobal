@@ -138,8 +138,8 @@ OrderDelivered.PreviewProps = {
   buyerFirstName: "Ananya",
   orderNumber: "HAT-2026-001247",
   sellerFirstName: "Priya",
-  reviewUrl: "https://www.ganges.world/orders/HAT-2026-001247/review",
-  trackingUrl: "https://www.ganges.world/orders/HAT-2026-001247",
+  reviewUrl: "https://haatglobal.com/orders/HAT-2026-001247/review",
+  trackingUrl: "https://haatglobal.com/orders/HAT-2026-001247",
   bundleUsdEquivalent: 42,
 } as OrderDeliveredProps;
 

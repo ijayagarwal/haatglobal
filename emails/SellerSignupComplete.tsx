@@ -21,8 +21,8 @@ export function SellerSignupComplete({
   name,
   tierLabel,
   nextHint,
-  dashboardUrl = "https://www.ganges.world/seller",
-  firstListingUrl = "https://www.ganges.world/seller/listings/new",
+  dashboardUrl = "https://haatglobal.com/seller",
+  firstListingUrl = "https://haatglobal.com/seller/listings/new",
 }: SellerSignupCompleteProps) {
   const greeting = name ? `You're set, ${name}.` : "You're set.";
   return (

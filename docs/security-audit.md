@@ -261,7 +261,7 @@ Deferred to post-deploy: ZAP needs a live URL. Plan when staging
 is provisioned:
 
 ```sh
-zap-baseline.py -t https://staging.ganges.world -c zap.conf -r zap-report.html
+zap-baseline.py -t https://staging.haatglobal.com -c zap.conf -r zap-report.html
 ```
 
 High-severity findings block soft-launch.

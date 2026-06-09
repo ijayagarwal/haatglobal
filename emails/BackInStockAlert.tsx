@@ -97,8 +97,8 @@ BackInStockAlert.PreviewProps = {
   productTitle: "Banarasi silk wrap",
   variantLabel: "Indigo · L",
   sellerName: "Priya Sharma",
-  productUrl: "https://www.ganges.world/products/banarasi-silk-wrap",
-  emailPreferencesUrl: "https://www.ganges.world/account/email-preferences",
+  productUrl: "https://haatglobal.com/products/banarasi-silk-wrap",
+  emailPreferencesUrl: "https://haatglobal.com/account/email-preferences",
 } as BackInStockAlertProps;
 
 export default BackInStockAlert;

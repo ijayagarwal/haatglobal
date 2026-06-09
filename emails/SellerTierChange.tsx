@@ -144,7 +144,7 @@ SellerTierChange.PreviewProps = {
   sellerFirstName: "Priya",
   kind: "promoted",
   targetTier: "verified",
-  dashboardUrl: "https://www.ganges.world/seller",
+  dashboardUrl: "https://haatglobal.com/seller",
 } as SellerTierEmailProps;
 
 export default SellerTierChange;

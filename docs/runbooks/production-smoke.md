@@ -111,7 +111,7 @@ Per `docs/demos/b2b-journey-3min.md`:
 - [ ] Langfuse trace appears for the AI Listing Creator call
       from the seller smoke
 - [ ] Daily war-room email cron runnable:
-      `curl -X POST https://www.ganges.world/api/v1/cron/war-room-email -H "Authorization: Bearer $CRON_SECRET"`
+      `curl -X POST https://haatglobal.com/api/v1/cron/war-room-email -H "Authorization: Bearer $CRON_SECRET"`
       → returns `{ok: true, sent: 1, date: "…"}`
 
 ## Performance — 3 minutes

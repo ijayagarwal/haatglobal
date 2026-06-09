@@ -88,7 +88,7 @@ export function BuyerFirstQuote({ buyerFirstName, categoryLabel, rfqUrl }: Buyer
 BuyerFirstQuote.PreviewProps = {
   buyerFirstName: "David",
   categoryLabel: "handwoven cotton dish towels",
-  rfqUrl: "https://www.ganges.world/b2b/rfq/abc-123/quotes",
+  rfqUrl: "https://haatglobal.com/b2b/rfq/abc-123/quotes",
 } as BuyerFirstQuoteProps;
 
 export default BuyerFirstQuote;

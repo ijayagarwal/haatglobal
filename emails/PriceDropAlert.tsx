@@ -122,8 +122,8 @@ PriceDropAlert.PreviewProps = {
   oldPriceFormatted: "₹4,800",
   newPriceFormatted: "₹3,900",
   sellerName: "Priya Sharma",
-  productUrl: "https://www.ganges.world/products/banarasi-silk-wrap",
-  emailPreferencesUrl: "https://www.ganges.world/account/email-preferences",
+  productUrl: "https://haatglobal.com/products/banarasi-silk-wrap",
+  emailPreferencesUrl: "https://haatglobal.com/account/email-preferences",
 } as PriceDropAlertProps;
 
 export default PriceDropAlert;

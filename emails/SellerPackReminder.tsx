@@ -86,7 +86,7 @@ SellerPackReminder.PreviewProps = {
   sellerFirstName: "Priya",
   orderNumber: "HAT-2026-001247",
   hoursOpen: 48,
-  orderUrl: "https://www.ganges.world/seller/orders/HAT-2026-001247",
+  orderUrl: "https://haatglobal.com/seller/orders/HAT-2026-001247",
 } as SellerPackReminderProps;
 
 export default SellerPackReminder;

@@ -93,7 +93,7 @@ scan deferred to "when staging exists".
 ZAP against production read-only paths.
 
 **Suggested default**: spin up a Supabase Free + a Vercel
-preview deploy as `staging.ganges.world` (low cost, isolated
+preview deploy as `staging.haatglobal.com` (low cost, isolated
 from prod data). Run ZAP nightly against it.
 
 **Deadline**: Before the first invite-wave widens beyond 50
