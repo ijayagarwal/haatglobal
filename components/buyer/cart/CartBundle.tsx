@@ -20,10 +20,15 @@ export function CartBundle({ bundle, currency }: { bundle: CartBundleView; curre
   const fmt = (n: number) => formatCurrency(n, currency, { fromMinor: true });
   return (
     <section className="border-mist bg-paper rounded-card border p-5">
-      <header className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 className="font-serif text-h4 text-ink">{bundle.sellerName}</h2>
+      {/*
+       * Header: seller name + ETA chip. On mobile we stack so a long
+       * seller name doesn't crush "Ships in X-Y business days" off
+       * screen; on sm+ we resume the inline baseline alignment.
+       */}
+      <header className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+        <h2 className="font-serif text-h4 text-ink min-w-0 break-words">{bundle.sellerName}</h2>
         {bundle.cost && (
-          <p className="text-caption text-stone">
+          <p className="text-caption text-stone shrink-0">
             Ships in {bundle.cost.etaBusinessDays[0]}–{bundle.cost.etaBusinessDays[1]} business days
           </p>
         )}
@@ -81,12 +86,13 @@ function Row({
     <div
       className={
         emphasis
-          ? "border-mist mt-1 flex items-baseline justify-between border-t pt-2"
-          : "flex items-baseline justify-between"
+          ? "border-mist mt-1 flex items-baseline justify-between gap-3 border-t pt-2"
+          : "flex items-baseline justify-between gap-3"
       }
     >
-      <span className="text-stone">{label}</span>
-      <span className="text-ink tabular-nums">{value}</span>
+      {/* Label can wrap / shrink if needed; price never gets clipped. */}
+      <span className="text-stone min-w-0">{label}</span>
+      <span className="text-ink tabular-nums shrink-0 whitespace-nowrap">{value}</span>
     </div>
   );
 }

@@ -22,9 +22,41 @@ import { cookies } from "next/headers";
 import { detectCountry } from "@/lib/geo/detect";
 import { COUNTRY_COOKIE } from "./currency";
 
+/**
+ * Countries the marketplace will quote a landed cost for. Adding a country
+ * here is a real switch — it changes header pills, shipping eligibility,
+ * landed-cost engine output, sitemap regionality. Keep in sync with
+ * lib/integrations/logistics/mock.ts TARIFFS.
+ */
+export const SUPPORTED_DESTINATIONS = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
+
+export type SupportedDestination = (typeof SUPPORTED_DESTINATIONS)[number];
+
+const SUPPORTED_SET = new Set<string>(SUPPORTED_DESTINATIONS);
+
+/**
+ * Resolve any country code at all — cookie → geo header → null. Useful when
+ * a consumer wants to know the buyer's *actual* origin (e.g. localisation
+ * defaults, language picks). Most pricing / shipping code wants
+ * `resolveSupportedDestination()` instead.
+ */
 export async function resolveCountry(): Promise<string | null> {
   const store = await cookies();
   const fromCookie = store.get(COUNTRY_COOKIE)?.value;
   if (fromCookie && /^[A-Z]{2}$/.test(fromCookie)) return fromCookie;
   return detectCountry();
+}
+
+/**
+ * Resolve the buyer's destination clamped to a supported corridor.
+ *
+ * This is the SINGLE source the storefront should agree on: the header
+ * pill, the product page's landed-cost call, the cart bundle quote, the
+ * checkout address default — all read this so they can't disagree about
+ * where the buyer is shipping to. If the raw detected/cookie value isn't
+ * in SUPPORTED_DESTINATIONS, falls back to "US" (the bulk of MVP demand).
+ */
+export async function resolveSupportedDestination(): Promise<SupportedDestination> {
+  const raw = await resolveCountry();
+  return raw && SUPPORTED_SET.has(raw) ? (raw as SupportedDestination) : "US";
 }

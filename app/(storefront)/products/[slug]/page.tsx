@@ -31,7 +31,7 @@ import {
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
-import { resolveCountry } from "@/lib/preferences/country";
+import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
 import {
@@ -217,7 +217,7 @@ export default async function PublicProductPage({
     findSimilarProducts(product.id, 4),
     getWishlistProductIds(profile?.id ?? null),
     resolveCurrency(),
-    resolveCountry(),
+    resolveSupportedDestination(),
     loadReviewAggregate(product.id),
     loadPublishedReviews(product.id, {
       limit: 12,
@@ -305,7 +305,7 @@ export default async function PublicProductPage({
   );
 
   return (
-    <article className="mx-auto max-w-[1280px] overflow-x-hidden px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16 md:overflow-x-visible">
+    <article className="mx-auto max-w-[1280px] px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16">
       <script
         type="application/ld+json"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
@@ -323,8 +323,15 @@ export default async function PublicProductPage({
       <div className="grid gap-6 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">
         <ProductGallery photos={photos} productTitle={product.titleEn} />
 
-        {/* Purchase column — sticky on desktop, stacked on mobile. */}
-        <div className="md:sticky md:top-6 md:self-start">
+        {/*
+         * Purchase column — sticky on desktop, stacked on mobile.
+         * min-w-0 is critical: as a grid child it would otherwise default
+         * to min-width:auto and expand to its widest content, blowing the
+         * row out past the viewport on mobile and clipping titles +
+         * descriptions. With min-w-0 the column collapses to the track
+         * width and the H1 / description / etc. wrap correctly inside it.
+         */}
+        <div className="min-w-0 md:sticky md:top-6 md:self-start">
           <p className="text-label text-stone mb-3 uppercase tracking-[2px]">
             {sellerStorySlug ? (
               <Link

@@ -47,7 +47,7 @@ export function CartLineRow({ line, currency }: { line: CartLineView; currency: 
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className="font-serif text-body text-ink leading-snug">
+        <h3 className="font-serif text-body text-ink leading-snug break-words">
           <Link
             href={`/products/${line.slug}`}
             className="hover:text-madder underline-offset-4 hover:underline"
@@ -90,7 +90,13 @@ export function CartLineRow({ line, currency }: { line: CartLineView; currency: 
         </div>
       </div>
 
-      <div className="text-ink font-serif text-h4 tabular-nums">
+      {/*
+       * Line subtotal — pinned right, never shrinks, never wraps. The
+       * title column to the left has min-w-0 + break-words, so it
+       * absorbs all the breathing room. Without shrink-0 the price was
+       * getting clipped to "$25.2..." on narrow viewports.
+       */}
+      <div className="text-ink font-serif text-h4 tabular-nums shrink-0 whitespace-nowrap text-end">
         {formatCurrency(line.subtotalMinor, currency, { fromMinor: true })}
       </div>
     </li>

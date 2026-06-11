@@ -4,7 +4,7 @@ import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { Footer } from "@/components/shared/Footer";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
-import { resolveCountry } from "@/lib/preferences/country";
+import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { organizationJsonLd } from "@/lib/seo/json-ld";
 
@@ -14,20 +14,18 @@ import { organizationJsonLd } from "@/lib/seo/json-ld";
  * opens it via the Zustand store (lib/cart/store.ts → drawerOpen).
  *
  * Currency + destination country are resolved server-side so the nav +
- * landed prices are correct on first paint (no flash). The country falls
- * back to "US" when detection misses, so the picker always shows a real
- * supported destination.
+ * landed prices are correct on first paint (no flash). Destination is
+ * clamped via resolveSupportedDestination() — the SAME helper the product
+ * page + cart use, so the header pill can never disagree with the
+ * landed-cost engine (used to: header said "US" while product page said
+ * "doesn't ship to IN" for buyers detected outside our corridors).
  */
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
-  const [currency, detectedCountry, cookieStore] = await Promise.all([
+  const [currency, country, cookieStore] = await Promise.all([
     resolveCurrency(),
-    resolveCountry(),
+    resolveSupportedDestination(),
     cookies(),
   ]);
-  const SUPPORTED = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
-  const country = (SUPPORTED as readonly string[]).includes(detectedCountry ?? "")
-    ? (detectedCountry as string)
-    : "US";
   // Banner shows only when no consent decision is on file (P4.C078).
   const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
   return (

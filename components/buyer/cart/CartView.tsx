@@ -105,7 +105,14 @@ export function CartView({ buyerCountry, buyerCurrency }: Props) {
   return (
     <>
       <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_320px] md:gap-10">
-        <div className="flex flex-col gap-6">
+        {/*
+         * Bundles column — min-w-0 lets the grid track honour its
+         * minmax(0,1fr) and prevents long content (seller names, prices,
+         * variant labels) from forcing the column wider than the
+         * viewport. Without it the column adopts min-width:auto and
+         * stretches to its widest descendant.
+         */}
+        <div className="flex min-w-0 flex-col gap-6">
           {view.bundles.map((bundle) => (
             <CartBundle key={bundle.sellerId} bundle={bundle} currency={view.currency} />
           ))}
