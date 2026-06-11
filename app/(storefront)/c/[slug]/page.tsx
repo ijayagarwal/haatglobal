@@ -6,7 +6,12 @@ import { CategoryHero } from "@/components/buyer/category/CategoryHero";
 import { ProductGrid } from "@/components/buyer/category/ProductGrid";
 import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
 import { getProfile } from "@/lib/auth/session";
-import { buildCategoryHref, PAGE_SIZE, parseCategoryQuery } from "@/lib/buyer/category-query";
+import {
+  buildCategoryHref,
+  type CategoryQuery,
+  PAGE_SIZE,
+  parseCategoryQuery,
+} from "@/lib/buyer/category-query";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
@@ -234,15 +239,31 @@ export default async function CategoryPage({
           isAuthenticated={profile !== null}
           empty={
             gridItems.length === 0
-              ? {
-                  headline: "This corner of the haat is quiet today.",
-                  body: "No listings match these filters yet. Loosen one or two and try again.",
-                  clearAllHref,
-                }
+              ? hasActiveQueryFilters(query)
+                ? {
+                    headline: "Nothing matches those filters.",
+                    body: "Loosen one or two, or clear them all to see what's in this category.",
+                    clearAllHref,
+                  }
+                : {
+                    headline: "This category is being prepared.",
+                    body: "The first wave of verified sellers in this category is onboarding now. Their pieces start landing soon — follow the journal so you're the first to see.",
+                    clearAllHref,
+                  }
               : null
           }
         />
       </div>
     </article>
+  );
+}
+
+function hasActiveQueryFilters(q: CategoryQuery): boolean {
+  return (
+    q.giOnly ||
+    q.priceMinInr !== null ||
+    q.priceMaxInr !== null ||
+    q.tiers.length > 0 ||
+    q.shipTo !== null
   );
 }
