@@ -1,5 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- haat dot mark — ink circle with madder accent. Design System v2 §04. -->
-  <circle cx="32" cy="32" r="32" fill="#14110C" />
-  <circle cx="48" cy="48" r="9" fill="#8B4A3C" />
+  <!-- haat mark — bold lowercase serif "h" on bone with madder accent dot.
+       Mirrors app/icon.tsx + app/apple-icon.tsx. Design System v2 §04. -->
+  <rect width="64" height="64" rx="12" fill="#F5F1EA" />
+  <text
+    x="32"
+    y="48"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="58"
+    font-weight="700"
+    fill="#14110C"
+    letter-spacing="-2"
+  >h</text>
+  <circle cx="52" cy="52" r="4" fill="#8B4A3C" />
 </svg>

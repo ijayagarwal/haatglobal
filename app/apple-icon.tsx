@@ -4,9 +4,9 @@ import { ImageResponse } from "next/og";
  * Apple touch icon — served at /apple-icon, picked up by Apple's
  * home-screen install flow via app/layout.tsx metadata.icons.apple.
  *
- * Renders the haat dot mark (Design System v2 §04): ink circle with the
- * madder accent dot. 180×180 is Apple's preferred touch-icon size; iOS
- * downscales to whatever the device + display density needs.
+ * Matches the favicon (app/icon.tsx): bold lowercase serif "h" in
+ * ink on bone, with a madder accent dot at the descender. 180×180
+ * is Apple's preferred touch-icon size; iOS downscales.
  *
  * Full icon set (maskable, monochrome, splash variants) lands in
  * P6.C083. This is the minimum native-feel piece: without it, iOS
@@ -26,40 +26,37 @@ export default function AppleIcon() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
+        // Apple applies its own corner radius mask, so we keep the canvas
+        // square. The tile rounding is iOS's responsibility.
       }}
     >
       <div
         style={{
-          // Satori (the engine behind ImageResponse) requires explicit
-          // display on every element with >1 child, even when children
-          // are absolutely positioned. Without this the production
-          // build fails with a prerender error on /apple-icon.
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontSize: 168,
+          fontWeight: 700,
+          color: "#14110C",
+          lineHeight: 1,
+          letterSpacing: "-6px",
           display: "flex",
-          position: "relative",
-          width: 144,
-          height: 144,
+          alignItems: "center",
+          justifyContent: "center",
+          marginTop: -6,
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            borderRadius: "50%",
-            background: "#14110C",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            right: 16,
-            bottom: 16,
-            width: 36,
-            height: 36,
-            borderRadius: "50%",
-            background: "#8B4A3C",
-          }}
-        />
+        h
       </div>
+      <div
+        style={{
+          position: "absolute",
+          right: 30,
+          bottom: 30,
+          width: 22,
+          height: 22,
+          borderRadius: "50%",
+          background: "#8B4A3C",
+        }}
+      />
     </div>,
     size,
   );

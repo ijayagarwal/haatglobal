@@ -11,7 +11,7 @@ import "server-only";
  * winning quote can mint a signed URL on demand.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 
 const BUCKET = "docs";
 const SIGNED_URL_TTL_SECONDS = 5 * 60;
@@ -19,7 +19,7 @@ let bucketReady = false;
 
 async function ensureDocsBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: false,
     fileSizeLimit: 4 * 1024 * 1024,
@@ -38,7 +38,7 @@ export async function uploadContractPdf(
 ): Promise<string> {
   await ensureDocsBucket();
   const objectKey = `contracts/${rfqId}/${contractId}.pdf`;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.from(BUCKET).upload(objectKey, bytes, {
     contentType: "application/pdf",
     upsert: true,
@@ -53,7 +53,7 @@ export async function signContractUrl(canonicalPath: string): Promise<string | n
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { data, error } = await supabase.storage
     .from(BUCKET)
     .createSignedUrl(objectKey, SIGNED_URL_TTL_SECONDS);

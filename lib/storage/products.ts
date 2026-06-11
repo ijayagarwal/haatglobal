@@ -21,7 +21,7 @@ import "server-only";
  * MVP; photos store as the seller shot them.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 import { env } from "@/lib/env";
 
 const BUCKET = "products";
@@ -31,7 +31,9 @@ let bucketReady = false;
 
 async function ensureProductsBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  // Use the storage client (canonical Supabase URL) for bucket ops too,
+  // so admin endpoints round-trip on the same host as signed-upload mints.
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: true,
     fileSizeLimit: MAX_BYTES,
@@ -71,7 +73,9 @@ export async function createProductPhotoUploadTicket(req: UploadRequest): Promis
 
   const ext = pickExtension(req.fileName, req.mediaType);
   const objectKey = `${req.sellerId}/${req.productId}/photo-${Date.now()}-${randomSuffix()}.${ext}`;
-  const supabase = createSupabaseServiceClient();
+  // Mint the signed URL via the canonical-hosted client so the token's
+  // hostname matches what the browser PUTs to.
+  const supabase = createSupabaseStorageClient();
 
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectKey);
   if (error || !data) {
@@ -90,7 +94,7 @@ export async function deleteProductPhoto(canonicalPath: string): Promise<void> {
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.from(BUCKET).remove([objectKey]);
   if (error) throw new Error(`Delete failed: ${error.message}`);
 }

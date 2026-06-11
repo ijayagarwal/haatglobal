@@ -53,3 +53,29 @@ export function createSupabaseServiceClient() {
     },
   });
 }
+
+/**
+ * Storage-targeted service client — same role as createSupabaseServiceClient
+ * but pins the client to the canonical Supabase project URL (SUPABASE_API_URL)
+ * when set, falling back to the public URL otherwise.
+ *
+ * Why a separate client: Supabase Pro custom domains proxy auth + REST
+ * reliably, but signed-upload tokens (createSignedUploadUrl) are minted
+ * against the canonical hostname. PUTting the file to the custom-domain
+ * version of the signed URL fails token validation in browser. Read paths
+ * (public URLs we embed in <img src>) are still served from the public URL
+ * via the custom-domain CDN, so this only affects the write/mint path.
+ */
+export function createSupabaseStorageClient() {
+  const url = env.SUPABASE_API_URL ?? env.NEXT_PUBLIC_SUPABASE_URL;
+  return createServerClient(url, env.SUPABASE_SERVICE_ROLE_KEY, {
+    cookies: {
+      getAll() {
+        return [];
+      },
+      setAll() {
+        // no-op: service client is not session-bound
+      },
+    },
+  });
+}

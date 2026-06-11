@@ -16,7 +16,7 @@ import "server-only";
  * docs — the second write replaces the first byte-for-byte.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 import type { GeneratedDoc } from "./types";
 
 const BUCKET = "docs";
@@ -25,7 +25,7 @@ let bucketReady = false;
 
 async function ensureDocsBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: false,
     // 4 MB ceiling per doc — A4 PDFs are usually <100 KB, this is
@@ -47,7 +47,7 @@ export type UploadedDoc = {
 export async function uploadOrderDoc(orderNumber: string, doc: GeneratedDoc): Promise<UploadedDoc> {
   await ensureDocsBucket();
   const objectKey = `orders/${orderNumber}/${doc.filename}`;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.from(BUCKET).upload(objectKey, doc.bytes, {
     contentType: "application/pdf",
     upsert: true,
@@ -70,7 +70,7 @@ export async function signOrderDocUrl(canonicalPath: string): Promise<string | n
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { data, error } = await supabase.storage
     .from(BUCKET)
     .createSignedUrl(objectKey, SIGNED_URL_TTL_SECONDS);
@@ -89,7 +89,7 @@ export const DOCS_SIGNED_URL_TTL_SECONDS = SIGNED_URL_TTL_SECONDS;
 export async function uploadSellerDoc(sellerId: string, doc: GeneratedDoc): Promise<UploadedDoc> {
   await ensureDocsBucket();
   const objectKey = `sellers/${sellerId}/${doc.filename}`;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.from(BUCKET).upload(objectKey, doc.bytes, {
     contentType: "application/pdf",
     upsert: true,

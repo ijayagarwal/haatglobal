@@ -31,6 +31,16 @@ const serverSchema = z
     NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required"),
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
 
+    // SUPABASE_API_URL — server-only, OPTIONAL. The canonical project URL
+    // (e.g. https://abcd.supabase.co). When the public-facing URL above
+    // points at a Pro custom domain (auth.haatglobal.com), signed-upload
+    // tokens that Supabase mints are keyed to the canonical hostname —
+    // PUTting to the custom domain fails token validation. Set this to
+    // the canonical .supabase.co URL and storage helpers will use it for
+    // signed-URL minting while auth + public reads continue through the
+    // custom domain. Leave unset when not using a custom domain.
+    SUPABASE_API_URL: z.string().url("SUPABASE_API_URL must be a valid URL when set").optional(),
+
     // Postgres
     DATABASE_URL: z.string().url("DATABASE_URL must be a valid Postgres URL"),
     DIRECT_URL: z.string().url("DIRECT_URL must be a valid Postgres URL").optional(),

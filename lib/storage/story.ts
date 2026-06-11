@@ -13,7 +13,7 @@ import "server-only";
  * orphan cleanup later (P6) reads cleanly.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 import { env } from "@/lib/env";
 
 const BUCKET = "story";
@@ -23,7 +23,7 @@ let bucketReady = false;
 
 async function ensureStoryBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: true,
     fileSizeLimit: MAX_BYTES,
@@ -52,7 +52,7 @@ export async function uploadStoryPhoto(sellerId: string, file: File): Promise<St
   await ensureStoryBucket();
   const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase().slice(0, 8);
   const objectPath = `${sellerId}/photo-${Date.now()}.${ext}`;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const buffer = Buffer.from(await file.arrayBuffer());
   const { error } = await supabase.storage.from(BUCKET).upload(objectPath, buffer, {
     contentType: file.type,
@@ -73,7 +73,7 @@ export async function deleteStoryPhoto(canonicalPath: string): Promise<void> {
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.from(BUCKET).remove([objectKey]);
   if (error) throw new Error(`Delete failed: ${error.message}`);
 }

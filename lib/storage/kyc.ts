@@ -13,14 +13,14 @@ import "server-only";
  * so we can list/delete a single seller's KYC artefacts in one prefix.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 
 const BUCKET = "kyc";
 let bucketReady = false;
 
 async function ensureKycBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: false,
     fileSizeLimit: 5 * 1024 * 1024, // 5 MB ceiling per object
@@ -49,7 +49,7 @@ export async function uploadKycDocument(
   const ext = (file.name.split(".").pop() ?? "bin").toLowerCase().slice(0, 8);
   const path = `${userId}/${kind}-${Date.now()}.${ext}`;
 
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const buffer = Buffer.from(await file.arrayBuffer());
   const { error } = await supabase.storage.from(BUCKET).upload(path, buffer, {
     contentType: file.type || "application/octet-stream",

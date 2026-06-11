@@ -13,7 +13,7 @@ import "server-only";
  * never round-trip through our Server Action body.
  */
 
-import { createSupabaseServiceClient } from "@/lib/auth/supabase-server";
+import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
 import { env } from "@/lib/env";
 
 const BUCKET = "refund-evidence";
@@ -23,7 +23,7 @@ let bucketReady = false;
 
 async function ensureBucket(): Promise<void> {
   if (bucketReady) return;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { error } = await supabase.storage.createBucket(BUCKET, {
     public: true,
     fileSizeLimit: MAX_BYTES,
@@ -54,7 +54,7 @@ export async function createRefundEvidenceUploadTicket(input: {
 
   const ext = pickExtension(input.fileName, input.mediaType);
   const objectKey = `${input.orderNumber}/evidence-${Date.now()}-${randomSuffix()}.${ext}`;
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseStorageClient();
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectKey);
   if (error || !data) {
     throw new Error(`Could not mint upload URL: ${error?.message ?? "unknown"}`);

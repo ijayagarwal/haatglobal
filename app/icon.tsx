@@ -4,14 +4,21 @@ import { ImageResponse } from "next/og";
  * Browser favicon — served at /icon, picked up by Next.js as
  * the default `<link rel="icon">`. Plan P6.C083.
  *
- * Renders the haat dot mark at 64×64 (browser tabs request this
- * size for high-DPI screens, downscale to 32 / 16 themselves).
- * The mark mirrors apple-icon.tsx so the install icon + favicon
- * are visually identical.
+ * The mark: a bold lowercase serif "h" — a single Fraunces-styled
+ * letterform that mirrors the wordmark at a glyph level. Ink on a
+ * bone tile, with a small madder dot tucked at the descender base
+ * as a quiet brand accent. Reads cleanly down to 16×16 in browser
+ * tabs because the letterform is bold and the colour contrast is
+ * high.
  *
- * SVG version stays at /public/icon.svg for surfaces that prefer
- * it (manifest, OG). This route hands browsers a PNG without
- * shipping a raster asset to git.
+ * Why a letter, not the dot mark: a single abstract dot reads
+ * generic at favicon scale. A serif "h" carries the brand DNA
+ * (Fraunces, lowercase, ink) into the same 32px square where
+ * users actually look for the tab identity.
+ *
+ * Stays inside the brand palette — ink on bone with a madder dot.
+ * Brass is reserved for the GI Tag stamp and is intentionally
+ * absent here.
  */
 export const size = { width: 64, height: 64 };
 export const contentType = "image/png";
@@ -27,36 +34,44 @@ export default function Icon() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
+        // Subtle rounded square — softens the tile without becoming a pill.
+        borderRadius: "12px",
       }}
     >
+      {/* The "h" letterform — Georgia is the closest universally-available
+          serif to Fraunces's editorial feel and renders crisply at small
+          sizes in Edge runtime. */}
       <div
         style={{
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontSize: 60,
+          fontWeight: 700,
+          color: "#14110C",
+          lineHeight: 1,
+          letterSpacing: "-2px",
           display: "flex",
-          position: "relative",
-          width: 52,
-          height: 52,
+          alignItems: "center",
+          justifyContent: "center",
+          // Optical centring — the "h"'s vertical balance sits a touch
+          // below true centre.
+          marginTop: -2,
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            borderRadius: "50%",
-            background: "#14110C",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            right: 6,
-            bottom: 6,
-            width: 14,
-            height: 14,
-            borderRadius: "50%",
-            background: "#8B4A3C",
-          }}
-        />
+        h
       </div>
+      {/* Madder accent dot at lower right — same beat the wordmark uses to
+          terminate the dotmark. Quiet, brand-keyed, never decorative. */}
+      <div
+        style={{
+          position: "absolute",
+          right: 10,
+          bottom: 10,
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: "#8B4A3C",
+        }}
+      />
     </div>,
     size,
   );
