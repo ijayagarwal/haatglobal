@@ -1,0 +1,82 @@
+import { asc, eq } from "drizzle-orm";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { db } from "@/lib/db/client";
+import { categories } from "@/lib/db/schema";
+import { siteInfo } from "@/lib/site-info";
+
+export const metadata: Metadata = {
+  title: "Categories",
+  description:
+    "Browse every craft category on haat — handwoven textiles, heritage home, spice, and more.",
+  alternates: { canonical: `${siteInfo.url}/c` },
+};
+
+/**
+ * /c — the categories landing. A flat list of every active category with
+ * its kicker + intro line, so a buyer can decide where to start when they
+ * tap "Categories" in the nav and have no prior intent.
+ *
+ * Quiet visual treatment — same tinted-card pattern as the homepage
+ * portals — so this surface stays editorial rather than turning into a
+ * dense department-store grid.
+ */
+export default async function CategoriesIndexPage() {
+  const rows = await db
+    .select({
+      slug: categories.slug,
+      nameEn: categories.nameEn,
+      descriptionEn: categories.descriptionEn,
+    })
+    .from(categories)
+    .where(eq(categories.active, true))
+    .orderBy(asc(categories.position));
+
+  const tints = [
+    "var(--color-indigo-l)",
+    "var(--color-clay-l)",
+    "var(--color-sage-l)",
+    "var(--color-bone-d)",
+  ];
+
+  return (
+    <main className="mx-auto max-w-[1280px] px-6 py-12 md:px-8 md:py-16">
+      <header className="mb-12 md:mb-16">
+        <p className="text-label text-stone mb-3 uppercase tracking-[2px]">Categories</p>
+        <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px]">
+          Start with a craft.
+        </h1>
+        <p className="text-body text-stone mt-3 max-w-prose">
+          Every category is a vantage on India's making traditions. Pick one and the filters do the
+          rest.
+        </p>
+      </header>
+
+      {rows.length === 0 ? (
+        <p className="text-body text-stone">No categories live yet.</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {rows.map((c, i) => (
+            <li key={c.slug}>
+              <Link href={`/c/${c.slug}`} className="group block">
+                <div
+                  className="rounded-card border-mist mb-4 aspect-[4/5] overflow-hidden border"
+                  style={{ backgroundColor: tints[i % tints.length] }}
+                  aria-hidden
+                />
+                <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
+                  {c.nameEn}
+                </h2>
+                {c.descriptionEn && (
+                  <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
+                    {c.descriptionEn}
+                  </p>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

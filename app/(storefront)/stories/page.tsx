@@ -1,0 +1,108 @@
+import { and, desc, eq } from "drizzle-orm";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { db } from "@/lib/db/client";
+import { sellerStories, sellers } from "@/lib/db/schema";
+import { siteInfo } from "@/lib/site-info";
+
+export const metadata: Metadata = {
+  title: "Stories",
+  description:
+    "The makers behind haat. Verified artisans, family workshops, and craft co-operatives across India.",
+  alternates: { canonical: `${siteInfo.url}/stories` },
+};
+
+/**
+ * /stories — the artisan-story index. Every seller whose story has been
+ * approved + published (sellers.storyPublished) gets a card here, linking
+ * to their /sellers/{slug} story page.
+ *
+ * Quieter than the homepage strip — this is the deep destination, not
+ * the curated rotation. Sorted by recently-updated so the freshest story
+ * leads.
+ */
+export default async function StoriesIndexPage() {
+  const rows = await db
+    .select({
+      slug: sellerStories.slug,
+      craft: sellerStories.craft,
+      bio: sellerStories.bio,
+      businessName: sellers.businessName,
+      city: sellers.city,
+      state: sellers.state,
+    })
+    .from(sellerStories)
+    .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
+    .where(and(eq(sellers.storyPublished, true)))
+    .orderBy(desc(sellerStories.storyUpdatedAt));
+
+  return (
+    <main className="mx-auto max-w-[1280px] px-6 py-12 md:px-8 md:py-16">
+      <header className="mb-12 md:mb-16">
+        <p className="text-label text-stone mb-3 uppercase tracking-[2px]">Stories</p>
+        <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px]">
+          The makers behind every piece.
+        </h1>
+        <p className="text-body text-stone mt-3 max-w-prose">
+          Family workshops, craft co-operatives, and named artisans across India. Each story is
+          written with the maker, not about them.
+        </p>
+      </header>
+
+      {rows.length === 0 ? (
+        <div className="border-mist bg-bone-d rounded-card border px-8 py-16 text-center">
+          <p className="font-serif text-h3 text-ink mb-3">The first stories are being written.</p>
+          <p className="text-body text-stone mx-auto max-w-md leading-relaxed">
+            Our editorial team is sitting with the first wave of verified sellers — recording the
+            origin stories, the workshop tours, the techniques. They land here soon.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-6">
+            <Link
+              href="/c"
+              className="text-body-sm text-ink underline underline-offset-4 hover:text-madder"
+            >
+              Browse categories
+            </Link>
+            <Link
+              href="/sell"
+              className="text-body-sm text-stone hover:text-ink underline underline-offset-4"
+            >
+              Or sell on haat
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <ul className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {rows.map((s) => {
+            const location =
+              s.city && s.state ? `${s.city}, ${s.state}` : (s.city ?? s.state ?? "India");
+            const excerpt = s.bio
+              ? `${s.bio.slice(0, 180).trim()}${s.bio.length > 180 ? "…" : ""}`
+              : null;
+            return (
+              <li key={s.slug}>
+                <Link href={`/sellers/${s.slug}`} className="group block">
+                  <div
+                    className="rounded-card border-mist bg-bone-d mb-4 aspect-[4/5] overflow-hidden border"
+                    aria-hidden
+                  />
+                  <p className="text-label text-stone mb-1 uppercase tracking-[1.5px]">
+                    {s.craft ?? "Maker"} · {location}
+                  </p>
+                  <h2 className="font-serif text-h3 text-ink group-hover:text-madder leading-tight transition-colors">
+                    {s.businessName}
+                  </h2>
+                  {excerpt && (
+                    <p className="text-body-sm text-stone mt-2 line-clamp-3 leading-relaxed">
+                      {excerpt}
+                    </p>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </main>
+  );
+}
