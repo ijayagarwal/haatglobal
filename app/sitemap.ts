@@ -43,12 +43,21 @@ const STATIC_ROUTES: Array<{
   { path: "/", priority: PRIORITY.home, changeFrequency: "daily" },
   { path: "/about", priority: PRIORITY.static, changeFrequency: "monthly" },
   { path: "/contact", priority: PRIORITY.static, changeFrequency: "monthly" },
+  { path: "/press", priority: PRIORITY.static, changeFrequency: "monthly" },
+  { path: "/c", priority: PRIORITY.category, changeFrequency: "weekly" },
   { path: "/collections", priority: PRIORITY.collection, changeFrequency: "daily" },
+  { path: "/stories", priority: PRIORITY.static, changeFrequency: "weekly" },
+  { path: "/journal", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/b2b", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell", priority: PRIORITY.static, changeFrequency: "weekly" },
+  { path: "/sell/compliance", priority: PRIORITY.static, changeFrequency: "monthly" },
+  { path: "/sell/resources", priority: PRIORITY.static, changeFrequency: "monthly" },
+  { path: "/help", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/legal/terms", priority: 0.3, changeFrequency: "yearly" },
   { path: "/legal/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/legal/returns", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/legal/cookies", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/legal/seller-agreement", priority: 0.3, changeFrequency: "yearly" },
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

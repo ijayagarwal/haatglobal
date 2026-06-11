@@ -37,7 +37,8 @@ export function SellerAccountForm() {
     <div>
       <h1 className="font-serif text-h1 mb-2">Start selling on haat</h1>
       <p className="text-body text-stone mb-8">
-        Reach buyers in 75+ countries. We handle the language, compliance, and logistics — you make.
+        Reach buyers in 75+ countries. We handle the language, compliance, and logistics — you focus
+        on the craft.
       </p>
 
       <GoogleButton next="/seller/signup/business" />
