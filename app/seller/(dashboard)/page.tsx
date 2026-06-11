@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { AttentionList } from "@/components/seller/AttentionList";
 import { MetricTile } from "@/components/seller/MetricTile";
-import { type RecentOrderRow, RecentOrdersTable } from "@/components/seller/RecentOrdersTable";
+import { RecentOrdersTable } from "@/components/seller/RecentOrdersTable";
 import { TierProgressBanner } from "@/components/seller/TierProgressBanner";
 import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { formatCurrency } from "@/lib/i18n/format";
 import { getSampleStatsForSeller } from "@/lib/samples/stats";
 import { getAttentionItems } from "@/lib/seller/attention";
+import { loadSellerOrderSnapshot } from "@/lib/seller/dashboard-data";
 import { getDashboardMetrics, metricSubtitles } from "@/lib/seller/metrics";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
 
@@ -24,13 +25,12 @@ function greeting(): string {
  * Seller dashboard home — Design System v2 §10 S-02.
  *
  * Real reads:
- *   • Metric tiles    — getDashboardMetrics(seller) + metricSubtitles
- *   • Attention cards — getAttentionItems(seller); today only stale-story
- *                       runs against real data (orders/reviews tables land
- *                       in P3+/P5+).
- *   • Recent orders   — empty array today; <RecentOrdersTable> handles
- *                       both empty and populated rendering, so wiring the
- *                       orders read in P3.C056-060 is a one-line change.
+ *   • Metric tiles    — getDashboardMetrics(seller) rollups, with the
+ *                       this-week / this-month numbers overridden by the
+ *                       live order snapshot so they move the moment an
+ *                       order lands (rollups only refresh on recompute).
+ *   • Attention cards — getAttentionItems(seller).
+ *   • Recent orders   — last 5 live orders via loadSellerOrderSnapshot.
  */
 export default async function SellerDashboardPage() {
   const profile = await requireSeller("/seller");
@@ -38,9 +38,17 @@ export default async function SellerDashboardPage() {
   const firstName = profile.name?.split(" ")[0];
 
   const metrics = getDashboardMetrics(seller);
+  const [attention, orderSnapshot] = await Promise.all([
+    seller ? getAttentionItems(seller) : Promise.resolve([]),
+    seller
+      ? loadSellerOrderSnapshot(seller.id)
+      : Promise.resolve({ recentOrders: [], ordersThisWeek: 0, gmvThisMonthInrMinor: 0 }),
+  ]);
+  // Live order numbers win over the (lagging) seller-row rollups.
+  metrics.ordersThisWeek = orderSnapshot.ordersThisWeek;
+  metrics.gmvThisMonthInr = orderSnapshot.gmvThisMonthInrMinor;
   const subs = metricSubtitles(metrics);
-  const attention = seller ? await getAttentionItems(seller) : [];
-  const recentOrders: RecentOrderRow[] = []; // wired in P3.C056-060
+  const recentOrders = orderSnapshot.recentOrders;
 
   // B2B sample-to-order stats — only surface for trade-tier
   // sellers (they're the only ones who can receive sample orders).
@@ -55,11 +63,15 @@ export default async function SellerDashboardPage() {
           {firstName ? `, ${firstName}.` : "."}
         </h1>
         <p className="text-body-sm text-stone mt-1">
-          {metrics.totalOrders === 0
+          {/* The totalOrders rollup lags behind live orders — if the live
+              snapshot shows orders, never claim the shop is waiting. */}
+          {metrics.totalOrders === 0 && recentOrders.length === 0
             ? "Your shop is live. Add your first product to start receiving orders."
-            : `${metrics.totalOrders} ${
-                metrics.totalOrders === 1 ? "order" : "orders"
-              } all time · keep it going.`}
+            : metrics.totalOrders > 0
+              ? `${metrics.totalOrders} ${
+                  metrics.totalOrders === 1 ? "order" : "orders"
+                } all time · keep it going.`
+              : "Orders are coming in · keep it going."}
         </p>
       </div>
 
