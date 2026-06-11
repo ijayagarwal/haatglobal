@@ -176,7 +176,7 @@ function SortLinks({ query }: { query: SearchQuery }) {
       })}
       <li
         className="text-stone/50 mt-1 cursor-not-allowed text-caption"
-        title="Most loved arrives with reviews in Phase 5"
+        title="Most loved unlocks once pieces gather reviews"
       >
         Most loved · soon
       </li>

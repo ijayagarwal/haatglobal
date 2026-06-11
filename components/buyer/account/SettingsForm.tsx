@@ -61,7 +61,7 @@ export function SettingsForm({
           <option value="en">English</option>
         </select>
         <p className="text-caption text-stone mt-1">
-          Hindi arrives in Phase 1.5; Arabic, French, German, Spanish in Phase 2.
+          Hindi, Arabic, French, German, and Spanish are coming soon.
         </p>
       </Field>
 

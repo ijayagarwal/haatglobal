@@ -463,7 +463,7 @@ export function CheckoutView({
                   ? "Stripe handles the payment securely. Held in escrow until you confirm delivery."
                   : paymentProvider === "paypal"
                     ? "PayPal handles the payment securely. Held in escrow until you confirm delivery."
-                    : "Mocked provider today — real Razorpay International / Stripe / PayPal land in Phase 4. Payment is held in escrow until you confirm delivery."}
+                    : "Test mode — no card is charged during early access. Payment is held in escrow until you confirm delivery."}
             </p>
             {paymentProvider === "razorpay" ? (
               <RazorpayCheckoutNotice />
@@ -532,8 +532,8 @@ export function CheckoutView({
                       ))}
                     </ul>
                     <p className="text-caption text-stone mt-2">
-                      Quick-charge with a saved card lands in the next stretch — for now, enter it
-                      again below.
+                      One-tap payment with a saved card is coming soon — for now, enter your card
+                      below.
                     </p>
                   </div>
                 )}

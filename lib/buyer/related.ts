@@ -67,6 +67,26 @@ export async function findMoreFromSeller(
 }
 
 /**
+ * Every published product from a seller, newest first — feeds the public
+ * artisan story page's catalogue grid (/sellers/[slug]). Same shape as
+ * findMoreFromSeller minus the exclusion; capped so a prolific seller
+ * doesn't turn their story page into an endless scroll (the "browse all"
+ * path is /search).
+ */
+export async function findSellerProducts(sellerId: string, limit = 12): Promise<ProductCardItem[]> {
+  const rows = await db
+    .select(selection())
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(products.sellerId, sellerId), eq(products.status, "published")))
+    .orderBy(desc(products.publishedAt))
+    .limit(limit);
+
+  return hydrate(rows);
+}
+
+/**
  * Up to `limit` semantically similar published products to the source, by
  * pgvector Euclidean distance on `search_embedding`. Skips the source row
  * and any product whose embedding hasn't been written yet (drafts, or rows

@@ -4,13 +4,17 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { StoryFreshnessDot } from "@/components/brand/StoryFreshnessDot";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { ProductCard } from "@/components/buyer/product/ProductCard";
 import { TrustStrip } from "@/components/buyer/seller/TrustStrip";
+import { getProfile } from "@/lib/auth/session";
+import { findSellerProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { isStoryFresh } from "@/lib/seller/story-freshness";
 import { siteInfo } from "@/lib/site-info";
 import { storyPublicUrl } from "@/lib/storage/story";
+import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
 
@@ -81,6 +85,14 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
   const rest = photos.slice(1);
   const displayName = sellerName ?? seller.businessName ?? "Artisan";
 
+  // Catalogue grid — every published piece by this seller, plus the
+  // viewer's wishlist state so the heart renders correctly on each card.
+  const [sellerProducts, profile] = await Promise.all([
+    findSellerProducts(seller.id, 12),
+    getProfile(),
+  ]);
+  const wishlistIds = await getWishlistProductIds(profile?.id ?? null);
+
   const languageLabels =
     seller.languagesSpoken
       ?.map((code) => SELLER_LANGUAGES.find((l) => l.value === code)?.label ?? code)
@@ -117,7 +129,7 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
             )}
           </div>
           <h1
-            className={`font-serif text-hero max-w-3xl leading-[0.95] tracking-[-2.5px] ${
+            className={`font-serif text-h1 md:text-hero max-w-3xl leading-[1.05] md:leading-[0.95] tracking-[-1px] md:tracking-[-2.5px] break-words ${
               hero ? "text-paper" : "text-ink"
             }`}
           >
@@ -125,7 +137,7 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
           </h1>
           {story.craft && (
             <p
-              className={`mt-3 font-serif text-[22px] italic ${
+              className={`mt-3 font-serif text-[18px] md:text-[22px] italic ${
                 hero ? "text-paper/90" : "text-stone"
               }`}
             >
@@ -196,12 +208,33 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
         </section>
       )}
 
-      {/* Products placeholder — Phase 3 wires the catalogue grid */}
-      <section className="mx-auto max-w-[1080px] px-6 pb-24 md:px-8">
+      {/* Catalogue — every published piece by this seller. */}
+      <section
+        aria-label={`Work by ${displayName}`}
+        className="mx-auto max-w-[1080px] px-6 pb-24 md:px-8"
+      >
         <div className="border-mist border-t pt-10">
-          <p className="text-body-sm text-stone italic">
-            Their work goes here once published. Coming with Phase 3.
-          </p>
+          <h2 className="font-serif text-h2 text-ink mb-8 leading-tight">
+            {sellerProducts.length > 0 ? "Their work" : "The first pieces are coming"}
+          </h2>
+          {sellerProducts.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+              {sellerProducts.map((item) => (
+                <li key={item.id}>
+                  <ProductCard
+                    item={item}
+                    initialSaved={wishlistIds.has(item.id)}
+                    isAuthenticated={profile !== null}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-body text-stone max-w-prose leading-relaxed">
+              {displayName} is preparing their first listings. Follow the journal and you'll see
+              their pieces the moment they land.
+            </p>
+          )}
         </div>
       </section>
     </article>

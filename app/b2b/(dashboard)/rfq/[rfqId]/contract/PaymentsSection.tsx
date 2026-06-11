@@ -230,8 +230,9 @@ function EscrowMockForm({ payment }: { payment: RfqContractPayment }) {
       <input type="hidden" name="paymentId" value={payment.id} />
       <input type="hidden" name="paymentIntentId" value={`pi_mock_${payment.id.slice(0, 8)}`} />
       <p className="text-caption text-stone">
-        Escrow runs via the haat-managed Razorpay International gateway. At MVP this records the
-        intent without charging a card; the real handoff lands in Phase 4 production rollout.
+        Escrow runs via the haat-managed payment gateway. During early access this records your
+        payment intent — our team confirms the transfer details with you by email before any money
+        moves.
       </p>
       <button
         type="submit"
