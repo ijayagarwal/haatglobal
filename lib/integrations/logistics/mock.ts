@@ -62,7 +62,7 @@ export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
       ok: false,
       miss: {
         reason: "unsupported_country",
-        message: `We don't ship to ${input.toCountry} yet — try a supported destination.`,
+        message: `This piece doesn't ship to ${input.toCountry} yet — change your destination in the top bar to a country we serve.`,
       },
     };
   }

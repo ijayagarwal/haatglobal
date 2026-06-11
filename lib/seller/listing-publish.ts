@@ -101,6 +101,11 @@ export async function saveListingEdits(
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
 
+  // basePriceInr is stored in paise (minor units) — the seller enters
+  // rupees in the form ("Price (INR)"); we convert at the boundary so
+  // the entire downstream stack (display, search, metrics) reads a
+  // single unit. The form schema enforces integer rupees so this
+  // multiplication is exact.
   await db
     .update(products)
     .set({
@@ -111,7 +116,7 @@ export async function saveListingEdits(
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: parsed.data.basePriceInr,
+      basePriceInr: parsed.data.basePriceInr * 100,
     })
     .where(eq(products.id, owned.productId));
 
@@ -202,6 +207,9 @@ export async function publishListing(
       ? owned.currentSlug
       : await nextAvailableProductSlug(parsed.data.titleEn);
 
+  // basePriceInr stored in paise — see comment on saveListingEdits.
+  const basePriceInrPaise = parsed.data.basePriceInr * 100;
+
   await db
     .update(products)
     .set({
@@ -212,7 +220,7 @@ export async function publishListing(
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: parsed.data.basePriceInr,
+      basePriceInr: basePriceInrPaise,
       slug,
       status: "published",
       publishedAt: new Date(),
@@ -230,7 +238,7 @@ export async function publishListing(
       action: "product.published",
       ip: reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
       userAgent: reqHeaders.get("user-agent"),
-      payload: { slug, basePriceInr: parsed.data.basePriceInr },
+      payload: { slug, basePriceInrPaise },
     });
   } catch (e) {
     console.error("audit log failed for product.published", e);
@@ -253,7 +261,7 @@ export async function publishListing(
   void firePriceDropAlerts({
     productId: owned.productId,
     oldPriceInrPaise: owned.currentBasePriceInr,
-    newPriceInrPaise: parsed.data.basePriceInr,
+    newPriceInrPaise: basePriceInrPaise,
   });
 
   track({
@@ -262,7 +270,7 @@ export async function publishListing(
     properties: {
       productId: owned.productId,
       slug,
-      basePriceInr: parsed.data.basePriceInr,
+      basePriceInrPaise,
     },
   });
 

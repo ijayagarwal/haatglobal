@@ -351,7 +351,7 @@ export default async function PublicProductPage({
            * text-display on md+. Previously `text-display` everywhere
            * made the title eat half the mobile screen.
            */}
-          <h1 className="font-serif text-h2 md:text-display text-ink leading-[1.1] md:leading-[1.05] tracking-[-0.5px] md:tracking-[-1px] mb-4 md:mb-5">
+          <h1 className="font-serif text-h2 md:text-display text-ink leading-[1.1] md:leading-[1.05] tracking-[-0.5px] md:tracking-[-1px] mb-4 md:mb-5 break-words hyphens-auto">
             {product.titleEn}
           </h1>
 
@@ -421,7 +421,7 @@ export default async function PublicProductPage({
           <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
 
           {product.descriptionEn && (
-            <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line">
+            <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line break-words">
               {product.descriptionEn}
             </p>
           )}

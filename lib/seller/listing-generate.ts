@@ -107,8 +107,12 @@ export async function generateListing(productId: string): Promise<GenerateListin
   }
   const elapsedMs = Date.now() - started;
 
-  // Anchor INR price to the USD band's min. Round to nearest 50 for tidiness.
-  const basePriceInr = Math.round((out.suggestedPriceBandUsd.minUsd * USD_INR) / 50) * 50;
+  // Anchor INR price to the USD band's min, rounded to ₹50 for tidiness,
+  // then store in paise (×100) — products.basePriceInr is paise-denominated
+  // (lib/seller/metrics.ts comment), the conversion happens here at the
+  // write boundary so the rest of the stack reads a single unit.
+  const basePriceInrRupees = Math.round((out.suggestedPriceBandUsd.minUsd * USD_INR) / 50) * 50;
+  const basePriceInr = basePriceInrRupees * 100;
 
   await db
     .update(products)
