@@ -31,6 +31,13 @@ const LINKS = [
   { href: "/b2b", label: "Business" },
 ];
 
+// Sell-on-haat lives separately from LINKS so it can render as a
+// visually-distinct CTA (outlined pill) rather than a plain link —
+// it points the seller-side of the marketplace at the most likely
+// recruitment moment (any page on the buyer surface).
+const SELL_HREF = "/sell";
+const SELL_LABEL = "Sell on haat";
+
 export function BuyerNav({
   currency = "USD",
   country = "US",
@@ -102,6 +109,16 @@ export function BuyerNav({
 
         {/* Right: utilities */}
         <div className="flex items-center gap-1">
+          {/* Sell-on-haat CTA — desktop only. Outlined pill in ink so it
+              reads as a deliberate action without competing with the
+              cart / account icons. Hidden on mobile to keep the nav
+              row compact; the mobile menu carries it as a list item. */}
+          <Link
+            href={SELL_HREF}
+            className="border-ink/80 text-ink hover:bg-ink hover:text-paper me-2 hidden h-9 items-center rounded-pill border px-4 text-body-sm font-medium transition-colors md:inline-flex"
+          >
+            {SELL_LABEL}
+          </Link>
           <button
             type="button"
             aria-label="Open search"
@@ -147,6 +164,15 @@ export function BuyerNav({
                 </Link>
               </li>
             ))}
+            <li className="border-mist mt-2 border-t pt-3">
+              <Link
+                href={SELL_HREF}
+                className="border-ink/80 text-ink hover:bg-ink hover:text-paper inline-flex h-11 items-center rounded-pill border px-5 text-body-sm font-medium transition-colors"
+                onClick={() => setMenuOpen(false)}
+              >
+                {SELL_LABEL}
+              </Link>
+            </li>
           </ul>
         </div>
       )}

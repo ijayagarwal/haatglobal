@@ -36,7 +36,7 @@ const linkGroups: LinkGroup[] = [
     items: [
       { label: "All categories", href: "/c" },
       { label: "GI Treasures", href: "/collections/gi-treasures" },
-      { label: "Just landed", href: "/c?sort=new" },
+      { label: "Collections", href: "/collections" },
       { label: "Wishlist", href: "/account/wishlist" },
     ],
   },
@@ -44,7 +44,6 @@ const linkGroups: LinkGroup[] = [
     heading: "Stories",
     items: [
       { label: "Artisan stories", href: "/stories" },
-      { label: "Collections", href: "/collections" },
       { label: "The haat journal", href: "/journal" },
     ],
   },
@@ -54,16 +53,11 @@ const linkGroups: LinkGroup[] = [
       { label: "Become a seller", href: "/sell" },
       { label: "Seller resources", href: "/sell/resources" },
       { label: "Compliance help", href: "/sell/compliance" },
-      { label: "Pricing & tiers", href: "/sell/tiers" },
     ],
   },
   {
     heading: "Business (B2B)",
-    items: [
-      { label: "Request a quote", href: "/b2b" },
-      { label: "Trade-tier sellers", href: "/b2b/sellers" },
-      { label: "Sample orders", href: "/b2b/samples" },
-    ],
+    items: [{ label: "Source from haat", href: "/b2b" }],
   },
   {
     heading: "Company",

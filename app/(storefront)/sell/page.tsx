@@ -37,21 +37,6 @@ export default function SellPage() {
     },
   ];
 
-  const tiers = [
-    {
-      name: "New",
-      note: "Live the moment your account verifies. Standard payout in ten days.",
-    },
-    {
-      name: "Verified",
-      note: "Unlocks after five clean orders + GST/IEC on file. Payouts in seven days, sage-stamped trust badge on every listing.",
-    },
-    {
-      name: "Trade",
-      note: "For export-ready sellers. RFQs from global business buyers, three-day payouts, priority support.",
-    },
-  ];
-
   return (
     <main>
       {/* Hero */}
@@ -95,31 +80,6 @@ export default function SellPage() {
               <p className="text-body text-stone leading-relaxed max-w-prose">{p.body}</p>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* Tiers */}
-      <section className="bg-bone-d">
-        <div className="mx-auto max-w-[1080px] px-6 py-20 md:px-8 md:py-28">
-          <h2 className="font-serif text-display text-ink mb-4 leading-tight tracking-[-1px]">
-            Three tiers, one path.
-          </h2>
-          <p className="text-stone font-serif italic text-[18px] leading-relaxed mb-12 max-w-[620px]">
-            You start at New the moment your account is verified. You move up by selling well.
-          </p>
-          <div className="grid gap-6 md:grid-cols-3">
-            {tiers.map((t) => (
-              <div key={t.name} className="bg-paper border-mist rounded-[6px] border p-6 md:p-7">
-                <p className="text-label text-stone mb-2 uppercase tracking-[2px]">{t.name}</p>
-                <p className="text-body text-ink leading-relaxed">{t.note}</p>
-              </div>
-            ))}
-          </div>
-          <p className="text-body-sm text-stone mt-8 max-w-prose">
-            Tier movement is automatic — you don't apply, you earn it. Full commission breakdown
-            arrives in your seller dashboard the moment your account verifies, so the math is
-            visible before you list your first piece.
-          </p>
         </div>
       </section>
 
