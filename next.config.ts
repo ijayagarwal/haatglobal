@@ -69,6 +69,14 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
+      // Supabase custom domain — same storage, routed through auth.haatglobal.com.
+      // Storage URLs generated after NEXT_PUBLIC_SUPABASE_URL flipped will use
+      // this hostname; without it next/image rejects them at render time.
+      {
+        protocol: "https",
+        hostname: "auth.haatglobal.com",
+        pathname: "/storage/v1/object/public/**",
+      },
       { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
     ],
   },
