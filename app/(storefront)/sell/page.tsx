@@ -33,7 +33,7 @@ export default function SellPage() {
     },
     {
       title: "AI helps you list",
-      body: "Upload photos, type a few words, our listing creator drafts the title, description, HS code, and suggested price. You review and publish — under a minute, most of the time.",
+      body: "Upload photos, type a few words, our listing creator drafts the title, description, HS code, and suggested price. You review and publish — typically under a minute end-to-end.",
     },
   ];
 

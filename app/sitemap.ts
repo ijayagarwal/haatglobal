@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db/client";
-import { categories, collections, products, sellerStories } from "@/lib/db/schema";
+import { categories, collections, products, sellerStories, sellers } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
 
 /**
@@ -77,13 +77,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })
       .from(categories)
       .where(eq(categories.active, true)),
+    // Only surface seller stories that the seller has chosen to
+    // publish. Sellers can hide their story (storyPublished=false)
+    // and the public /sellers/[slug] page returns notFound in that
+    // case — leaking them via the sitemap would direct Google at
+    // dead URLs.
     db
       .select({
         slug: sellerStories.slug,
         updatedAt: sellerStories.storyUpdatedAt,
       })
       .from(sellerStories)
-      .where(isNotNull(sellerStories.slug)),
+      .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
+      .where(and(isNotNull(sellerStories.slug), eq(sellers.storyPublished, true))),
   ]);
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((r) => ({
