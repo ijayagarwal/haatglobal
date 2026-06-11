@@ -39,7 +39,7 @@ export default function AboutPage() {
         <p>
           {siteInfo.brandName} is the path, rebuilt: every seller verified, every price
           all-inclusive, every story told honestly. The buyer pays one number. The weaver gets paid
-          in INR, on time, with the platform handling the export plumbing.
+          in INR, on time, while we handle the export back-office.
         </p>
 
         <h2>What we won't do</h2>
@@ -56,10 +56,10 @@ export default function AboutPage() {
 
         <h2>The team</h2>
         <p>
-          I work with a small team spread across the globe — designers, engineers, an operations
-          partner in Jaipur, friends-of-the-project in textile clusters and craft towns who help us
-          find the right makers. We're small on purpose. The fewer people between a buyer's order
-          and a seller's payout, the better the marketplace.
+          We're a small team spread across the globe — designers, engineers, an operations partner
+          in Jaipur, and regional liaisons in textile clusters and craft towns who help us find the
+          right makers. Small on purpose. The fewer people between a buyer's order and a seller's
+          payout, the better the marketplace.
         </p>
 
         <h2>Where we are</h2>
@@ -67,14 +67,14 @@ export default function AboutPage() {
           Our primary office is in {siteInfo.address.city}, {siteInfo.address.state}. We chose
           Jaipur because it sits at the crossroads of craft and commerce — block-printers, hand-loom
           weavers, blue-pottery studios, and lapidaries, all within a morning's drive. If you're
-          ever in town, write to me. The chai is on us.
+          ever in town, we'd love to host you for a workshop tour.
         </p>
 
         <h2>What's next</h2>
         <p>
-          Right now we're building. Seller onboarding, the AI listing creator, the buyer browsing
-          experience, the payments and logistics rails. We'll go public when the marketplace is
-          honest end-to-end, not a moment before.
+          We're building in the open. Seller onboarding, the AI listing creator, the buyer browsing
+          experience, the payments and logistics rails — each piece tested before the next ships.
+          The marketplace opens fully when it's honest end-to-end, not a moment before.
         </p>
         <p>
           If you make beautiful things in India, or if you're a buyer who has had it with the

@@ -34,7 +34,7 @@ export function LanguagePicker({ tone = "ink" }: { tone?: "ink" | "inverse" }) {
           return (
             <option key={code} value={code} disabled={!l.enabled} className="text-ink">
               {l.label}
-              {l.enabled ? "" : ` · Phase ${l.phase}`}
+              {l.enabled ? "" : " · coming soon"}
             </option>
           );
         })}

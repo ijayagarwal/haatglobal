@@ -70,7 +70,8 @@ export const en = {
     },
   },
   footer: {
-    newsletterPrompt: "Receive the haat journal — a quiet edit every other Sunday. No promotions.",
+    newsletterPrompt:
+      "The haat journal — one editorial email every other Sunday. New makers, new pieces, the story behind each. No promotions.",
     subscribe: "Subscribe",
     madeInIndia: "Every product made in India. Shipping worldwide, with care.",
   },

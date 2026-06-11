@@ -10,7 +10,7 @@ const PILLARS = [
   {
     Icon: CheckCircle,
     title: "Every seller verified",
-    body: "KYC, GI Tag checks, and an Export Readiness Score on every listing. Trust is a hard gate, not a soft preference.",
+    body: "ID, business, and bank checks before a single listing goes live. GI Tag claims are stamped only when the official registry confirms them.",
   },
   {
     Icon: Tag,
@@ -20,7 +20,7 @@ const PILLARS = [
   {
     Icon: MapPin,
     title: "Made in India, by hand",
-    body: "Every product is made in India. No dropshipping, no foreign goods, no exceptions — just craft, sent to your city.",
+    body: "Every product is made in India. No dropshipping, no resold goods, no exceptions — just craft, sent to your city.",
   },
 ] as const;
 

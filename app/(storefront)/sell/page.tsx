@@ -21,40 +21,49 @@ export default function SellPage() {
   const pillars = [
     {
       title: "Reach 75+ countries",
-      body: "Buyers in the US, UK, EU, GCC, Canada, Australia and Singapore — discovering your work in English, Hindi, Arabic, French, German, and Spanish as we add bundles.",
+      body: "Buyers across the US, UK, EU, GCC, Canada, Australia and Singapore discover your work in their language and pay in their currency.",
     },
     {
-      title: "We handle the export plumbing",
-      body: "Duty calculation, customs paperwork, carrier booking, currency conversion, return handling. You pack the box. We move it.",
+      title: "We handle the export back-office",
+      body: "Duty calculation, customs paperwork, carrier booking, currency conversion, returns. You pack. We ship, clear, and deliver.",
     },
     {
       title: "Paid in INR, on schedule",
-      body: "Funds sit in escrow until delivery confirms. Payouts to your Indian bank in three to ten days depending on tier. Transparent commission. No surprise deductions.",
+      body: "Funds sit in escrow until the buyer confirms delivery. Payouts to your Indian bank: ten days for New sellers, seven for Verified, three for Trade. No surprise deductions.",
     },
     {
       title: "AI helps you list",
-      body: "Upload photos, type a few words, our listing creator drafts the title, description, HS code, and price band. You review and publish. Under a minute, most of the time.",
+      body: "Upload photos, type a few words, our listing creator drafts the title, description, HS code, and suggested price. You review and publish — under a minute, most of the time.",
     },
   ];
 
   const tiers = [
-    { name: "New", note: "Just verified. Your account is live." },
-    { name: "Verified", note: "After 5 successful orders + KYC complete." },
-    { name: "Trade", note: "For export-ready sellers. RFQs from global buyers." },
+    {
+      name: "New",
+      note: "Live the moment your account verifies. Standard payout in ten days.",
+    },
+    {
+      name: "Verified",
+      note: "Unlocks after five clean orders + GST/IEC on file. Payouts in seven days, sage-stamped trust badge on every listing.",
+    },
+    {
+      name: "Trade",
+      note: "For export-ready sellers. RFQs from global business buyers, three-day payouts, priority support.",
+    },
   ];
 
   return (
     <main>
       {/* Hero */}
       <section className="bg-bone-d">
-        <div className="mx-auto max-w-[1080px] px-6 py-20 md:px-8 md:py-32">
+        <div className="mx-auto max-w-[1080px] px-6 py-14 md:px-8 md:py-32">
           <p className="text-label text-stone mb-4 uppercase tracking-[2px]">
             Sell on {siteInfo.brandName}
           </p>
-          <h1 className="font-serif text-hero text-ink max-w-3xl leading-[0.95] tracking-[-2.5px] mb-8">
+          <h1 className="font-serif text-h1 md:text-hero text-ink max-w-3xl leading-[1.05] md:leading-[0.95] tracking-[-1px] md:tracking-[-2.5px] mb-6 md:mb-8">
             Your craft, in front of the world.
           </h1>
-          <p className="text-stone font-serif italic text-[22px] leading-relaxed max-w-[620px] mb-10">
+          <p className="text-stone font-serif italic text-[18px] md:text-[22px] leading-snug md:leading-relaxed max-w-[620px] mb-8 md:mb-10">
             A premium global marketplace for products made in India. Verified sellers. One honest
             price. Every story told well.
           </p>
@@ -107,8 +116,9 @@ export default function SellPage() {
             ))}
           </div>
           <p className="text-body-sm text-stone mt-8 max-w-prose">
-            A full pricing-and-tiers breakdown — payout schedules, commission rates, what unlocks at
-            each level — lands as we approach launch.
+            Tier movement is automatic — you don't apply, you earn it. Full commission breakdown
+            arrives in your seller dashboard the moment your account verifies, so the math is
+            visible before you list your first piece.
           </p>
         </div>
       </section>

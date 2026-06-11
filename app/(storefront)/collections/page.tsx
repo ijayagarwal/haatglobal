@@ -54,7 +54,27 @@ export default async function CollectionsIndexPage() {
       </header>
 
       {rows.length === 0 ? (
-        <p className="text-body text-stone">No collections published yet.</p>
+        <div className="border-mist bg-bone-d rounded-card border px-8 py-16 text-center">
+          <p className="font-serif text-h3 text-ink mb-3">The first edit is being curated.</p>
+          <p className="text-body text-stone mx-auto max-w-md leading-relaxed">
+            Our editorial team is finalising the launch collections — Diwali Edit, Wedding
+            Trousseau, and GI Treasures. They land soon.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-6">
+            <Link
+              href="/search"
+              className="text-body-sm text-ink underline underline-offset-4 hover:text-madder"
+            >
+              Browse the haat
+            </Link>
+            <Link
+              href="/c/handwoven-textiles"
+              className="text-body-sm text-stone hover:text-ink underline underline-offset-4"
+            >
+              Or start with handwoven textiles
+            </Link>
+          </div>
+        </div>
       ) : (
         <ul className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((c) => {
