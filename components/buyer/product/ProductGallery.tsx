@@ -84,8 +84,23 @@ export function ProductGallery({
         ))}
       </div>
 
-      {/* Mobile — horizontal scroll-snap carousel */}
-      <section className="relative md:hidden" aria-label={`${productTitle} — image gallery`}>
+      {/*
+       * Mobile — horizontal scroll-snap carousel.
+       *
+       * min-w-0 is load-bearing: ProductGallery renders as a fragment, so
+       * this <section> is a direct CSS Grid item of the product page's
+       * two-column grid. Without min-w-0 the grid item defaults to
+       * min-width:auto and expands to fit the carousel's intrinsic content
+       * width (N × 88vw of non-shrinking images), which blew the whole
+       * document out to several times the viewport width and collapsed the
+       * page into a narrow left strip on mobile. min-w-0 lets the item
+       * shrink to the track width; the inner overflow-x-auto then scrolls
+       * the images instead of stretching the document.
+       */}
+      <section
+        className="relative min-w-0 md:hidden"
+        aria-label={`${productTitle} — image gallery`}
+      >
         <div className="snap-x snap-mandatory -mx-6 flex w-full snap-always gap-2 overflow-x-auto px-6 pb-2">
           {photos.map((p, i) => (
             <button
