@@ -68,7 +68,17 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 
         <section>
           {page.items.length === 0 ? (
-            <EmptyResults query={query.q} clearAllHref={clearAllHref} />
+            <EmptyResults
+              query={query.q}
+              clearAllHref={clearAllHref}
+              hasFilters={
+                query.giOnly ||
+                query.priceMinInr !== null ||
+                query.priceMaxInr !== null ||
+                query.tiers.length > 0 ||
+                query.shipTo !== null
+              }
+            />
           ) : (
             <>
               <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
@@ -101,40 +111,84 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   );
 }
 
-function EmptyResults({ query, clearAllHref }: { query: string; clearAllHref: string }) {
+function EmptyResults({
+  query,
+  clearAllHref,
+  hasFilters,
+}: {
+  query: string;
+  clearAllHref: string;
+  hasFilters: boolean;
+}) {
+  // Three distinct empty states:
+  //   1. Query that returned nothing — "couldn't find X"
+  //   2. No query but filters are applied — "nothing matches those filters"
+  //   3. No query, no filters — the catalogue itself is empty (pre-seller-onboarding)
+  if (query) {
+    return (
+      <section className="border-mist rounded-card border bg-paper px-8 py-16 text-center">
+        <h3 className="font-serif text-h3 mb-3">This corner of the haat is quiet today.</h3>
+        <p className="text-body text-stone mx-auto mb-6 max-w-md leading-relaxed">
+          We couldn't find anything for &ldquo;{query}&rdquo; yet. Try a broader word, a category
+          name, or loosen the filters.
+        </p>
+        <BrowseLinks clearAllHref={clearAllHref} showClear />
+      </section>
+    );
+  }
+
+  if (hasFilters) {
+    return (
+      <section className="border-mist rounded-card border bg-paper px-8 py-16 text-center">
+        <h3 className="font-serif text-h3 mb-3">Nothing matches those filters.</h3>
+        <p className="text-body text-stone mx-auto mb-6 max-w-md leading-relaxed">
+          Loosen one or two, or clear them all to see what's there.
+        </p>
+        <BrowseLinks clearAllHref={clearAllHref} showClear />
+      </section>
+    );
+  }
+
   return (
     <section className="border-mist rounded-card border bg-paper px-8 py-16 text-center">
-      <h3 className="font-serif text-h3 mb-3">
-        {query ? "This corner of the haat is quiet today." : "Nothing matches those filters."}
-      </h3>
+      <h3 className="font-serif text-h3 mb-3">The haat is being prepared.</h3>
       <p className="text-body text-stone mx-auto mb-6 max-w-md leading-relaxed">
-        {query
-          ? `We couldn't find anything for “${query}” yet. Try a broader word, a category name, or loosen the filters.`
-          : "Loosen a filter or clear them all to see what's there."}
+        The first wave of verified sellers is onboarding now — their pieces start landing soon. In
+        the meantime, browse the categories or follow the journal so you're the first to see.
       </p>
-      <div className="flex flex-wrap items-center justify-center gap-4 text-body-sm">
-        <Link href={clearAllHref} className="text-ink underline underline-offset-4">
-          Clear all filters
-        </Link>
-        <span className="text-stone/40" aria-hidden>
-          ·
-        </span>
-        <Link
-          href="/c/handwoven-textiles"
-          className="text-stone hover:text-ink underline-offset-4 hover:underline"
-        >
-          Wander Handwoven Textiles
-        </Link>
-        <span className="text-stone/40" aria-hidden>
-          ·
-        </span>
-        <Link
-          href="/c/spice-flavour"
-          className="text-stone hover:text-ink underline-offset-4 hover:underline"
-        >
-          Wander Spice &amp; Flavour
-        </Link>
-      </div>
+      <BrowseLinks clearAllHref={clearAllHref} showClear={false} />
     </section>
+  );
+}
+
+function BrowseLinks({ clearAllHref, showClear }: { clearAllHref: string; showClear: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-4 text-body-sm">
+      {showClear && (
+        <>
+          <Link href={clearAllHref} className="text-ink underline underline-offset-4">
+            Clear all filters
+          </Link>
+          <span className="text-stone/40" aria-hidden>
+            ·
+          </span>
+        </>
+      )}
+      <Link
+        href="/c/handwoven-textiles"
+        className="text-stone hover:text-ink underline-offset-4 hover:underline"
+      >
+        Wander Handwoven Textiles
+      </Link>
+      <span className="text-stone/40" aria-hidden>
+        ·
+      </span>
+      <Link
+        href="/c/spice-flavour"
+        className="text-stone hover:text-ink underline-offset-4 hover:underline"
+      >
+        Wander Spice &amp; Flavour
+      </Link>
+    </div>
   );
 }

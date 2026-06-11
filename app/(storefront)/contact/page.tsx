@@ -69,7 +69,8 @@ export default function ContactPage() {
               </p>
             </address>
             <p className="text-body-sm text-stone mt-3">
-              Visiting? Drop a note first — we'll make sure someone's around with the chai ready.
+              Visiting? Email a day ahead so we can make sure someone's around to show you the
+              workshop and pour you a cup of tea.
             </p>
           </dd>
         </div>

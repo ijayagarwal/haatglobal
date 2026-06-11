@@ -24,16 +24,13 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
     <article className="mx-auto max-w-[720px] px-6 py-16 md:px-8 md:py-24">
       <div
         role="note"
-        className="border-amber/50 bg-amber-l/40 text-ink mb-12 rounded-[4px] border px-5 py-4 text-body-sm"
+        className="border-mist bg-bone-d/60 text-stone mb-12 rounded-[4px] border px-5 py-4 text-body-sm"
       >
-        <p className="font-semibold uppercase tracking-[1.5px] text-caption mb-1">
-          Draft — under legal review
-        </p>
         <p>
-          This page is a working draft, last touched on {siteInfo.legalDraftedOn}. The final version
-          will be reviewed by counsel before any public launch. If you have a question in the
-          meantime, write to{" "}
-          <a className="text-madder underline underline-offset-2" href={`mailto:${siteInfo.email}`}>
+          <span className="text-ink font-medium">Last updated {siteInfo.legalDraftedOn}.</span>{" "}
+          We're refining these policies with counsel as we approach full public launch. If you have
+          a specific question, write to{" "}
+          <a className="text-ink underline underline-offset-2" href={`mailto:${siteInfo.email}`}>
             {siteInfo.email}
           </a>
           .

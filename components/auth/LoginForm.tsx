@@ -76,9 +76,9 @@ export function LoginForm({ next = "/" }: { next?: string }) {
           <button
             type="button"
             onClick={() => setMode("magic")}
-            className="text-body-sm text-stone hover:text-ink text-center transition-colors"
+            className="text-body-sm text-stone hover:text-ink text-center transition-colors underline-offset-4 hover:underline"
           >
-            Email me a sign-in link instead
+            Forgot password? Email me a sign-in link instead.
           </button>
         </form>
       ) : (
