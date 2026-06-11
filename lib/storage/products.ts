@@ -82,10 +82,16 @@ export async function createProductPhotoUploadTicket(req: UploadRequest): Promis
     throw new Error(`Could not mint upload URL: ${error?.message ?? "unknown"}`);
   }
 
+  // The returned `path` must match the {sellerId}/{productId}/... shape
+  // that lib/storage/path-guard.ts isOwnedProductPhotoPath() validates.
+  // Including the bucket prefix here ("products/{sellerId}/...") caused
+  // every real seller's recordProductPhoto call to be rejected with
+  // "Invalid upload path" — the bug had been latent since P6.C059
+  // because seeded test data skipped this path entirely.
   return {
     signedUrl: data.signedUrl,
-    path: `${BUCKET}/${objectKey}`,
-    publicUrl: productPhotoPublicUrl(`${BUCKET}/${objectKey}`),
+    path: objectKey,
+    publicUrl: productPhotoPublicUrl(objectKey),
     token: data.token,
   };
 }
