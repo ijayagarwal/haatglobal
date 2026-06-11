@@ -71,12 +71,12 @@ export default async function SellerDashboardPage() {
           sub={subs.ordersThisWeek ?? undefined}
         />
         <MetricTile
-          value={formatCurrency(metrics.gmvThisMonthInr, "INR", { hideDecimals: true })}
+          value={formatCurrency(metrics.gmvThisMonthInr, "INR", { fromMinor: true })}
           label="GMV this month"
           sub={subs.gmvThisMonth ?? undefined}
         />
         <MetricTile
-          value={formatCurrency(metrics.pendingPayoutInr, "INR", { hideDecimals: true })}
+          value={formatCurrency(metrics.pendingPayoutInr, "INR", { fromMinor: true })}
           label="Pending payout"
           sub={subs.pendingPayout ?? undefined}
         />

@@ -83,7 +83,7 @@ export default async function WishlistPage() {
                 </h2>
                 <p className="text-body text-ink mt-1 font-serif">
                   {item.basePriceInr !== null
-                    ? formatCurrency(item.basePriceInr, "INR", { hideDecimals: true })
+                    ? formatCurrency(item.basePriceInr, "INR", { fromMinor: true })
                     : "—"}
                 </p>
 

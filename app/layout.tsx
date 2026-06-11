@@ -72,7 +72,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${fontVariables} h-full antialiased`}>
-      <body className="bg-bone text-ink font-sans flex min-h-full flex-col">
+      {/*
+       * overflow-x-clip on the body is the document-level guard against
+       * horizontal overflow on mobile. Critical choice: `clip`, NOT
+       * `hidden`. overflow-x:hidden forces overflow-y to `auto`, which
+       * turns the body into a scroll container and breaks every
+       * position:sticky descendant (the product purchase column sticks to
+       * the body instead of the viewport). overflow-x:clip changes
+       * nothing about overflow-y and creates no scroll container, so
+       * sticky keeps working while any stray horizontal overflow (a long
+       * unbroken token, a full-bleed carousel) is clipped at the viewport
+       * edge instead of stretching the whole document into a narrow strip.
+       * Page content still wraps correctly via min-w-0 / break-words on
+       * the flex + grid children — this is the safety net, not the
+       * primary mechanism.
+       */}
+      <body className="bg-bone text-ink font-sans flex min-h-full flex-col overflow-x-clip">
         {children}
         <CartHydrator />
         <Toaster />

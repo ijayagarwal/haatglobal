@@ -73,7 +73,7 @@ export function RecentOrdersTable({ rows }: { rows: RecentOrderRow[] }) {
                 </Td>
                 <Td className="text-stone">{row.itemsCount}</Td>
                 <Td className="text-ink font-mono">
-                  {formatCurrency(row.totalInr, "INR", { hideDecimals: true })}
+                  {formatCurrency(row.totalInr, "INR", { fromMinor: true })}
                 </Td>
                 <Td className="text-stone">{STATUS_LABEL[row.status]}</Td>
                 <Td>

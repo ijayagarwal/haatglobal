@@ -41,8 +41,10 @@ export function CartDrawer() {
   const closeDrawer = useCart((s) => s.closeDrawer);
   const items = useCart((s) => s.items);
 
+  // displayPriceInr is paise (snapshot of products.basePriceInr) — fromMinor
+  // keeps the mini-cart total honest (₹2,100, not ₹2,10,000).
   const total = items.reduce((sum, i) => sum + (i.displayPriceInr ?? 0) * i.quantity, 0);
-  const totalFormatted = formatCurrency(total, "INR", { hideDecimals: true });
+  const totalFormatted = formatCurrency(total, "INR", { fromMinor: true });
   const itemCount = items.reduce((n, i) => n + i.quantity, 0);
 
   return (
@@ -90,7 +92,7 @@ export function CartDrawer() {
                     <p className="text-body-sm text-stone mt-2">
                       {item.quantity} ×{" "}
                       {item.displayPriceInr !== undefined
-                        ? formatCurrency(item.displayPriceInr, "INR", { hideDecimals: true })
+                        ? formatCurrency(item.displayPriceInr, "INR", { fromMinor: true })
                         : "—"}
                     </p>
                   </div>

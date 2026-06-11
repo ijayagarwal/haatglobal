@@ -87,7 +87,9 @@ describe("Currency formatting via Intl", () => {
     ["USD", 4200, /\$\s?4,200\.00/],
     ["EUR", 4200, /4\.200,00\s?€/],
     ["GBP", 4200, /£4,200\.00/],
-    ["INR", 420000, /[₹]\s?4,20,000\.00/],
+    // INR hides decimals by default — Indian retail never quotes paise to a
+    // consumer (a price is ₹4,20,000, never ₹4,20,000.00).
+    ["INR", 420000, /[₹]\s?4,20,000(?!\.00)/],
     ["AED", 4200, /AED|د\.إ/],
     ["CAD", 4200, /CA\$|CAD|\$/],
     ["AUD", 4200, /A\$|AUD|\$/],
@@ -95,6 +97,12 @@ describe("Currency formatting via Intl", () => {
   ])("formatCurrency(%s) produces locale-correct output", (currency, amount, pattern) => {
     const out = formatCurrency(amount, currency);
     expect(out).toMatch(pattern);
+  });
+
+  it("INR omits decimals even without explicit hideDecimals", () => {
+    expect(formatCurrency(420_000, "INR")).not.toContain(".00");
+    // Other currencies keep their 2 decimals by default.
+    expect(formatCurrency(4200, "USD")).toContain(".00");
   });
 
   it("INR uses Indian lakh grouping (4,20,000 not 420,000)", () => {

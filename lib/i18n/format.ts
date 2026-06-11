@@ -15,18 +15,27 @@ type MoneyOpts = {
   fromMinor?: boolean;
   /** Override the formatting locale (defaults to the currency's canonical locale). */
   locale?: string;
-  /** Hide fraction digits (e.g. ₹4,200 vs ₹4,200.00). Default: show 2. */
+  /**
+   * Hide fraction digits (e.g. ₹4,200 vs ₹4,200.00).
+   *
+   * Default behaviour is currency-aware: INR always hides decimals (Indian
+   * retail never quotes paise to a consumer — a price is ₹2,100, never
+   * ₹2,100.00), every other currency shows 2 by default. Pass an explicit
+   * boolean to override either way.
+   */
   hideDecimals?: boolean;
 };
 
 export function formatCurrency(amount: number, currency: string, opts: MoneyOpts = {}): string {
   const value = opts.fromMinor ? amount / 100 : amount;
   const locale = opts.locale ?? CURRENCY_LOCALE[currency] ?? "en-US";
+  // INR defaults to no decimals; explicit hideDecimals always wins.
+  const hideDecimals = opts.hideDecimals ?? currency === "INR";
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    minimumFractionDigits: opts.hideDecimals ? 0 : 2,
-    maximumFractionDigits: opts.hideDecimals ? 0 : 2,
+    minimumFractionDigits: hideDecimals ? 0 : 2,
+    maximumFractionDigits: hideDecimals ? 0 : 2,
   }).format(value);
 }
 

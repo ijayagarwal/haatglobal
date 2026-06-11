@@ -56,9 +56,11 @@ export function ProductCard({
   priority?: boolean;
 }) {
   const href = `/products/${item.slug}`;
+  // basePriceInr is paise (minor units) — fromMinor divides by 100 so the
+  // card shows ₹2,100, not ₹2,10,000. INR decimals are hidden by default.
   const price =
     item.basePriceInr !== null
-      ? formatCurrency(item.basePriceInr, "INR", { hideDecimals: true })
+      ? formatCurrency(item.basePriceInr, "INR", { fromMinor: true })
       : null;
 
   return (

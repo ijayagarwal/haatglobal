@@ -227,7 +227,7 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                         <Td className="text-stone font-mono">{r.orderCount}</Td>
                         <Td className="text-ink font-mono">
                           {r.basePriceInr
-                            ? formatCurrency(r.basePriceInr, "INR", { hideDecimals: true })
+                            ? formatCurrency(r.basePriceInr, "INR", { fromMinor: true })
                             : "—"}
                         </Td>
                         <Td className="text-stone whitespace-nowrap">{formatDate(r.updatedAt)}</Td>
