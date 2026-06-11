@@ -70,12 +70,12 @@ function CollectionHero({ featured }: { featured: HeroCollection }) {
           />
         </>
       )}
-      <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
+      <div className="mx-auto w-full max-w-[1280px] px-6 py-12 md:px-8 md:py-24">
         <p className={`text-label mb-4 uppercase ${photoUrl ? "text-paper/80" : "text-stone"}`}>
           {featured.kicker ?? "Collection"}
         </p>
         <h1
-          className={`font-serif text-hero max-w-3xl leading-[0.95] tracking-[-3px] ${
+          className={`font-serif text-h1 md:text-hero max-w-3xl leading-[1.05] md:leading-[0.95] tracking-[-1px] md:tracking-[-3px] ${
             photoUrl ? "text-paper" : "text-ink"
           }`}
         >
@@ -83,14 +83,14 @@ function CollectionHero({ featured }: { featured: HeroCollection }) {
         </h1>
         {featured.introEn && (
           <p
-            className={`mt-6 max-w-xl font-serif text-[20px] italic line-clamp-3 ${
+            className={`mt-5 md:mt-6 max-w-xl font-serif text-[17px] md:text-[20px] italic line-clamp-3 leading-snug ${
               photoUrl ? "text-paper/90" : "text-stone"
             }`}
           >
             {featured.introEn}
           </p>
         )}
-        <div className="mt-8">
+        <div className="mt-7 md:mt-8">
           <Button asChild size="lg">
             <Link href={`/collections/${featured.slug}`}>Explore the collection</Link>
           </Button>
@@ -134,25 +134,25 @@ function ProductHero({ featured }: { featured: HeroProduct }) {
           />
         </>
       )}
-      <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
+      <div className="mx-auto w-full max-w-[1280px] px-6 py-12 md:px-8 md:py-24">
         <p className={`text-label mb-4 uppercase ${photoUrl ? "text-paper/80" : "text-stone"}`}>
           This week's feature
         </p>
         <h1
-          className={`font-serif text-hero max-w-3xl leading-[0.95] tracking-[-3px] ${
+          className={`font-serif text-h1 md:text-hero max-w-3xl leading-[1.05] md:leading-[0.95] tracking-[-1px] md:tracking-[-3px] ${
             photoUrl ? "text-paper" : "text-ink"
           }`}
         >
           {featured.titleEn}
         </h1>
         <p
-          className={`mt-6 max-w-xl font-serif text-[20px] italic ${
+          className={`mt-5 md:mt-6 max-w-xl font-serif text-[17px] md:text-[20px] italic leading-snug ${
             photoUrl ? "text-paper/90" : "text-stone"
           }`}
         >
           {subtitle}
         </p>
-        <div className="mt-8">
+        <div className="mt-7 md:mt-8">
           <Button asChild size="lg">
             <Link href={`/products/${featured.slug}`}>Bring this home</Link>
           </Button>
@@ -165,15 +165,16 @@ function ProductHero({ featured }: { featured: HeroProduct }) {
 function StaticHero() {
   return (
     <section className="bg-bone-d relative flex min-h-[60vh] items-end overflow-hidden">
-      <div className="mx-auto w-full max-w-[1280px] px-6 py-16 md:px-8 md:py-24">
+      <div className="mx-auto w-full max-w-[1280px] px-6 py-12 md:px-8 md:py-24">
         <p className="text-label text-stone mb-4 uppercase">Made in India</p>
-        <h1 className="font-serif text-hero text-ink max-w-3xl leading-[0.95] tracking-[-3px]">
+        <h1 className="font-serif text-h1 md:text-hero text-ink max-w-3xl leading-[1.05] md:leading-[0.95] tracking-[-1px] md:tracking-[-3px]">
           Stories woven by hand.
         </h1>
-        <p className="text-stone mt-6 max-w-xl font-serif text-[20px] italic">
-          A premium global marketplace that happens to specialise in India.
+        <p className="text-stone mt-5 md:mt-6 max-w-xl font-serif text-[17px] md:text-[20px] italic leading-snug">
+          A premium global marketplace for products made in India — verified sellers, honest prices,
+          stories you can trust.
         </p>
-        <div className="mt-8">
+        <div className="mt-7 md:mt-8">
           <Button asChild size="lg">
             <Link href="/c/handwoven-textiles">Browse the haat</Link>
           </Button>

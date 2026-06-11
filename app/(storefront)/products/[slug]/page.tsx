@@ -305,7 +305,7 @@ export default async function PublicProductPage({
   );
 
   return (
-    <article className="mx-auto max-w-[1280px] px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16">
+    <article className="mx-auto max-w-[1280px] overflow-x-hidden px-6 pt-8 pb-mobile-bar md:px-8 md:py-14 md:pb-16 md:overflow-x-visible">
       <script
         type="application/ld+json"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
@@ -320,7 +320,7 @@ export default async function PublicProductPage({
       )}
       <Breadcrumbs items={trail} />
 
-      <div className="grid gap-10 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">
         <ProductGallery photos={photos} productTitle={product.titleEn} />
 
         {/* Purchase column — sticky on desktop, stacked on mobile. */}
@@ -345,7 +345,13 @@ export default async function PublicProductPage({
             )}
           </p>
 
-          <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px] mb-5">
+          {/*
+           * Title sizing: text-h2 on mobile (~32px, fits one or two
+           * comfortable lines on a 360-414px viewport) → scales up to
+           * text-display on md+. Previously `text-display` everywhere
+           * made the title eat half the mobile screen.
+           */}
+          <h1 className="font-serif text-h2 md:text-display text-ink leading-[1.1] md:leading-[1.05] tracking-[-0.5px] md:tracking-[-1px] mb-4 md:mb-5">
             {product.titleEn}
           </h1>
 

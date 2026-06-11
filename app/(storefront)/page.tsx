@@ -32,7 +32,13 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero featuredCollection={data.heroCollection} featuredProduct={data.hero} />
+      {/*
+       * Hero — only featured collection or the static brand frame. The
+       * earlier "top-ERS GI product becomes the hero" fallback made the
+       * whole storefront read as a GI-only marketplace, which we aren't.
+       * GI Treasures lives further down as one section among many.
+       */}
+      <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
 
       <RecentlyViewedStrip
         items={recentlyViewed}
@@ -40,18 +46,11 @@ export default async function HomePage() {
         headline="Where you left off."
       />
 
-      <ProductRow
-        kicker="GI Treasures"
-        headline="Geographically protected. Honestly stamped."
-        caption="A handful of GI-certified pieces — the brass mark next to the price is the Indian government's, not ours."
-        items={data.giTreasures}
-        wishlistIds={wishlistIds}
-        isAuthenticated={isAuthenticated}
-        ctaHref="/collections/gi-treasures"
-        ctaLabel="All GI Treasures"
-        priorityCount={4}
-      />
-
+      {/*
+       * Categories lead so a first-time visitor sees the breadth of what
+       * haat sells (textiles, home, spice, jewellery, …) before any one
+       * curated cohort takes over the page.
+       */}
       <CategoryPortals />
 
       <ProductRow
@@ -63,11 +62,29 @@ export default async function HomePage() {
         isAuthenticated={isAuthenticated}
         ctaHref="/search"
         ctaLabel="Browse everything"
+        priorityCount={4}
       />
 
       <WhyHaat />
 
       <ArtisanStrip artisans={data.artisans} />
+
+      {/*
+       * GI Treasures is a curated cohort, not the lead. Position it after
+       * the brand value-prop + artisan strip so it reads as "and we also
+       * curate the rare, government-stamped pieces" rather than "this is
+       * a GI-only marketplace".
+       */}
+      <ProductRow
+        kicker="GI Treasures"
+        headline="Geographically protected. Honestly stamped."
+        caption="A curated cohort of GI-certified pieces — the brass mark next to the price is the Indian government's, not ours."
+        items={data.giTreasures}
+        wishlistIds={wishlistIds}
+        isAuthenticated={isAuthenticated}
+        ctaHref="/collections/gi-treasures"
+        ctaLabel="All GI Treasures"
+      />
     </>
   );
 }
