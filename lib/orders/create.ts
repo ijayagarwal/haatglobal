@@ -26,7 +26,7 @@
  * shipments.deliveredAt + 7d.
  */
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth/session";
 import { loadCartView } from "@/lib/cart/server-view";
@@ -38,6 +38,8 @@ import {
   escrowHolds,
   orderItems,
   orders,
+  products,
+  productVariants,
   type ShipToSnapshot,
   sellers,
   shipments,
@@ -83,10 +85,21 @@ export type CreateOrderResult =
         | "invalid_input"
         | "cart_empty"
         | "cart_unavailable"
+        | "out_of_stock"
         | "duplicate_payment"
         | "internal_error";
       message: string;
     };
+
+/** Thrown inside the order transaction when a guarded stock decrement
+ *  matches zero rows — rolls back every insert before the buyer gets a
+ *  confirmed order for a unit that no longer exists. */
+class OutOfStockError extends Error {
+  constructor(readonly productTitle: string) {
+    super(`out of stock: ${productTitle}`);
+    this.name = "OutOfStockError";
+  }
+}
 
 export async function createOrder(input: unknown): Promise<CreateOrderResult> {
   const parsed = inputSchema.safeParse(input);
@@ -175,6 +188,53 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         })),
       );
       await tx.insert(orderItems).values(itemRows);
+
+      // ---- Stock decrement, guarded. -----------------------------------
+      // The WHERE clause re-checks the quantity at write time, so two
+      // buyers racing for the last unit can't both win: the second
+      // UPDATE matches zero rows, we throw, and the whole transaction
+      // (order + items + shipments + escrow) rolls back before the
+      // buyer is charged a confirmed order.
+      for (const item of itemRows) {
+        if (item.variantId) {
+          const updated = await tx
+            .update(productVariants)
+            .set({ stock: sql`${productVariants.stock} - ${item.qty}` })
+            .where(
+              and(eq(productVariants.id, item.variantId), gte(productVariants.stock, item.qty)),
+            )
+            .returning({ id: productVariants.id });
+          if (updated.length === 0) {
+            throw new OutOfStockError(item.titleSnapshot);
+          }
+        } else {
+          // No-variant line: made-to-order and legacy NULL-stock listings
+          // are uncapped — skip. Finite-stock listings get the same
+          // guarded decrement as variants: zero rows updated means the
+          // last unit went to someone else mid-checkout.
+          const [p] = await tx
+            .select({ stockQty: products.stockQty, madeToOrder: products.madeToOrder })
+            .from(products)
+            .where(eq(products.id, item.productId))
+            .limit(1);
+          if (p && !p.madeToOrder && p.stockQty !== null) {
+            const updated = await tx
+              .update(products)
+              .set({ stockQty: sql`${products.stockQty} - ${item.qty}` })
+              .where(
+                and(
+                  eq(products.id, item.productId),
+                  isNotNull(products.stockQty),
+                  gte(products.stockQty, item.qty),
+                ),
+              )
+              .returning({ id: products.id });
+            if (updated.length === 0) {
+              throw new OutOfStockError(item.titleSnapshot);
+            }
+          }
+        }
+      }
 
       // shipments: one per per-seller bundle.
       const shipmentRows = view.bundles
@@ -291,6 +351,13 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
 
     return { ok: true, orderNumber, orderId: createdOrderId };
   } catch (err) {
+    if (err instanceof OutOfStockError) {
+      return {
+        ok: false,
+        reason: "out_of_stock",
+        message: `"${err.productTitle}" just sold out while you were checking out. Your card was not charged for a confirmed order — remove the item and try again.`,
+      };
+    }
     captureException(err, {
       tags: { area: "orders", action: "createOrder" },
       extra: { paymentIntentId: data.paymentIntentId },

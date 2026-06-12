@@ -60,6 +60,8 @@ export async function loadCartView(input: {
         status: products.status,
         titleEn: products.titleEn,
         basePriceInr: products.basePriceInr,
+        stockQty: products.stockQty,
+        madeToOrder: products.madeToOrder,
         weightG: products.weightG,
         hsCode: products.hsCode,
         sellerId: products.sellerId,
@@ -168,6 +170,18 @@ export async function loadCartView(input: {
       // Client requested a variant on a product that no longer has any —
       // charge the base price, clear the variant.
       variantIdOut = undefined;
+    }
+
+    // Product-level stock — no-variant listings with finite ready stock.
+    // NULL stockQty (legacy listings) and made-to-order never go stale.
+    if (
+      productVariantList.length === 0 &&
+      !product.madeToOrder &&
+      product.stockQty !== null &&
+      product.stockQty < l.qty
+    ) {
+      stale.push({ key, reason: "out_of_stock", title: product.titleEn });
+      continue;
     }
 
     const unitPriceInrMinor = (product.basePriceInr ?? 0) + variantPriceDelta;
