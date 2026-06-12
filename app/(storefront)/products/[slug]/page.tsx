@@ -245,6 +245,13 @@ export default async function PublicProductPage({
     : null;
   const isAuthenticated = profile !== null;
   const initialSaved = wishlistIds.has(product.id);
+  // No-variant products with finite ready stock at 0 are sold out. NULL
+  // stockQty (legacy listings) and made-to-order pieces never sell out.
+  const productSoldOut =
+    variants.length === 0 &&
+    !product.madeToOrder &&
+    product.stockQty !== null &&
+    product.stockQty <= 0;
   const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
   const primaryPhotoUrl = photos[0]?.url ?? null;
@@ -426,7 +433,13 @@ export default async function PublicProductPage({
               variants={variants}
               initialSaved={initialSaved}
               isAuthenticated={isAuthenticated}
+              productSoldOut={productSoldOut}
             />
+            {product.madeToOrder && (
+              <p className="text-caption text-stone mt-3">
+                Made to order — crafted after you order, no stock limit.
+              </p>
+            )}
           </div>
 
           <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
@@ -493,6 +506,7 @@ export default async function PublicProductPage({
         primaryPhotoUrl={primaryPhotoUrl}
         formattedPrice={formattedMobileBarPrice}
         hasVariants={variants.length > 0}
+        soldOut={productSoldOut}
       />
     </article>
   );

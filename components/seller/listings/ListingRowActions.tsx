@@ -13,7 +13,12 @@
  */
 
 import Link from "next/link";
-import { archiveProduct, duplicateProduct, unarchiveProduct } from "@/lib/seller/listings-actions";
+import {
+  archiveProduct,
+  deleteProduct,
+  duplicateProduct,
+  unarchiveProduct,
+} from "@/lib/seller/listings-actions";
 
 export type ListingRowStatus = "draft" | "review" | "published" | "archived";
 
@@ -91,6 +96,30 @@ export function ListingRowActions({
           </button>
         </form>
       )}
+
+      {/* Permanent delete — native confirm() guards the destructive step;
+          past orders survive (order lines snapshot title + price, and the
+          FK is ON DELETE SET NULL). */}
+      <form
+        action={deleteProduct}
+        onSubmit={(e) => {
+          if (
+            !window.confirm(
+              "Delete this listing permanently? Photos and variants are removed too. Past orders are not affected. This cannot be undone.",
+            )
+          ) {
+            e.preventDefault();
+          }
+        }}
+      >
+        <input type="hidden" name="productId" value={productId} />
+        <button
+          type="submit"
+          className="text-brick/80 hover:text-brick text-body-sm underline-offset-4 hover:underline"
+        >
+          Delete
+        </button>
+      </form>
     </div>
   );
 }

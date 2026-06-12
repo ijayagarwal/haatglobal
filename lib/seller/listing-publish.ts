@@ -25,7 +25,7 @@ import { redirect } from "next/navigation";
 import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { products, sellers } from "@/lib/db/schema";
+import { products, productVariants, sellers } from "@/lib/db/schema";
 import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
@@ -72,6 +72,7 @@ function readEdits(formData: FormData) {
     const v = formData.get(k);
     return typeof v === "string" ? v : "";
   };
+  const stockQtyRaw = str("stockQty");
   return saveListingEditsSchema.safeParse({
     productId: str("productId"),
     titleEn: str("titleEn"),
@@ -83,7 +84,20 @@ function readEdits(formData: FormData) {
     heightCm: str("heightCm"),
     basePriceInr: str("basePriceInr"),
     categorySlug: str("categorySlug"),
+    availability: str("availability") || "stock",
+    stockQty: stockQtyRaw === "" ? undefined : stockQtyRaw,
   });
+}
+
+/** Inventory columns derived from the availability radio + qty input. */
+function inventoryColumns(parsed: { availability: "stock" | "made_to_order"; stockQty?: number }): {
+  madeToOrder: boolean;
+  stockQty: number | null;
+} {
+  if (parsed.availability === "made_to_order") {
+    return { madeToOrder: true, stockQty: null };
+  }
+  return { madeToOrder: false, stockQty: parsed.stockQty ?? null };
 }
 
 /**
@@ -140,6 +154,7 @@ export async function saveListingEdits(
       heightCm: parsed.data.heightCm,
       basePriceInr: parsed.data.basePriceInr * 100,
       ...(categoryId ? { categoryId } : {}),
+      ...inventoryColumns(parsed.data),
     })
     .where(eq(products.id, owned.productId));
 
@@ -238,6 +253,23 @@ export async function publishListing(
     return { ok: false, fieldErrors: { categorySlug: "Pick a category from the list." } };
   }
 
+  // Inventory gate — a published listing must be buyable: made to order,
+  // ready stock of at least 1, OR variants (which carry their own stock).
+  const inventory = inventoryColumns(parsed.data);
+  const variantCount = await db
+    .select({ id: productVariants.id })
+    .from(productVariants)
+    .where(eq(productVariants.productId, owned.productId))
+    .limit(1);
+  if (variantCount.length === 0 && !inventory.madeToOrder && (inventory.stockQty ?? 0) < 1) {
+    return {
+      ok: false,
+      fieldErrors: {
+        stockQty: "Enter how many are ready to ship — or mark the piece made to order.",
+      },
+    };
+  }
+
   await db
     .update(products)
     .set({
@@ -250,6 +282,7 @@ export async function publishListing(
       heightCm: parsed.data.heightCm,
       basePriceInr: basePriceInrPaise,
       ...(categoryId ? { categoryId } : {}),
+      ...inventory,
       slug,
       status: "published",
       publishedAt: new Date(),

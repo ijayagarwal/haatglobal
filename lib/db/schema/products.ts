@@ -65,6 +65,16 @@ export const products = pgTable(
     // are computed by the landed-cost calculator at request time (P3.C031).
     basePriceInr: bigint("base_price_inr", { mode: "number" }),
 
+    // Inventory — product-level stock for no-variant listings. Products
+    // WITH variants track stock per-variant (product_variants.stock);
+    // this column is ignored for them. NULL means "not set yet" (legacy
+    // drafts); publish requires either madeToOrder, a stockQty >= 1, or
+    // at least one variant.
+    stockQty: integer("stock_qty"),
+    // Made-to-order pieces have no finite stock — each order is crafted
+    // on demand. Mutually exclusive with stockQty in the editor.
+    madeToOrder: boolean("made_to_order").notNull().default(false),
+
     // Trust + certification
     giTagCertified: boolean("gi_tag_certified").notNull().default(false),
     giTagRegion: text("gi_tag_region"),

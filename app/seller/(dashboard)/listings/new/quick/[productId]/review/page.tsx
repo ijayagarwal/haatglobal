@@ -54,6 +54,8 @@ export default async function ReviewStepPage({
       widthCm: products.widthCm,
       heightCm: products.heightCm,
       basePriceInr: products.basePriceInr,
+      stockQty: products.stockQty,
+      madeToOrder: products.madeToOrder,
       categoryId: products.categoryId,
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       flaggedReasons: products.flaggedReasons,
@@ -163,6 +165,9 @@ export default async function ReviewStepPage({
           // paise straight through 100×'d the price on every re-save.
           basePriceInr: row.basePriceInr ? Math.round(row.basePriceInr / 100) : 0,
           categorySlug,
+          stockQty: row.stockQty,
+          madeToOrder: row.madeToOrder,
+          hasVariants: variantRows.length > 0,
           priceMinUsd: row.aiMetadata?.priceMinUsd,
           priceMaxUsd: row.aiMetadata?.priceMaxUsd,
           searchTags: row.aiMetadata?.searchTags,

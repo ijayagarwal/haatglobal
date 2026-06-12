@@ -35,6 +35,7 @@ export function MobileBuyBar({
   primaryPhotoUrl,
   formattedPrice,
   hasVariants,
+  soldOut = false,
 }: {
   productId: string;
   sellerId: string;
@@ -44,11 +45,14 @@ export function MobileBuyBar({
   primaryPhotoUrl: string | null;
   formattedPrice: string;
   hasVariants: boolean;
+  /** No-variant product with ready stock at 0 — the bar disables. */
+  soldOut?: boolean;
 }) {
   const add = useCart((s) => s.add);
   const remove = useCart((s) => s.remove);
 
   function onBuy() {
+    if (soldOut) return;
     if (hasVariants) {
       // Scroll up to the variant picker; the desktop column collapses to
       // single-column below md so the picker is just up the page.
@@ -86,9 +90,9 @@ export function MobileBuyBar({
           </p>
           <p className="font-serif text-h4 text-ink leading-none">{formattedPrice}</p>
         </div>
-        <Button variant="primary-ink" size="md" onClick={onBuy}>
+        <Button variant="primary-ink" size="md" onClick={onBuy} disabled={soldOut}>
           <ShoppingBagOpen size={18} weight="light" />
-          {hasVariants ? "Pick a variant" : "Bring home"}
+          {soldOut ? "Sold out" : hasVariants ? "Pick a variant" : "Bring home"}
         </Button>
       </div>
     </section>

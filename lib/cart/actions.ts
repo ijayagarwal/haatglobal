@@ -52,7 +52,12 @@ export async function addToCart(input: unknown): Promise<AddToCartResult> {
 
   // 1. Product must exist + be published.
   const [product] = await db
-    .select({ id: products.id, status: products.status })
+    .select({
+      id: products.id,
+      status: products.status,
+      stockQty: products.stockQty,
+      madeToOrder: products.madeToOrder,
+    })
     .from(products)
     .where(eq(products.id, productId))
     .limit(1);
@@ -76,6 +81,11 @@ export async function addToCart(input: unknown): Promise<AddToCartResult> {
     if (!v) return { ok: false, reason: "unavailable" };
     if (!v.available) return { ok: false, reason: "unavailable" };
     if (v.stock < quantity) return { ok: false, reason: "out_of_stock" };
+  } else if (!product.madeToOrder && product.stockQty !== null && product.stockQty < quantity) {
+    // No-variant product with finite stock — same hard gate the variants
+    // get. NULL stockQty (legacy listings published before the inventory
+    // column landed) stays purchasable; made-to-order is never stock-capped.
+    return { ok: false, reason: "out_of_stock" };
   }
 
   // 3. Mirror into the signed-in buyer's server cart. Anonymous → skip.

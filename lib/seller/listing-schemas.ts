@@ -61,5 +61,16 @@ export const saveListingEditsSchema = z.object({
     .max(64)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
+  // Availability — every listing is either ready stock (with a quantity)
+  // or made to order. Products with variants track stock per-variant and
+  // the editor hides this section for them; the publish action is the
+  // authoritative gate.
+  availability: z.enum(["stock", "made_to_order"]).default("stock"),
+  stockQty: z.coerce
+    .number()
+    .int("Whole units only.")
+    .min(0, "Stock can't be negative.")
+    .max(1_000_000)
+    .optional(),
 });
 export type SaveListingEditsInput = z.infer<typeof saveListingEditsSchema>;

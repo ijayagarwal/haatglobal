@@ -49,11 +49,14 @@ export function BuyActions({
   variants,
   initialSaved,
   isAuthenticated,
+  productSoldOut = false,
 }: {
   snapshot: Snapshot;
   variants: VariantOption[];
   initialSaved: boolean;
   isAuthenticated: boolean;
+  /** No-variant product with ready stock at 0 — page computes server-side. */
+  productSoldOut?: boolean;
 }) {
   const add = useCart((s) => s.add);
   const remove = useCart((s) => s.remove);
@@ -63,9 +66,9 @@ export function BuyActions({
   const hasVariants = variants.length > 0;
   const resolved = hasVariants ? resolveVariant(variants, selected) : null;
   const variantSoldOut = resolved !== null && (!resolved.available || resolved.stock <= 0);
-  // Disabled while the variant picker isn't fully answered or while the
-  // resolved variant is unfulfillable.
-  const buyDisabled = hasVariants && (resolved === null || variantSoldOut);
+  // Disabled while the variant picker isn't fully answered, the resolved
+  // variant is unfulfillable, or the whole no-variant product is sold out.
+  const buyDisabled = productSoldOut || (hasVariants && (resolved === null || variantSoldOut));
 
   const effectivePriceInr =
     snapshot.basePriceInr !== null && resolved?.priceDeltaInr
@@ -101,11 +104,12 @@ export function BuyActions({
     });
   }
 
-  const primaryLabel = variantSoldOut
-    ? "Sold out"
-    : hasVariants && resolved === null
-      ? "Pick a variant"
-      : "Bring this home";
+  const primaryLabel =
+    productSoldOut || variantSoldOut
+      ? "Sold out"
+      : hasVariants && resolved === null
+        ? "Pick a variant"
+        : "Bring this home";
 
   return (
     <div className="flex flex-col gap-5">

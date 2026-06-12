@@ -44,6 +44,12 @@ export type ListingReviewDefaults = {
   /** RUPEES (major units) — the page converts from the paise the DB stores. */
   basePriceInr: number;
   categorySlug?: string;
+  /** Product-level stock; null = not set yet. */
+  stockQty?: number | null;
+  madeToOrder?: boolean;
+  /** True when the product has variants — they carry their own stock, so
+   *  the product-level availability section hides. */
+  hasVariants?: boolean;
   priceMinUsd?: number;
   priceMaxUsd?: number;
   searchTags?: string[];
@@ -72,6 +78,9 @@ export function ListingReviewForm({
   const [title, setTitle] = useState(defaults.titleEn);
   const [description, setDescription] = useState(defaults.descriptionEn);
   const [priceInr, setPriceInr] = useState(defaults.basePriceInr);
+  const [availability, setAvailability] = useState<"stock" | "made_to_order">(
+    defaults.madeToOrder ? "made_to_order" : "stock",
+  );
 
   function onSubmitSave(formData: FormData) {
     startTransition(async () => {
@@ -206,6 +215,68 @@ export function ListingReviewForm({
           )}
           <FieldError message={state.fieldErrors?.basePriceInr} />
         </div>
+
+        {/* Availability — hidden when variants exist (they carry their own
+            per-variant stock in the Variants & inventory section below). */}
+        {!defaults.hasVariants && (
+          <fieldset className="border-mist rounded-xs border p-4">
+            <legend className="text-label text-stone px-1 uppercase tracking-[1.5px]">
+              Availability
+            </legend>
+            <div className="flex flex-col gap-3">
+              <label className="text-body text-ink flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="radio"
+                  name="availability"
+                  value="stock"
+                  checked={availability === "stock"}
+                  onChange={() => setAvailability("stock")}
+                  className="mt-1"
+                />
+                <span>
+                  Ready stock
+                  <span className="text-body-sm text-stone block">
+                    You have finished pieces on the shelf, ready to pack.
+                  </span>
+                </span>
+              </label>
+              {availability === "stock" && (
+                <div className="ms-7 max-w-[200px]">
+                  <Label htmlFor="stockQty" required>
+                    Quantity in stock
+                  </Label>
+                  <Input
+                    id="stockQty"
+                    name="stockQty"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    defaultValue={defaults.stockQty ?? ""}
+                    placeholder="e.g. 12"
+                    className="font-mono"
+                  />
+                  <FieldError message={state.fieldErrors?.stockQty} />
+                </div>
+              )}
+              <label className="text-body text-ink flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="radio"
+                  name="availability"
+                  value="made_to_order"
+                  checked={availability === "made_to_order"}
+                  onChange={() => setAvailability("made_to_order")}
+                  className="mt-1"
+                />
+                <span>
+                  Made to order
+                  <span className="text-body-sm text-stone block">
+                    Each piece is crafted after the order lands — no stock limit.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <div>

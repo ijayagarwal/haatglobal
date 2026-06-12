@@ -23,7 +23,8 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { products, sellers } from "@/lib/db/schema";
+import { productMedia, products, sellers } from "@/lib/db/schema";
+import { deleteProductPhoto } from "@/lib/storage/products";
 import { recordProductEvent } from "./audit";
 
 async function loadOwned(productId: string) {
@@ -93,6 +94,50 @@ export async function unarchiveProduct(formData: FormData): Promise<void> {
   }).catch((e) => console.error("audit log failed for product.unarchived", e));
 
   redirect("/seller/listings?status=draft");
+}
+
+/**
+ * Permanently delete a listing.
+ *
+ * Hard delete is safe for order history: order_items.productId is
+ * ON DELETE SET NULL and every order line carries its own snapshot
+ * (title, price) — past orders keep rendering. product_media and
+ * product_variants cascade with the row.
+ *
+ * Storage objects are removed best-effort AFTER the row delete — an
+ * orphaned photo in the bucket is harmless; a product row pointing at
+ * deleted photos is not. The audit event is written BEFORE the delete
+ * because audit rows reference the product id.
+ */
+export async function deleteProduct(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "");
+  if (!productId) redirect("/seller/listings");
+  const { profile, row } = await loadOwned(productId);
+  if (!row) redirect("/seller/listings");
+
+  const media = await db
+    .select({ storagePath: productMedia.storagePath })
+    .from(productMedia)
+    .where(eq(productMedia.productId, row.productId));
+
+  await recordProductEvent({
+    actorId: profile.id,
+    productId: row.productId,
+    action: "product.deleted",
+    payload: { titleEn: row.titleEn },
+  }).catch((e) => console.error("audit log failed for product.deleted", e));
+
+  await db.delete(products).where(eq(products.id, row.productId));
+
+  for (const m of media) {
+    try {
+      await deleteProductPhoto(m.storagePath);
+    } catch (e) {
+      console.error("storage cleanup failed after product delete", m.storagePath, e);
+    }
+  }
+
+  redirect("/seller/listings");
 }
 
 /**
