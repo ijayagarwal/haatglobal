@@ -60,7 +60,12 @@ export function ArtisanCard({ input }: { input: ArtisanCardInput }) {
             className="object-cover"
           />
         ) : (
-          <div className="bg-bone-d flex h-full w-full items-center justify-center px-6 text-center">
+          // No portrait yet — a serif monogram on the bone tint so the
+          // slot reads as a deliberate plate, not a broken image.
+          <div className="bg-bone-d flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
+            <span aria-hidden className="font-serif text-stone/60 text-[72px] leading-none">
+              {input.sellerName.charAt(0).toUpperCase()}
+            </span>
             <span className="text-stone text-caption uppercase tracking-[1.5px]">
               {input.sellerCraft ?? "Maker"}
             </span>

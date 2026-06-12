@@ -44,6 +44,7 @@ import {
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { storyPublicUrl } from "@/lib/storage/story";
 import { recordProductView } from "@/lib/view-history/record";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
@@ -248,12 +249,15 @@ export default async function PublicProductPage({
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
   const primaryPhotoUrl = photos[0]?.url ?? null;
   const workshopPortraitPath = row.sellerWorkshopPhotos?.[0]?.path ?? null;
-  // Workshop photos go via the story bucket. If they end up under a known
-  // path prefix (seed/story/... etc) we render the synthetic external URL
-  // as-is; production uploads go through Supabase Storage public URLs and
-  // already carry an HTTP(S) prefix.
-  const portraitUrl =
-    workshopPortraitPath && /^https?:\/\//.test(workshopPortraitPath) ? workshopPortraitPath : null;
+  // Workshop photos store Supabase Storage PATHS (story/{sellerId}/...),
+  // not URLs — convert via storyPublicUrl. Seed data carried full http(s)
+  // URLs, which is why the old http-only check appeared to work in dev
+  // but rendered every real seller's portrait blank in production.
+  const portraitUrl = workshopPortraitPath
+    ? /^https?:\/\//.test(workshopPortraitPath)
+      ? workshopPortraitPath
+      : storyPublicUrl(workshopPortraitPath)
+    : null;
 
   // Mobile bottom bar always shows *a* price — landed total when we have a
   // good quote, fall back to the INR list price otherwise.

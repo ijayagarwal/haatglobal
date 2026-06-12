@@ -10,6 +10,7 @@ import { getProfile } from "@/lib/auth/session";
 import { findSellerProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
+import { resolveCurrency } from "@/lib/preferences/currency";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { isStoryFresh } from "@/lib/seller/story-freshness";
 import { siteInfo } from "@/lib/site-info";
@@ -87,9 +88,10 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
 
   // Catalogue grid — every published piece by this seller, plus the
   // viewer's wishlist state so the heart renders correctly on each card.
-  const [sellerProducts, profile] = await Promise.all([
+  const [sellerProducts, profile, displayCurrency] = await Promise.all([
     findSellerProducts(seller.id, 12),
     getProfile(),
+    resolveCurrency(),
   ]);
   const wishlistIds = await getWishlistProductIds(profile?.id ?? null);
 
@@ -225,6 +227,7 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
                     item={item}
                     initialSaved={wishlistIds.has(item.id)}
                     isAuthenticated={profile !== null}
+                    displayCurrency={displayCurrency}
                   />
                 </li>
               ))}

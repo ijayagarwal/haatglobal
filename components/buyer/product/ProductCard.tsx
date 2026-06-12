@@ -5,6 +5,8 @@ import { GITagStamp } from "@/components/brand/GITagStamp";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import type { Product } from "@/lib/db/schema";
+import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
+import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 
@@ -44,6 +46,7 @@ export function ProductCard({
   initialSaved = false,
   isAuthenticated = false,
   priority = false,
+  displayCurrency = "INR",
 }: {
   item: ProductCardItem;
   initialSaved?: boolean;
@@ -54,13 +57,24 @@ export function ProductCard({
    * Default false → lazy load.
    */
   priority?: boolean;
+  /**
+   * Buyer's chosen currency (from the nav picker). The card converts the
+   * INR list price at the current FX snapshot so a USD buyer browsing the
+   * homepage sees "$25" rather than "₹2,100". Defaults to INR for callers
+   * that haven't resolved a preference.
+   */
+  displayCurrency?: Currency;
 }) {
   const href = `/products/${item.slug}`;
-  // basePriceInr is paise (minor units) — fromMinor divides by 100 so the
-  // card shows ₹2,100, not ₹2,10,000. INR decimals are hidden by default.
+  // basePriceInr is paise (minor units). Convert to the buyer's currency
+  // at the static FX snapshot, then format — fromMinor divides by 100.
   const price =
     item.basePriceInr !== null
-      ? formatCurrency(item.basePriceInr, "INR", { fromMinor: true })
+      ? formatCurrency(
+          convertInrMinor(item.basePriceInr, displayCurrency, staticFxSnapshot()),
+          displayCurrency,
+          { fromMinor: true },
+        )
       : null;
 
   return (

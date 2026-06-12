@@ -1,18 +1,31 @@
 "use client";
 
 /**
- * <ShareButton /> — copy URL + QR-code modal (Spec §7.3).
+ * <ShareButton /> — share sheet for a product listing (Spec §7.3).
  *
- * The QR encodes the public product URL. Copy-to-clipboard falls back to a
- * select-all on browsers without navigator.clipboard.writeText (older Safari).
- * QR code itself is rendered via qrcode.react.
+ * Three layers, most-capable first:
+ *   1. Native share (navigator.share) — on mobile this opens the OS share
+ *      sheet, which includes Instagram, WhatsApp, SMS, and every app the
+ *      buyer has installed. Rendered as the primary action when supported.
+ *   2. Per-network share links — WhatsApp, Telegram, X, Facebook, Email.
+ *      Plain intent URLs, no SDKs, open in a new tab/app.
+ *   3. Copy link + QR code — the universal fallbacks.
  *
- * Modal is a Radix Dialog wrapper.
+ * Instagram note: Instagram has no web share-intent URL — sharing into IG
+ * is only possible through the OS share sheet (layer 1) on mobile.
  */
 
-import { Link as LinkIcon, QrCode } from "@phosphor-icons/react/dist/ssr";
+import {
+  EnvelopeSimple,
+  Export,
+  FacebookLogo,
+  Link as LinkIcon,
+  TelegramLogo,
+  WhatsappLogo,
+  XLogo,
+} from "@phosphor-icons/react/dist/ssr";
 import { QRCodeSVG } from "qrcode.react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   Dialog,
@@ -24,6 +37,53 @@ import {
 
 export function ShareButton({ url, title }: { url: string; title: string }) {
   const [copied, setCopied] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+
+  // navigator.share only exists in secure contexts on supporting browsers;
+  // detect after mount so SSR and the first client render agree.
+  useEffect(() => {
+    setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+  }, []);
+
+  const shareText = `${title} — on haat`;
+  const encodedUrl = encodeURIComponent(url);
+  const encodedText = encodeURIComponent(shareText);
+
+  const networks: Array<{ label: string; href: string; Icon: typeof WhatsappLogo }> = [
+    {
+      label: "WhatsApp",
+      href: `https://wa.me/?text=${encodedText}%0A${encodedUrl}`,
+      Icon: WhatsappLogo,
+    },
+    {
+      label: "Telegram",
+      href: `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`,
+      Icon: TelegramLogo,
+    },
+    {
+      label: "X",
+      href: `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`,
+      Icon: XLogo,
+    },
+    {
+      label: "Facebook",
+      href: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+      Icon: FacebookLogo,
+    },
+    {
+      label: "Email",
+      href: `mailto:?subject=${encodedText}&body=${encodedText}%0A%0A${encodedUrl}`,
+      Icon: EnvelopeSimple,
+    },
+  ];
+
+  async function nativeShare() {
+    try {
+      await navigator.share({ title: shareText, url });
+    } catch {
+      // Buyer dismissed the sheet — not an error.
+    }
+  }
 
   async function copy() {
     try {
@@ -41,7 +101,7 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="secondary" size="md">
-          <QrCode size={18} weight="regular" />
+          <Export size={18} weight="regular" />
           Share
         </Button>
       </DialogTrigger>
@@ -49,8 +109,29 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
         <DialogTitle className="font-serif text-h3">Share this product</DialogTitle>
         <p className="text-body-sm text-stone mt-1">{title}</p>
 
-        <div className="border-mist mt-6 flex justify-center rounded-card border bg-paper p-6">
-          <QRCodeSVG value={url} size={224} level="M" fgColor="#14110C" bgColor="#FFFFFF" />
+        {canNativeShare && (
+          <Button type="button" fullWidth className="mt-5" onClick={nativeShare}>
+            <Export size={18} weight="regular" />
+            Share via your apps
+          </Button>
+        )}
+
+        {/* Network grid — WhatsApp leads (dominant in the seller + diaspora
+            audience), then Telegram, X, Facebook, Email. */}
+        <div className="mt-5 grid grid-cols-5 gap-2">
+          {networks.map(({ label, href, Icon }) => (
+            <a
+              key={label}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Share on ${label}`}
+              className="border-mist hover:bg-bone-d text-ink flex flex-col items-center gap-1.5 rounded-card border px-1 py-3 transition-colors"
+            >
+              <Icon size={22} weight="regular" aria-hidden />
+              <span className="text-[10px] leading-none">{label}</span>
+            </a>
+          ))}
         </div>
 
         <div className="border-mist mt-5 flex items-stretch overflow-hidden rounded-card border">
@@ -66,6 +147,15 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
+
+        <details className="group mt-5">
+          <summary className="text-body-sm text-stone hover:text-ink cursor-pointer list-none underline-offset-4 hover:underline">
+            Show QR code
+          </summary>
+          <div className="border-mist mt-3 flex justify-center rounded-card border bg-paper p-6">
+            <QRCodeSVG value={url} size={200} level="M" fgColor="#14110C" bgColor="#FFFFFF" />
+          </div>
+        </details>
 
         <div className="mt-6 flex justify-end">
           <DialogClose asChild>

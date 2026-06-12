@@ -36,6 +36,16 @@ const SNAPSHOT: FxRateSnapshot = {
   source: "mock",
 };
 
+/**
+ * Synchronous access to the current rate sheet — for render paths
+ * (product cards) that can't await the provider. When a realtime FX
+ * provider lands, this becomes a read of its last-cached snapshot;
+ * callers don't change.
+ */
+export function staticFxSnapshot(): FxRateSnapshot {
+  return SNAPSHOT;
+}
+
 export class HardcodedFxProvider implements FxProvider {
   async getRates(): Promise<FxRateSnapshot> {
     return SNAPSHOT;

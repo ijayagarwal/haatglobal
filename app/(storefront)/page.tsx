@@ -6,6 +6,7 @@ import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip
 import { WhyHaat } from "@/components/buyer/home/WhyHaat";
 import { getProfile } from "@/lib/auth/session";
 import { loadHomepageData } from "@/lib/buyer/homepage";
+import { resolveCurrency } from "@/lib/preferences/currency";
 import { loadRecentlyViewedForHome } from "@/lib/view-history/read";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
@@ -23,10 +24,11 @@ import { getWishlistProductIds } from "@/lib/wishlist/query";
  */
 export default async function HomePage() {
   const profile = await getProfile();
-  const [data, wishlistIds, recentlyViewed] = await Promise.all([
+  const [data, wishlistIds, recentlyViewed, currency] = await Promise.all([
     loadHomepageData(),
     getWishlistProductIds(profile?.id ?? null),
     profile ? loadRecentlyViewedForHome(profile.id) : Promise.resolve([]),
+    resolveCurrency(),
   ]);
   const isAuthenticated = profile !== null;
 
@@ -63,6 +65,7 @@ export default async function HomePage() {
         ctaHref="/search"
         ctaLabel="Browse everything"
         priorityCount={4}
+        displayCurrency={currency}
       />
 
       <WhyHaat />
@@ -84,6 +87,7 @@ export default async function HomePage() {
         isAuthenticated={isAuthenticated}
         ctaHref="/collections/gi-treasures"
         ctaLabel="All GI Treasures"
+        displayCurrency={currency}
       />
     </>
   );

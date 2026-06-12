@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
+import type { Currency } from "@/lib/fx/types";
 
 /**
  * <ProductGrid /> — Design System v2 §09 B-03 editorial product grid.
@@ -28,12 +29,15 @@ export function ProductGrid({
   empty,
   wishlistIds,
   isAuthenticated,
+  displayCurrency = "INR",
 }: {
   items: ProductCardItem[];
   nextPageHref: string | null;
   empty: Empty | null;
   wishlistIds: Set<string>;
   isAuthenticated: boolean;
+  /** Buyer's chosen currency — passed through to each ProductCard. */
+  displayCurrency?: Currency;
 }) {
   if (empty) {
     return (
@@ -59,6 +63,7 @@ export function ProductGrid({
               item={item}
               initialSaved={wishlistIds.has(item.id)}
               isAuthenticated={isAuthenticated}
+              displayCurrency={displayCurrency}
             />
           </li>
         ))}

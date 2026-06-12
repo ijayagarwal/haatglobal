@@ -5,6 +5,7 @@ import { SearchFilters } from "@/components/buyer/search/SearchFilters";
 import { getProfile } from "@/lib/auth/session";
 import { runSearch } from "@/lib/buyer/search";
 import { buildSearchHref, PAGE_SIZE, parseSearchQuery } from "@/lib/buyer/search-query";
+import { resolveCurrency } from "@/lib/preferences/currency";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -35,9 +36,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   const raw = await searchParams;
   const query = parseSearchQuery(raw);
   const profile = await getProfile();
-  const [page, wishlistIds] = await Promise.all([
+  const [page, wishlistIds, displayCurrency] = await Promise.all([
     runSearch(query, PAGE_SIZE),
     getWishlistProductIds(profile?.id ?? null),
+    resolveCurrency(),
   ]);
   const isAuthenticated = profile !== null;
   const clearAllHref = buildSearchHref({ q: query.q });
@@ -88,6 +90,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                       item={item}
                       initialSaved={wishlistIds.has(item.id)}
                       isAuthenticated={isAuthenticated}
+                      displayCurrency={displayCurrency}
                     />
                   </li>
                 ))}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
+import type { Currency } from "@/lib/fx/types";
 
 /**
  * <ProductRow /> — homepage editorial row of ProductCards (Spec §B-01).
@@ -24,6 +25,7 @@ export function ProductRow({
   isAuthenticated,
   columns = 4,
   priorityCount = 0,
+  displayCurrency = "INR",
 }: {
   items: ProductCardItem[];
   kicker: string;
@@ -40,6 +42,8 @@ export function ProductRow({
    * row that is the first product row on the page.
    */
   priorityCount?: number;
+  /** Buyer's chosen currency — passed through to each ProductCard. */
+  displayCurrency?: Currency;
 }) {
   if (items.length === 0) return null;
 
@@ -74,6 +78,7 @@ export function ProductRow({
               initialSaved={wishlistIds.has(item.id)}
               isAuthenticated={isAuthenticated}
               priority={i < priorityCount}
+              displayCurrency={displayCurrency}
             />
           </li>
         ))}

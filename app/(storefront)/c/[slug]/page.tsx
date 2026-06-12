@@ -14,6 +14,7 @@ import {
 } from "@/lib/buyer/category-query";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
+import { resolveCurrency } from "@/lib/preferences/currency";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { loadRecentlyViewedInCategory } from "@/lib/view-history/read";
@@ -211,9 +212,10 @@ export default async function CategoryPage({
   const clearAllHref = buildCategoryHref(cat.slug, {});
 
   const profile = await getProfile();
-  const [wishlistIds, recentlyViewedInCategory] = await Promise.all([
+  const [wishlistIds, recentlyViewedInCategory, displayCurrency] = await Promise.all([
     getWishlistProductIds(profile?.id ?? null),
     profile ? loadRecentlyViewedInCategory(profile.id, cat.id) : Promise.resolve([]),
+    resolveCurrency(),
   ]);
 
   return (
@@ -237,6 +239,7 @@ export default async function CategoryPage({
           nextPageHref={nextPageHref}
           wishlistIds={wishlistIds}
           isAuthenticated={profile !== null}
+          displayCurrency={displayCurrency}
           empty={
             gridItems.length === 0
               ? hasActiveQueryFilters(query)

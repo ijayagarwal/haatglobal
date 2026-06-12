@@ -11,8 +11,12 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  if (await getUser()) redirect("/");
   const { next } = await searchParams;
   const safeNext = next?.startsWith("/") ? next : "/";
+  // Already signed in → honour the intended destination, not the
+  // homepage. A seller clicking "Already a seller? Sign in"
+  // (/login?next=/seller) while holding a session was being bounced
+  // to / — which read as "the sign-in button does nothing".
+  if (await getUser()) redirect(safeNext);
   return <LoginForm next={safeNext} />;
 }
