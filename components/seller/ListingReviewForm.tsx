@@ -41,20 +41,27 @@ export type ListingReviewDefaults = {
   lengthCm: number;
   widthCm: number;
   heightCm: number;
+  /** RUPEES (major units) — the page converts from the paise the DB stores. */
   basePriceInr: number;
+  categorySlug?: string;
   priceMinUsd?: number;
   priceMaxUsd?: number;
   searchTags?: string[];
 };
 
+export type CategoryOption = { slug: string; nameEn: string };
+
 export function ListingReviewForm({
   defaults,
   heroPhotoUrl,
   restricted,
+  categories = [],
 }: {
   defaults: ListingReviewDefaults;
   heroPhotoUrl: string | null;
   restricted: boolean;
+  /** Active categories for the picker; empty array hides the field. */
+  categories?: CategoryOption[];
 }) {
   const [state, setState] = useState<ListingEditState>(initial);
   const [pending, startTransition] = useTransition();
@@ -148,6 +155,30 @@ export function ListingReviewForm({
           />
           <FieldError message={state.fieldErrors?.descriptionEn} />
         </div>
+
+        {categories.length > 0 && (
+          <div>
+            <Label htmlFor="categorySlug" required>
+              Category
+            </Label>
+            <select
+              id="categorySlug"
+              name="categorySlug"
+              defaultValue={defaults.categorySlug ?? ""}
+              className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
+            >
+              <option value="" disabled>
+                Pick a category…
+              </option>
+              {categories.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.nameEn}
+                </option>
+              ))}
+            </select>
+            <FieldError message={state.fieldErrors?.categorySlug} />
+          </div>
+        )}
 
         <div>
           <Label htmlFor="basePriceInr" required>

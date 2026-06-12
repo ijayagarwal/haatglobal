@@ -53,5 +53,13 @@ export const saveListingEditsSchema = z.object({
     .int("Set the INR price as a whole number (no paise).")
     .positive()
     .max(10_000_000),
+  // Optional — the review editor lets the seller set/correct the category
+  // (required for the manual flow, which never passes the category step).
+  categorySlug: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
 });
 export type SaveListingEditsInput = z.infer<typeof saveListingEditsSchema>;

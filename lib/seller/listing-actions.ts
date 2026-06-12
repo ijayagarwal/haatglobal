@@ -63,10 +63,9 @@ export async function chooseQuickListingMethod(): Promise<void> {
 export async function chooseDetailedListingMethod(): Promise<void> {
   const result = await createDraftProduct();
   if (!result.ok) throw new Error(result.message);
-  // The detailed (manual) editor lands in P2.C081-085. For now the draft
-  // is created and the seller bounces back to the listings page — they can
-  // pick it up there once that surface is built.
-  redirect("/seller/listings");
+  // The review page doubles as the manual editor: photos, category, copy,
+  // price, logistics fields, variants + inventory — all on one surface.
+  redirect(`/seller/listings/new/quick/${result.productId}/review?flow=manual`);
 }
 
 // ---------------------------------------------------------------------------

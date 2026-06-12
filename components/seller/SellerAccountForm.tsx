@@ -26,7 +26,13 @@ export function SellerAccountForm() {
       <div>
         <h1 className="font-serif text-h1 mb-3">Almost there.</h1>
         <p className="text-body text-stone">{state.message}</p>
-        <Link href="/login" className="text-ink mt-6 inline-block underline underline-offset-4">
+        {/* next carries the onboarding destination so a password sign-in
+            after email confirmation resumes setup instead of landing on
+            the homepage. */}
+        <Link
+          href={`/login?next=${encodeURIComponent("/seller/signup/business")}`}
+          className="text-ink mt-6 inline-block underline underline-offset-4"
+        >
           Go to sign in
         </Link>
       </div>

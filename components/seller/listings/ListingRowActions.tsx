@@ -28,9 +28,12 @@ export function ListingRowActions({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+      {/* ?flow=manual keeps the editor open even for blank drafts (the
+          quick flow would otherwise bounce Untitled drafts to the AI
+          generation step). */}
       {(status === "draft" || status === "review") && (
         <Link
-          href={`/seller/listings/new/quick/${productId}/review`}
+          href={`/seller/listings/new/quick/${productId}/review?flow=manual`}
           className="text-ink text-body-sm underline-offset-4 hover:underline"
         >
           Continue
@@ -39,7 +42,7 @@ export function ListingRowActions({
       {status === "published" && (
         <>
           <Link
-            href={`/seller/listings/new/quick/${productId}/review`}
+            href={`/seller/listings/new/quick/${productId}/review?flow=manual`}
             className="text-ink text-body-sm underline-offset-4 hover:underline"
           >
             Edit

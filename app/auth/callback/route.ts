@@ -20,7 +20,7 @@ function safeNext(raw: string | null): string {
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
-  const next = safeNext(searchParams.get("next"));
+  let next = safeNext(searchParams.get("next"));
   const errorDescription = searchParams.get("error_description");
 
   if (errorDescription) {
@@ -31,8 +31,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=missing_code`);
   }
 
-  // Build a response we can attach refreshed cookies to.
-  const response = NextResponse.redirect(`${origin}${next}`);
+  // Build the supabase client against a placeholder response; we pick the
+  // final destination after the exchange (seller intent can re-route it).
+  let response = NextResponse.redirect(`${origin}${next}`);
 
   const supabase = createServerClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -61,6 +62,22 @@ export async function GET(request: NextRequest) {
   if (data.user) {
     // First OAuth sign-in won't have a profile yet — create it.
     await ensureProfile(data.user);
+
+    // Seller-intent resume: email-confirmation links sometimes arrive
+    // without the ?next we set at signUp (template edits, link rewrites,
+    // or the user signing in from a different device). registerSeller
+    // stamps intent:"seller" in user_metadata at signup — when we see it
+    // and the destination is the bare homepage, resume the onboarding
+    // instead of stranding the new seller on the storefront.
+    const intent = data.user.user_metadata?.intent;
+    if (intent === "seller" && next === "/") {
+      next = "/seller/signup/business";
+      const redirected = NextResponse.redirect(`${origin}${next}`);
+      for (const cookie of response.cookies.getAll()) {
+        redirected.cookies.set(cookie);
+      }
+      response = redirected;
+    }
   }
 
   return response;

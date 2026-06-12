@@ -1,25 +1,47 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ListingReviewForm } from "@/components/seller/ListingReviewForm";
 import { ListingStepper } from "@/components/seller/ListingStepper";
+import { PhotoUploader } from "@/components/seller/PhotoUploader";
+import { VariantsEditor } from "@/components/seller/VariantsEditor";
+import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { productMedia, products } from "@/lib/db/schema";
+import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { loadVariantEditorRows } from "@/lib/seller/variant-actions";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 type Params = Promise<{ productId: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export const metadata = { title: "Review your listing" };
 
 /**
- * Step 5 of Quick flow — the review page. Edit anything, save, or publish.
- * If the AI flagged the product as restricted, the page leads with a sage-
- * adjacent amber banner and disables the Publish CTA. The same gate is
- * enforced server-side inside publishListing — disabling the button is
- * only a UX nicety.
+ * The listing editor — review step of the Quick flow AND the manual
+ * (detailed) editor AND the edit surface for existing listings.
+ *
+ * Quick flow arrives here after AI generation; ?flow=manual arrives
+ * straight from the method-choice screen (or the listings table) with an
+ * untouched draft, fills everything by hand. The page covers the full
+ * surface either way: photos, category, copy, price, logistics fields,
+ * and the variants + inventory editor.
+ *
+ * If the AI flagged the product as restricted, the page leads with an
+ * amber banner and disables the Publish CTA. The same gate is enforced
+ * server-side inside publishListing.
  */
-export default async function ReviewStepPage({ params }: { params: Params }) {
-  const { productId } = await params;
+export default async function ReviewStepPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
+  const [{ productId }, sp] = await Promise.all([params, searchParams]);
+  const manual = sp.flow === "manual";
+
+  // Ownership gate — the editor is the seller's own surface.
+  const profile = await requireSeller(`/seller/listings/new/quick/${productId}/review`);
 
   const [row] = await db
     .select({
@@ -32,38 +54,76 @@ export default async function ReviewStepPage({ params }: { params: Params }) {
       widthCm: products.widthCm,
       heightCm: products.heightCm,
       basePriceInr: products.basePriceInr,
+      categoryId: products.categoryId,
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       flaggedReasons: products.flaggedReasons,
       aiMetadata: products.aiMetadata,
       status: products.status,
     })
     .from(products)
-    .where(eq(products.id, productId))
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .where(and(eq(products.id, productId), eq(sellers.userId, profile.id)))
     .limit(1);
 
-  if (!row || !row.titleEn || row.titleEn === "Untitled draft") {
+  if (!row) {
+    redirect("/seller/listings");
+  }
+
+  const isUntitled = !row.titleEn || row.titleEn === "Untitled draft";
+  // Quick flow with no AI output yet → bounce to generation. Manual flow
+  // edits the blank draft right here.
+  if (isUntitled && !manual) {
     redirect(`/seller/listings/new/quick/${productId}/generate`);
   }
 
-  const photos = await db
-    .select({ storagePath: productMedia.storagePath, url: productMedia.url })
-    .from(productMedia)
-    .where(eq(productMedia.productId, productId))
-    .orderBy(asc(productMedia.position))
-    .limit(1);
-  const heroPhotoUrl =
-    photos[0]?.url ?? (photos[0] ? productPhotoPublicUrl(photos[0].storagePath) : null);
+  const [photoRows, categoryRows, variantRows] = await Promise.all([
+    db
+      .select({
+        id: productMedia.id,
+        storagePath: productMedia.storagePath,
+        url: productMedia.url,
+      })
+      .from(productMedia)
+      .where(eq(productMedia.productId, productId))
+      .orderBy(asc(productMedia.position)),
+    db
+      .select({ slug: categories.slug, nameEn: categories.nameEn })
+      .from(categories)
+      .where(eq(categories.active, true))
+      .orderBy(asc(categories.position)),
+    loadVariantEditorRows(productId),
+  ]);
+
+  const photos = photoRows.map((p) => ({
+    id: p.id,
+    path: p.storagePath,
+    publicUrl: p.url ?? productPhotoPublicUrl(p.storagePath),
+  }));
+  const heroPhotoUrl = photos[0]?.publicUrl ?? null;
+
+  // Resolve the slug for the product's current category id so the picker
+  // pre-selects it.
+  let categorySlug: string | undefined;
+  if (row.categoryId) {
+    const [cat] = await db
+      .select({ slug: categories.slug })
+      .from(categories)
+      .where(eq(categories.id, row.categoryId))
+      .limit(1);
+    categorySlug = cat?.slug;
+  }
 
   const restricted = Boolean(row.restrictedGoodsFlag);
   const flaggedReason = Array.isArray(row.flaggedReasons) ? row.flaggedReasons[0] : null;
 
   return (
     <div className="max-w-5xl">
-      <ListingStepper active="generate" />
-      <h1 className="font-serif text-h1 mb-2">Looks good?</h1>
+      {!manual && <ListingStepper active="generate" />}
+      <h1 className="font-serif text-h1 mb-2">{manual ? "Your listing" : "Looks good?"}</h1>
       <p className="text-body text-stone mb-6">
-        Edit anything, save when you're happy, then publish. Buyers see this exactly as you leave
-        it.
+        {manual
+          ? "Fill in every field, add photos and variants, then publish. Buyers see this exactly as you leave it."
+          : "Edit anything, save when you're happy, then publish. Buyers see this exactly as you leave it."}
       </p>
 
       {restricted && (
@@ -79,32 +139,55 @@ export default async function ReviewStepPage({ params }: { params: Params }) {
         </div>
       )}
 
+      {/* Photos — full management (add, reorder, remove). */}
+      <section className="border-mist bg-paper rounded-card mb-8 border p-6">
+        <h2 className="font-serif text-h3 text-ink mb-1">Photos</h2>
+        <p className="text-body-sm text-stone mb-5">
+          Up to 10. The first photo is the hero buyers see everywhere — drag to reorder.
+        </p>
+        <PhotoUploader productId={row.id} initialPhotos={photos} />
+      </section>
+
       <ListingReviewForm
         defaults={{
           productId: row.id,
-          titleEn: row.titleEn,
+          titleEn: isUntitled ? "" : row.titleEn,
           descriptionEn: row.descriptionEn ?? "",
           hsCode: row.hsCode ?? "",
           weightG: row.weightG ?? 0,
           lengthCm: row.lengthCm ?? 0,
           widthCm: row.widthCm ?? 0,
           heightCm: row.heightCm ?? 0,
-          basePriceInr: row.basePriceInr ?? 0,
+          // DB stores paise; the form edits rupees. Converting here (and
+          // multiplying back on save) keeps the units honest — passing
+          // paise straight through 100×'d the price on every re-save.
+          basePriceInr: row.basePriceInr ? Math.round(row.basePriceInr / 100) : 0,
+          categorySlug,
           priceMinUsd: row.aiMetadata?.priceMinUsd,
           priceMaxUsd: row.aiMetadata?.priceMaxUsd,
           searchTags: row.aiMetadata?.searchTags,
         }}
         heroPhotoUrl={heroPhotoUrl}
         restricted={restricted}
+        categories={categoryRows}
       />
 
+      {/* Variants + inventory — sizes, colours, SKUs, per-variant stock. */}
+      <VariantsEditor productId={row.id} initialRows={variantRows} />
+
       <p className="text-caption text-stone mt-10">
-        <Link
-          href={`/seller/listings/new/quick/${productId}/category`}
-          className="underline-offset-4 hover:underline"
-        >
-          ← Back to category
-        </Link>
+        {manual ? (
+          <Link href="/seller/listings" className="underline-offset-4 hover:underline">
+            ← Back to listings
+          </Link>
+        ) : (
+          <Link
+            href={`/seller/listings/new/quick/${productId}/category`}
+            className="underline-offset-4 hover:underline"
+          >
+            ← Back to category
+          </Link>
+        )}
       </p>
     </div>
   );

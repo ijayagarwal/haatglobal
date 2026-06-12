@@ -82,7 +82,24 @@ function readEdits(formData: FormData) {
     widthCm: str("widthCm"),
     heightCm: str("heightCm"),
     basePriceInr: str("basePriceInr"),
+    categorySlug: str("categorySlug"),
   });
+}
+
+/**
+ * Resolve an optional category slug to its id. Returns undefined when no
+ * slug was submitted (leave the column untouched), null never — a bad slug
+ * is reported as a field error by the caller.
+ */
+async function resolveCategoryId(slug: string | undefined): Promise<string | undefined | null> {
+  if (!slug) return undefined;
+  const { categories } = await import("@/lib/db/schema");
+  const [cat] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.slug, slug), eq(categories.active, true)))
+    .limit(1);
+  return cat ? cat.id : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -101,6 +118,11 @@ export async function saveListingEdits(
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
 
+  const categoryId = await resolveCategoryId(parsed.data.categorySlug);
+  if (categoryId === null) {
+    return { ok: false, fieldErrors: { categorySlug: "Pick a category from the list." } };
+  }
+
   // basePriceInr is stored in paise (minor units) — the seller enters
   // rupees in the form ("Price (INR)"); we convert at the boundary so
   // the entire downstream stack (display, search, metrics) reads a
@@ -117,6 +139,7 @@ export async function saveListingEdits(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: parsed.data.basePriceInr * 100,
+      ...(categoryId ? { categoryId } : {}),
     })
     .where(eq(products.id, owned.productId));
 
@@ -210,6 +233,11 @@ export async function publishListing(
   // basePriceInr stored in paise — see comment on saveListingEdits.
   const basePriceInrPaise = parsed.data.basePriceInr * 100;
 
+  const categoryId = await resolveCategoryId(parsed.data.categorySlug);
+  if (categoryId === null) {
+    return { ok: false, fieldErrors: { categorySlug: "Pick a category from the list." } };
+  }
+
   await db
     .update(products)
     .set({
@@ -221,6 +249,7 @@ export async function publishListing(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: basePriceInrPaise,
+      ...(categoryId ? { categoryId } : {}),
       slug,
       status: "published",
       publishedAt: new Date(),
