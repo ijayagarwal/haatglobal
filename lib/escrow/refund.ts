@@ -54,6 +54,7 @@ export async function refundEscrowHold(input: {
       status: escrowHolds.status,
       orderId: escrowHolds.orderId,
       paymentIntentId: orders.paymentIntentId,
+      paymentProvider: orders.paymentProvider,
       currency: escrowHolds.currency,
       holdAmount: escrowHolds.amountMinor,
     })
@@ -84,8 +85,15 @@ export async function refundEscrowHold(input: {
     };
   }
 
-  // 2. Call provider refund.
-  const provider = getPaymentProvider();
+  // 2. Call provider refund — routed to the SAME provider the order was
+  // paid with (critical in multi mode; a refund must hit the gateway that
+  // holds the charge). The column is free text; coerce known names.
+  const paidWith = row.paymentProvider;
+  const providerName =
+    paidWith === "razorpay" || paidWith === "stripe" || paidWith === "paypal" || paidWith === "mock"
+      ? paidWith
+      : undefined;
+  const provider = getPaymentProvider(providerName);
   let result: RefundIntentResult;
   if (!provider.refundIntent) {
     return {

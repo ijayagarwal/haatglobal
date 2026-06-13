@@ -56,9 +56,9 @@ export async function POST(req: NextRequest) {
   // would route here even on PAYMENT_PROVIDER=mock. Returning 503
   // (rather than 401) makes the cause findable in logs without leaking
   // anything to a malicious caller.
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("razorpay");
   if (!(provider instanceof RazorpayProvider)) {
-    log.warn({}, "razorpay webhook hit but PAYMENT_PROVIDER is not razorpay");
+    log.warn({}, "razorpay webhook hit but Razorpay credentials are not configured");
     return NextResponse.json({ error: "provider_inactive" }, { status: 503 });
   }
 

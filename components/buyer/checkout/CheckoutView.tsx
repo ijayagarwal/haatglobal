@@ -82,7 +82,7 @@ declare global {
 export function CheckoutView({
   initialCountry,
   buyerCurrency,
-  paymentProvider,
+  enabledMethods,
   paypalPublicClientId,
   paypalEnv,
   prefilled,
@@ -90,13 +90,13 @@ export function CheckoutView({
 }: {
   initialCountry: CheckoutCountry;
   buyerCurrency: Currency;
-  /** Resolved server-side from PAYMENT_PROVIDER env. Drives whether the
-   *  payment section renders the haat card form (mock), the Razorpay
-   *  notice + hosted modal, the Stripe Payment Element, or the PayPal
-   *  Smart Button. */
-  paymentProvider: "mock" | "razorpay" | "stripe" | "paypal";
+  /** Payment methods the buyer can choose from, resolved server-side from
+   *  PAYMENT_PROVIDER. One entry = single-method checkout (no picker);
+   *  more than one = buyer-choice (Razorpay + PayPal). The first entry is
+   *  the default selection. */
+  enabledMethods: Array<"mock" | "razorpay" | "stripe" | "paypal">;
   /** Public client id for the PayPal Smart Button SDK. Only meaningful
-   *  when paymentProvider === "paypal"; the page passes null otherwise. */
+   *  when PayPal is among enabledMethods; the page passes null otherwise. */
   paypalPublicClientId: string | null;
   paypalEnv: "sandbox" | "live";
   /** Returning-buyer prefill (P4.C067 quick checkout). When the buyer
@@ -127,6 +127,16 @@ export function CheckoutView({
 }) {
   const items = useCart((s) => s.items);
   const count = useCartCount();
+
+  // The buyer's chosen payment method. Defaults to the first enabled one;
+  // when only one method is enabled this never changes (no picker shown).
+  // `paymentProvider` aliases it so the existing flow dispatch + slot
+  // render below read a single value.
+  const [selectedMethod, setSelectedMethod] = useState<"mock" | "razorpay" | "stripe" | "paypal">(
+    enabledMethods[0] ?? "mock",
+  );
+  const paymentProvider = selectedMethod;
+  const showMethodPicker = enabledMethods.length > 1;
 
   const [values, setValues] = useState<CheckoutInput>(() => {
     // Coerce prefilled.shipTo.country (string) to CheckoutCountry only
@@ -456,13 +466,65 @@ export function CheckoutView({
 
           <section id="payment-slot">
             <h2 className="font-serif text-h3 mb-1">Payment</h2>
+
+            {/* Method picker — only when more than one provider is live.
+                Switching resets the payment-error banner so a failed
+                attempt on one method doesn't linger over the other. */}
+            {showMethodPicker && (
+              <fieldset className="mb-5 flex flex-col gap-2 sm:flex-row">
+                {enabledMethods.map((method) => {
+                  const label =
+                    method === "razorpay"
+                      ? "Card · UPI · Netbanking"
+                      : method === "paypal"
+                        ? "PayPal"
+                        : method === "stripe"
+                          ? "Card"
+                          : "Test card";
+                  const sub =
+                    method === "razorpay"
+                      ? "via Razorpay"
+                      : method === "paypal"
+                        ? "via PayPal"
+                        : null;
+                  const active = selectedMethod === method;
+                  return (
+                    <label
+                      key={method}
+                      className={`flex flex-1 cursor-pointer items-start gap-2.5 rounded-card border p-4 transition-colors ${
+                        active ? "border-ink bg-bone-d" : "border-mist hover:border-stone"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value={method}
+                        checked={active}
+                        onChange={() => {
+                          setSelectedMethod(method);
+                          setLastPaymentError(null);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0">
+                        <span className="text-body text-ink block font-medium leading-tight">
+                          {label}
+                        </span>
+                        {sub && <span className="text-caption text-stone block">{sub}</span>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            )}
+
             <p className="text-body-sm text-stone mb-5">
               {paymentProvider === "razorpay"
-                ? "Razorpay International handles the payment securely. Held in escrow until you confirm delivery."
+                ? "Card, UPI, and netbanking via Razorpay. Held in escrow until you confirm delivery."
                 : paymentProvider === "stripe"
                   ? "Stripe handles the payment securely. Held in escrow until you confirm delivery."
                   : paymentProvider === "paypal"
-                    ? "PayPal handles the payment securely. Held in escrow until you confirm delivery."
+                    ? "Pay with your PayPal balance or a card via PayPal. Held in escrow until you confirm delivery."
                     : "Test mode — no card is charged during early access. Payment is held in escrow until you confirm delivery."}
             </p>
             {paymentProvider === "razorpay" ? (

@@ -39,9 +39,9 @@ const PAYPAL_HEADER_KEYS = [
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
 
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("paypal");
   if (!(provider instanceof PayPalProvider)) {
-    log.warn({}, "paypal webhook hit but PAYMENT_PROVIDER is not paypal");
+    log.warn({}, "paypal webhook hit but PayPal credentials are not configured");
     return NextResponse.json({ error: "provider_inactive" }, { status: 503 });
   }
 

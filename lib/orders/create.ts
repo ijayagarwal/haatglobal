@@ -61,7 +61,7 @@ const cartLineInput = z.object({
 
 const inputSchema = z.object({
   paymentIntentId: z.string().min(1),
-  paymentProvider: z.enum(["mock", "razorpay", "stripe"]),
+  paymentProvider: z.enum(["mock", "razorpay", "stripe", "paypal"]),
   buyerCountry: z.enum(CHECKOUT_COUNTRIES),
   buyerCurrency: z.enum(SUPPORTED_CURRENCIES),
   buyerEmail: z.string().email(),

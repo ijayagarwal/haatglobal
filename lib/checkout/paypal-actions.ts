@@ -54,7 +54,7 @@ export async function createPayPalOrder(input: unknown): Promise<CreatePayPalOrd
       message: parsed.error.issues[0]?.message ?? "Some checkout details look off.",
     };
   }
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("paypal");
   if (!(provider instanceof PayPalProvider)) {
     return {
       ok: false,
@@ -113,7 +113,7 @@ export async function capturePayPalOrder(input: unknown): Promise<CapturePayPalO
       message: "Payment confirmation looked malformed.",
     };
   }
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("paypal");
   if (!(provider instanceof PayPalProvider)) {
     return {
       ok: false,

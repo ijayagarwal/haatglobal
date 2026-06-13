@@ -39,9 +39,9 @@ export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const signatureHeader = req.headers.get(STRIPE_SIGNATURE_HEADER);
 
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("stripe");
   if (!(provider instanceof StripeProvider)) {
-    log.warn({}, "stripe webhook hit but PAYMENT_PROVIDER is not stripe");
+    log.warn({}, "stripe webhook hit but Stripe credentials are not configured");
     return NextResponse.json({ error: "provider_inactive" }, { status: 503 });
   }
 

@@ -6,51 +6,96 @@ import { createStripeProviderFromEnv } from "./stripe-env";
 import type { PaymentProvider } from "./types";
 
 /**
- * Factory — returns the PaymentProvider chosen by env. Single-instance
- * per process (idempotent across imports) so test cards stay
- * deterministic within a session.
+ * Payment provider factory.
  *
- * - PAYMENT_PROVIDER=mock     → MockPaymentProvider (default)
- * - PAYMENT_PROVIDER=razorpay → RazorpayProvider (built from env creds)
- * - PAYMENT_PROVIDER=stripe   → StripeProvider (built from env creds)
- * - PAYMENT_PROVIDER=paypal   → PayPalProvider (built from env creds)
+ * Two modes, driven by PAYMENT_PROVIDER:
+ *
+ *   • Single (mock / razorpay / stripe / paypal) — one method at
+ *     checkout, as before.
+ *   • multi — buyer-choice checkout: every configured live provider
+ *     (Razorpay + PayPal) is offered and the buyer picks per order.
+ *     getEnabledPaymentMethods() returns the list; the confirm actions
+ *     each ask for THEIR provider by name (the buyer's choice routes
+ *     the verify/capture call).
+ *
+ * Providers are cached per-name so test cards stay deterministic within
+ * a process and the SDK clients aren't rebuilt on every request.
  */
 
-let singleton: PaymentProvider | null = null;
+export type PaymentMethodName = "razorpay" | "stripe" | "paypal" | "mock";
 
-export function getPaymentProvider(): PaymentProvider {
-  if (singleton) return singleton;
-  switch (env.PAYMENT_PROVIDER) {
+const cache = new Map<PaymentMethodName, PaymentProvider>();
+
+function build(name: PaymentMethodName): PaymentProvider {
+  switch (name) {
     case "razorpay":
-      singleton = createRazorpayProviderFromEnv();
-      break;
+      return createRazorpayProviderFromEnv();
     case "stripe":
-      singleton = createStripeProviderFromEnv();
-      break;
+      return createStripeProviderFromEnv();
     case "paypal":
-      singleton = createPayPalProviderFromEnv();
-      break;
+      return createPayPalProviderFromEnv();
     case "mock":
-      singleton = new MockPaymentProvider();
-      break;
+      return new MockPaymentProvider();
   }
-  return singleton;
 }
 
 /**
- * Test-only: reset the cached singleton so a fresh env can be picked
- * up between cases. Not used in production — the singleton is the
- * desired runtime behaviour there.
+ * Get a payment provider by name. Callers in multi mode MUST pass the
+ * name (the buyer's chosen method); single-mode callers can omit it and
+ * get the PAYMENT_PROVIDER-configured one. In multi mode an omitted name
+ * resolves to mock so nothing crashes on an unexpected call path (the
+ * real money flows always pass a concrete name).
  */
-export function _resetPaymentProviderForTests(): void {
-  singleton = null;
+export function getPaymentProvider(name?: PaymentMethodName): PaymentProvider {
+  const resolved: PaymentMethodName =
+    name ?? (env.PAYMENT_PROVIDER === "multi" ? "mock" : env.PAYMENT_PROVIDER);
+  let provider = cache.get(resolved);
+  if (!provider) {
+    provider = build(resolved);
+    cache.set(resolved, provider);
+  }
+  return provider;
 }
 
-/** What the active provider's UI surface should look like ("mock" → haat
- *  card form, "razorpay" → hosted Checkout button). Read in /checkout
- *  to gate the conditional render. */
-export function activePaymentProviderName(): PaymentProvider["name"] {
-  return getPaymentProvider().name;
+/**
+ * The payment methods a buyer can choose from at checkout.
+ *
+ *   • multi → the configured subset of [razorpay, paypal]. Both must be
+ *     configured for PAYMENT_PROVIDER=multi to validate at boot, so this
+ *     normally returns both; the credential re-check keeps it honest if
+ *     that ever changes. Falls back to [mock] if neither is present.
+ *   • single → just the one configured provider.
+ *
+ * Order matters — the first entry is the checkout's default selection.
+ * Razorpay leads (cards + UPI + netbanking covers the widest method set).
+ */
+export function getEnabledPaymentMethods(): PaymentMethodName[] {
+  if (env.PAYMENT_PROVIDER === "multi") {
+    const methods: PaymentMethodName[] = [];
+    if (env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
+      methods.push("razorpay");
+    }
+    if (env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.NEXT_PUBLIC_PAYPAL_CLIENT_ID) {
+      methods.push("paypal");
+    }
+    return methods.length > 0 ? methods : ["mock"];
+  }
+  return [env.PAYMENT_PROVIDER];
+}
+
+/**
+ * Test-only: reset the cached providers so a fresh env can be picked up
+ * between cases. Not used in production — caching is the desired runtime
+ * behaviour there.
+ */
+export function _resetPaymentProviderForTests(): void {
+  cache.clear();
+}
+
+/** Back-compat alias for the single-provider checkout page gate. Returns
+ *  the lone configured provider's name (or "multi"). */
+export function activePaymentProviderName(): PaymentMethodName | "multi" {
+  return env.PAYMENT_PROVIDER === "multi" ? "multi" : env.PAYMENT_PROVIDER;
 }
 
 export type {

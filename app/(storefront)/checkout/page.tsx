@@ -6,7 +6,7 @@ import { CHECKOUT_COUNTRIES, type CheckoutCountry } from "@/lib/checkout/schema"
 import { db } from "@/lib/db/client";
 import { buyerAddresses, buyerPaymentMethods } from "@/lib/db/schema";
 import { env } from "@/lib/env";
-import { activePaymentProviderName } from "@/lib/integrations/payment";
+import { getEnabledPaymentMethods } from "@/lib/integrations/payment";
 import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 
@@ -100,16 +100,15 @@ export default async function CheckoutPage() {
     if (methods.length > 0) savedMethods = methods;
   }
 
-  // Resolve which payment surface this request gets at SSR time so the
-  // client receives the right component on first paint (no flash from
-  // card form → Razorpay button or vice-versa). The factory only runs
-  // server-side; the script tag below only renders when Razorpay is
-  // active so a mock-mode buyer never downloads it.
-  const paymentProvider = activePaymentProviderName();
+  // Which payment methods the buyer can choose from, resolved at SSR so
+  // the client gets the right surface on first paint (no flash). Each SDK
+  // script only loads when its method is enabled — a PayPal-only buyer
+  // never downloads Razorpay's checkout.js and vice-versa.
+  const enabledMethods = getEnabledPaymentMethods();
 
   return (
     <main className="mx-auto max-w-[1200px] px-6 pt-12 pb-mobile-bar md:px-8 md:py-16 md:pb-16">
-      {paymentProvider === "razorpay" && (
+      {enabledMethods.includes("razorpay") && (
         <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       )}
 
@@ -123,9 +122,9 @@ export default async function CheckoutPage() {
       <CheckoutView
         initialCountry={initialCountry}
         buyerCurrency={currency}
-        paymentProvider={paymentProvider}
+        enabledMethods={enabledMethods}
         paypalPublicClientId={
-          paymentProvider === "paypal" ? (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? null) : null
+          enabledMethods.includes("paypal") ? (env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? null) : null
         }
         paypalEnv={env.PAYPAL_ENV}
         prefilled={prefilled}

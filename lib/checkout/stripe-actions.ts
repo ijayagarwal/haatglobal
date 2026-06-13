@@ -62,7 +62,7 @@ export async function createStripeIntent(input: unknown): Promise<CreateStripeIn
     };
   }
 
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("stripe");
   if (!(provider instanceof StripeProvider)) {
     return {
       ok: false,

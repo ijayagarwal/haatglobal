@@ -81,7 +81,7 @@ export async function createRazorpayOrder(input: unknown): Promise<CreateRazorpa
   // Guard: this action is only meaningful when Razorpay is the active
   // provider. The /checkout page conditional should already prevent
   // the call from firing under the mock, but defending in depth.
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("razorpay");
   if (!(provider instanceof RazorpayProvider)) {
     return {
       ok: false,
@@ -156,7 +156,7 @@ export async function verifyRazorpayPayment(input: unknown): Promise<VerifyRazor
     };
   }
 
-  const provider = getPaymentProvider();
+  const provider = getPaymentProvider("razorpay");
   if (!(provider instanceof RazorpayProvider)) {
     return {
       ok: false,

@@ -19,7 +19,11 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 
 const providerEnum = z.enum(["mock", "real"]);
-const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe", "paypal"]);
+// "multi" enables buyer-choice checkout across the configured live
+// providers (Razorpay + PayPal). The single-provider values keep the
+// one-method behaviour. See getEnabledPaymentMethods() in
+// lib/integrations/payment.
+const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe", "paypal", "multi"]);
 const paypalEnvEnum = z.enum(["sandbox", "live"]);
 
 const serverSchema = z
@@ -182,35 +186,48 @@ const serverSchema = z
     REDIS_URL: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    function require(provider: typeof data.PAYMENT_PROVIDER, keys: Array<keyof typeof data>) {
-      if (data.PAYMENT_PROVIDER !== provider) return;
-      for (const key of keys) {
-        if (!data[key]) {
-          ctx.addIssue({
-            code: "custom",
-            path: [key],
-            message: `${key} is required when PAYMENT_PROVIDER=${provider}`,
-          });
-        }
-      }
-    }
-    require("razorpay", [
+    const RAZORPAY_KEYS = [
       "RAZORPAY_KEY_ID",
       "RAZORPAY_KEY_SECRET",
       "RAZORPAY_WEBHOOK_SECRET",
       "NEXT_PUBLIC_RAZORPAY_KEY_ID",
-    ]);
-    require("stripe", [
-      "STRIPE_SECRET_KEY",
-      "STRIPE_WEBHOOK_SECRET",
-      "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
-    ]);
-    require("paypal", [
+    ] as const;
+    const PAYPAL_KEYS = [
       "PAYPAL_CLIENT_ID",
       "PAYPAL_CLIENT_SECRET",
       "PAYPAL_WEBHOOK_ID",
       "NEXT_PUBLIC_PAYPAL_CLIENT_ID",
-    ]);
+    ] as const;
+    const STRIPE_KEYS = [
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
+    ] as const;
+
+    function requireKeys(keys: ReadonlyArray<keyof typeof data>, why: string) {
+      for (const key of keys) {
+        if (!data[key]) {
+          ctx.addIssue({ code: "custom", path: [key], message: `${key} is required when ${why}` });
+        }
+      }
+    }
+    function requireFor(
+      provider: typeof data.PAYMENT_PROVIDER,
+      keys: ReadonlyArray<keyof typeof data>,
+    ) {
+      if (data.PAYMENT_PROVIDER !== provider) return;
+      requireKeys(keys, `PAYMENT_PROVIDER=${provider}`);
+    }
+    requireFor("razorpay", RAZORPAY_KEYS);
+    requireFor("stripe", STRIPE_KEYS);
+    requireFor("paypal", PAYPAL_KEYS);
+    // Multi mode = buyer-choice checkout across Razorpay + PayPal, so
+    // BOTH credential sets must be present. Flip to PAYMENT_PROVIDER=multi
+    // only after both providers' keys are in the environment.
+    if (data.PAYMENT_PROVIDER === "multi") {
+      requireKeys(RAZORPAY_KEYS, "PAYMENT_PROVIDER=multi");
+      requireKeys(PAYPAL_KEYS, "PAYMENT_PROVIDER=multi");
+    }
     // RazorpayX is its own switch (it can run regardless of payment
     // provider — sellers settle in INR via RazorpayX even when buyers
     // pay through Stripe). When PAYOUT_PROVIDER=razorpayx, the four
