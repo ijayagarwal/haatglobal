@@ -136,7 +136,19 @@ export function CheckoutView({
     enabledMethods[0] ?? "mock",
   );
   const paymentProvider = selectedMethod;
-  const showMethodPicker = enabledMethods.length > 1;
+  // Show the method section whenever a real provider is live — even with a
+  // single live method, so the "coming soon" roadmap (Apple Pay, Google
+  // Pay, Stripe cards) is visible. Pure mock/dev mode keeps the clean card
+  // form with no picker.
+  const realMethods = enabledMethods.filter((m) => m !== "mock");
+  const showMethodPicker = realMethods.length > 0;
+  // Payment methods on the roadmap — shown disabled so buyers know more is
+  // coming. Anything already live (in enabledMethods) is filtered out.
+  const COMING_SOON: Array<{ key: string; label: string; sub: string }> = [
+    { key: "applepay", label: "Apple Pay", sub: "coming soon" },
+    { key: "googlepay", label: "Google Pay", sub: "coming soon" },
+    { key: "stripe", label: "International cards", sub: "via Stripe · coming soon" },
+  ].filter((m) => !enabledMethods.includes(m.key as (typeof enabledMethods)[number]));
 
   const [values, setValues] = useState<CheckoutInput>(() => {
     // Coerce prefilled.shipTo.country (string) to CheckoutCountry only
@@ -467,31 +479,35 @@ export function CheckoutView({
           <section id="payment-slot">
             <h2 className="font-serif text-h3 mb-1">Payment</h2>
 
-            {/* Method picker — only when more than one provider is live.
-                Switching resets the payment-error banner so a failed
-                attempt on one method doesn't linger over the other. */}
+            {/* Method picker. Live providers are selectable; roadmap
+                providers render disabled with a "coming soon" tag so the
+                buyer sees what's landing without a dead control. Switching
+                resets the payment-error banner so a failed attempt on one
+                method doesn't linger over the other. */}
             {showMethodPicker && (
-              <fieldset className="mb-5 flex flex-col gap-2 sm:flex-row">
-                {enabledMethods.map((method) => {
+              <fieldset className="mb-5 grid gap-2 sm:grid-cols-2">
+                {realMethods.map((method) => {
                   const label =
                     method === "razorpay"
                       ? "Card · UPI · Netbanking"
                       : method === "paypal"
                         ? "PayPal"
                         : method === "stripe"
-                          ? "Card"
+                          ? "International cards"
                           : "Test card";
                   const sub =
                     method === "razorpay"
                       ? "via Razorpay"
                       : method === "paypal"
                         ? "via PayPal"
-                        : null;
+                        : method === "stripe"
+                          ? "via Stripe"
+                          : null;
                   const active = selectedMethod === method;
                   return (
                     <label
                       key={method}
-                      className={`flex flex-1 cursor-pointer items-start gap-2.5 rounded-card border p-4 transition-colors ${
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-card border p-4 transition-colors ${
                         active ? "border-ink bg-bone-d" : "border-mist hover:border-stone"
                       }`}
                     >
@@ -515,6 +531,26 @@ export function CheckoutView({
                     </label>
                   );
                 })}
+
+                {/* Roadmap — disabled, non-selectable. */}
+                {COMING_SOON.map((method) => (
+                  <div
+                    key={method.key}
+                    aria-disabled
+                    className="border-mist/60 bg-bone-d/40 flex items-start gap-2.5 rounded-card border border-dashed p-4 opacity-70"
+                  >
+                    <span
+                      aria-hidden
+                      className="border-stone/40 mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full border"
+                    />
+                    <span className="min-w-0">
+                      <span className="text-body text-stone block font-medium leading-tight">
+                        {method.label}
+                      </span>
+                      <span className="text-caption text-stone/70 block">{method.sub}</span>
+                    </span>
+                  </div>
+                ))}
               </fieldset>
             )}
 
