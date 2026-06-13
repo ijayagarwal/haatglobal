@@ -1,0 +1,1 @@
+ALTER TYPE "public"."notification_kind" ADD VALUE 'stock_low' BEFORE 'quote_first_arrival';

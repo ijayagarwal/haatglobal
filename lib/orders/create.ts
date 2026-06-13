@@ -51,6 +51,7 @@ import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { tcsMinor } from "@/lib/tax/tcs";
 import { nextOrderNumber } from "./order-number";
+import { notifyLowStockAfterOrder } from "./stock";
 
 const cartLineInput = z.object({
   productId: z.string().uuid(),
@@ -336,6 +337,21 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // order back from the DB inside the IIFE, so we don't have to
     // build email props here anymore.
     void enqueueEmailSend({ kind: "order_confirmation", orderNumber });
+
+    // Low / sold-out stock seller alerts — fire-and-forget after commit so a
+    // notification write can never block (or roll back) a confirmed order.
+    void notifyLowStockAfterOrder(
+      view.bundles.flatMap((b) =>
+        b.lines.map((l) => ({
+          productId: l.productId,
+          variantId: l.variantId ?? null,
+          qty: l.qty,
+          titleSnapshot: l.titleEn,
+        })),
+      ),
+    ).catch((err) =>
+      captureException(err, { tags: { area: "orders", action: "low_stock_notify" } }),
+    );
 
     track({
       event: "order_placed",

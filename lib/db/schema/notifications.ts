@@ -23,6 +23,7 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "rfq_invite",
   "quote_accepted",
   "shipment_delivered",
+  "stock_low",
   // Buyer / B2B
   "quote_first_arrival",
   "milestone_posted",

@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { categories, productMedia, products, productVariants, sellers } from "@/lib/db/schema";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
 import { buildListingsHref, PAGE_SIZE, parseListingsQuery } from "@/lib/seller/listings-query";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -102,6 +102,8 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
       viewCount: products.viewCount,
       orderCount: products.orderCount,
       basePriceInr: products.basePriceInr,
+      stockQty: products.stockQty,
+      madeToOrder: products.madeToOrder,
       exportReadinessScore: products.exportReadinessScore,
       updatedAt: products.updatedAt,
       categoryName: categories.nameEn,
@@ -112,6 +114,29 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
     .orderBy(orderBy)
     .limit(PAGE_SIZE)
     .offset(offset);
+
+  // Variant stock rollup — products with variants show their summed stock
+  // (a "12 · 3 variants" line) instead of the product-level column.
+  const variantStockByProduct = new Map<string, { total: number; count: number }>();
+  if (rows.length > 0) {
+    const vRows = await db
+      .select({
+        productId: productVariants.productId,
+        total: sql<number>`COALESCE(SUM(${productVariants.stock}), 0)::int`,
+        count: sql<number>`COUNT(*)::int`,
+      })
+      .from(productVariants)
+      .where(
+        inArray(
+          productVariants.productId,
+          rows.map((r) => r.id),
+        ),
+      )
+      .groupBy(productVariants.productId);
+    for (const v of vRows) {
+      variantStockByProduct.set(v.productId, { total: v.total, count: v.count });
+    }
+  }
 
   // Hero photo lookup in one query (then mapped). Skip when no rows.
   const heroByProduct = new Map<string, string>();
@@ -177,6 +202,7 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                   <tr className="text-caption text-stone border-mist border-b">
                     <Th colSpan={2}>Product</Th>
                     <Th>Status</Th>
+                    <Th>Stock</Th>
                     <Th>Views</Th>
                     <Th>Orders</Th>
                     <Th>Price</Th>
@@ -222,6 +248,13 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                               <ExportReadinessScore score={r.exportReadinessScore} size="sm" />
                             )}
                           </div>
+                        </Td>
+                        <Td>
+                          <StockCell
+                            variantStock={variantStockByProduct.get(r.id) ?? null}
+                            stockQty={r.stockQty}
+                            madeToOrder={r.madeToOrder}
+                          />
                         </Td>
                         <Td className="text-stone font-mono">{r.viewCount}</Td>
                         <Td className="text-stone font-mono">{r.orderCount}</Td>
@@ -324,6 +357,43 @@ function Td({
     <td className={`px-6 py-4 ${className}`} {...rest}>
       {children}
     </td>
+  );
+}
+
+/**
+ * Stock cell. Variant products show summed stock + variant count; no-variant
+ * products show their quantity, "Made to order", or "Not set" (legacy drafts
+ * + listings published before inventory was mandatory). Low / zero stock is
+ * tinted so a seller spots it at a glance.
+ */
+function StockCell({
+  variantStock,
+  stockQty,
+  madeToOrder,
+}: {
+  variantStock: { total: number; count: number } | null;
+  stockQty: number | null;
+  madeToOrder: boolean;
+}) {
+  if (variantStock && variantStock.count > 0) {
+    const tone = variantStock.total <= 0 ? "text-brick" : "text-ink";
+    return (
+      <div className="font-mono">
+        <span className={tone}>{variantStock.total}</span>
+        <span className="text-stone text-caption block font-sans">
+          {variantStock.count} variant{variantStock.count === 1 ? "" : "s"}
+        </span>
+      </div>
+    );
+  }
+  if (madeToOrder) {
+    return <span className="text-stone text-body-sm">Made to order</span>;
+  }
+  if (stockQty === null) {
+    return <span className="text-amber text-body-sm">Not set</span>;
+  }
+  return (
+    <span className={`font-mono ${stockQty <= 0 ? "text-brick" : "text-ink"}`}>{stockQty}</span>
   );
 }
 

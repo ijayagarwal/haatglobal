@@ -24,6 +24,7 @@ import { db } from "@/lib/db/client";
 import { auditLogs, orders } from "@/lib/db/schema";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { restoreOrderStock } from "@/lib/orders/stock";
 
 const ALLOWED_FORCE_STATUSES = ["paid", "processing", "shipped", "delivered"] as const;
 
@@ -54,15 +55,26 @@ export async function cancelOrder(formData: FormData): Promise<void> {
   if (existing.status === "delivered" || existing.status === "refunded") {
     redirect(`/admin/orders/${input.orderNumber}`);
   }
+  // Already cancelled → no-op so stock can't be restored a second time.
+  if (existing.status === "cancelled") {
+    redirect(`/admin/orders/${input.orderNumber}`);
+  }
 
   try {
-    await db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, existing.id));
-    await db.insert(auditLogs).values({
-      actorId: admin.id,
-      action: "order.admin_cancelled",
-      targetType: "order",
-      targetId: existing.id,
-      payload: { reason: input.reason, prevStatus: existing.status },
+    // Status flip + stock restore in one transaction: a cancelled order is
+    // voided before fulfilment, so its reserved units return to the shelf.
+    // (Refunds are separate — keep-it/partial leave the goods with the buyer
+    // and returns restock only when the item physically comes back.)
+    await db.transaction(async (tx) => {
+      await tx.update(orders).set({ status: "cancelled" }).where(eq(orders.id, existing.id));
+      await restoreOrderStock(existing.id, tx);
+      await tx.insert(auditLogs).values({
+        actorId: admin.id,
+        action: "order.admin_cancelled",
+        targetType: "order",
+        targetId: existing.id,
+        payload: { reason: input.reason, prevStatus: existing.status, stockRestored: true },
+      });
     });
   } catch (err) {
     captureException(err, { area: "admin", action: "cancel-order", orderId: existing.id });
