@@ -157,13 +157,18 @@ export async function markShipmentPacked(
 
   const now = new Date();
   const event: ShipmentEvent = { at: now.toISOString(), status: "packed" };
+  // Mock carrier has no real label artifact — point the label at our own
+  // printable packing slip instead of the provider's placeholder URL.
+  // Real carriers keep their own label PDF.
+  const labelUrl =
+    booking.carrier === "mock" ? `/seller/shipping-label/${shipment.id}` : booking.labelUrl;
   await db
     .update(shipments)
     .set({
       status: "packed",
       carrier: booking.carrier,
       awb: booking.awb,
-      labelUrl: booking.labelUrl,
+      labelUrl,
       packedAt: now,
       events: [...(shipment.events ?? []), event],
     })

@@ -333,13 +333,26 @@ function ShipmentActions({
   if (shipment.status === "pending_pack") {
     return (
       <div>
-        <p className="text-body-sm text-stone mb-4">
-          Once you've packed the bundle, we'll book a carrier and generate the label.
+        <p className="text-body-sm text-stone mb-2">
+          Pack the items into one parcel, then mark it packed below. We'll book the carrier,
+          generate a printable label, and email the buyer that it's on the way — all in one step.
         </p>
+        <p className="text-caption text-stone mb-4">Aim to pack within 48 hours of the order.</p>
         <MarkPackedForm shipmentId={shipment.id} />
       </div>
     );
   }
+
+  // A working print target regardless of when the shipment was booked:
+  // real carrier labels use their own URL; mock / legacy example.test
+  // rows fall back to our own printable packing slip.
+  const labelHref =
+    shipment.labelUrl && !shipment.labelUrl.includes("example.test")
+      ? shipment.labelUrl
+      : `/seller/shipping-label/${shipment.id}`;
+  // Our own slip opens same-tab (internal route); a real carrier PDF
+  // opens in a new tab.
+  const labelIsInternal = labelHref.startsWith("/seller/shipping-label/");
 
   return (
     <div className="text-body-sm flex flex-col gap-3">
@@ -359,16 +372,17 @@ function ShipmentActions({
           <span>{formatDate(shipment.packedAt)}</span>
         </div>
       )}
-      {shipment.labelUrl && (
-        <a
-          href={shipment.labelUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="bg-ink text-paper hover:bg-ink/90 mt-2 inline-flex items-center justify-center rounded px-4 py-2 font-medium transition-colors"
-        >
-          Print label
-        </a>
-      )}
+      <a
+        href={labelHref}
+        {...(labelIsInternal ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+        className="bg-ink text-paper hover:bg-ink/90 mt-2 inline-flex items-center justify-center rounded px-4 py-2 font-medium transition-colors"
+      >
+        Print label
+      </a>
+      <p className="text-caption text-stone">
+        Tape the label to the parcel, then hand it to the carrier. Marking packed already notified
+        the buyer their order is on its way.
+      </p>
     </div>
   );
 }

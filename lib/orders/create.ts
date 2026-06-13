@@ -50,6 +50,7 @@ import { enqueueEmailSend } from "@/lib/jobs/enqueue";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { tcsMinor } from "@/lib/tax/tcs";
+import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
 import { notifyLowStockAfterOrder } from "./stock";
 
@@ -337,6 +338,16 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // order back from the DB inside the IIFE, so we don't have to
     // build email props here anymore.
     void enqueueEmailSend({ kind: "order_confirmation", orderNumber });
+
+    // New-order seller bell notification(s) — one per seller in the cart.
+    // Fire-and-forget after commit (the daily notification digest cron
+    // also emails these, so a seller who misses the bell still hears).
+    void notifyNewOrderToSellers(
+      orderNumber,
+      view.bundles.map((b) => b.sellerId),
+    ).catch((err) =>
+      captureException(err, { tags: { area: "orders", action: "new_order_notify" } }),
+    );
 
     // Low / sold-out stock seller alerts — fire-and-forget after commit so a
     // notification write can never block (or roll back) a confirmed order.
