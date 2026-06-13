@@ -11,6 +11,7 @@ import { REFUND_CONTEST_WINDOW_HOURS } from "@/lib/refunds/contest-window";
 import { REFUND_REASON_LABELS } from "@/lib/refunds/types";
 import { commissionMinor, commissionRateLabel, netInrMinor } from "@/lib/seller/commission";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
+import { AdvanceShipmentForm } from "./AdvanceShipmentForm";
 import { ContestRefundForm } from "./ContestRefundForm";
 import { MarkPackedForm } from "./MarkPackedForm";
 
@@ -379,10 +380,50 @@ function ShipmentActions({
       >
         Print label
       </a>
-      <p className="text-caption text-stone">
-        Tape the label to the parcel, then hand it to the carrier. Marking packed already notified
-        the buyer their order is on its way.
-      </p>
+
+      {/* Forward-movement controls. Real carriers advance via their own
+          tracking webhook (authoritative), so manual steps show ONLY for
+          the mock carrier — the test/early-launch path where nothing else
+          moves the order. */}
+      {shipment.carrier === "mock" ? (
+        shipment.status === "packed" ? (
+          <div className="border-mist border-t pt-3">
+            <p className="text-caption text-stone mb-1">
+              Handed the parcel to the courier? Mark it shipped so the buyer's tracking advances.
+            </p>
+            <AdvanceShipmentForm
+              shipmentId={shipment.id}
+              target="shipped"
+              label="Mark as shipped"
+              pendingLabel="Updating…"
+            />
+          </div>
+        ) : shipment.status === "shipped" ||
+          shipment.status === "in_transit" ||
+          shipment.status === "out_for_delivery" ? (
+          <div className="border-mist border-t pt-3">
+            <p className="text-caption text-stone mb-1">
+              Once the buyer has the parcel, mark it delivered. This starts the escrow-release
+              window and invites the buyer to review.
+            </p>
+            <AdvanceShipmentForm
+              shipmentId={shipment.id}
+              target="delivered"
+              label="Mark as delivered"
+              pendingLabel="Updating…"
+            />
+          </div>
+        ) : shipment.status === "delivered" ? (
+          <p className="text-body-sm text-sage border-mist border-t pt-3">
+            Delivered. Payout releases from escrow after the return window.
+          </p>
+        ) : null
+      ) : (
+        <p className="text-caption text-stone">
+          Tape the label to the parcel and hand it to the carrier — tracking updates here
+          automatically as it moves.
+        </p>
+      )}
     </div>
   );
 }
