@@ -130,16 +130,20 @@ export async function requireB2BBuyer(nextPath = "/b2b"): Promise<User> {
  * Idempotently ensure a public.users row exists for an auth user. Called after
  * signup and on the auth callback so the profile always exists even if a prior
  * step failed. Does not downgrade an existing type.
+ *
+ * Returns `{ created }` — true only when THIS call inserted the row (a
+ * brand-new account), so callers (e.g. the OAuth callback) can send a
+ * welcome email exactly once, not on every subsequent login.
  */
 export async function ensureProfile(
   authUser: SupabaseAuthUser,
   defaults?: { type?: UserType; name?: string },
-): Promise<void> {
+): Promise<{ created: boolean }> {
   const metaName =
     (authUser.user_metadata?.name as string | undefined) ??
     (authUser.user_metadata?.full_name as string | undefined);
 
-  await db
+  const inserted = await db
     .insert(users)
     .values({
       id: authUser.id,
@@ -147,5 +151,8 @@ export async function ensureProfile(
       email: authUser.email ?? null,
       name: defaults?.name ?? metaName ?? null,
     })
-    .onConflictDoNothing({ target: users.id });
+    .onConflictDoNothing({ target: users.id })
+    .returning({ id: users.id });
+
+  return { created: inserted.length > 0 };
 }

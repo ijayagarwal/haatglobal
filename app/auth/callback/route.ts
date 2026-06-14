@@ -11,6 +11,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { ensureProfile } from "@/lib/auth/session";
+import { sendWelcomeBuyerEmail, sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 
 function safeNext(raw: string | null): string {
@@ -60,8 +61,28 @@ export async function GET(request: NextRequest) {
   }
 
   if (data.user) {
-    // First OAuth sign-in won't have a profile yet — create it.
-    await ensureProfile(data.user);
+    const intent = data.user.user_metadata?.intent;
+    // First OAuth sign-in won't have a profile yet — create it. `created`
+    // is true only on that first insert, so the welcome email fires once,
+    // not on every subsequent login.
+    const { created } = await ensureProfile(
+      data.user,
+      intent === "seller" ? { type: "seller" } : undefined,
+    );
+    if (created) {
+      const email = data.user.email;
+      const name =
+        (data.user.user_metadata?.name as string | undefined) ??
+        (data.user.user_metadata?.full_name as string | undefined);
+      if (email) {
+        // Fire-and-forget — a mail hiccup must never block sign-in.
+        if (intent === "seller") {
+          void sendWelcomeSellerEmail(email, name);
+        } else {
+          void sendWelcomeBuyerEmail(email, name);
+        }
+      }
+    }
 
     // Seller-intent resume: email-confirmation links sometimes arrive
     // without the ?next we set at signUp (template edits, link rewrites,
@@ -69,7 +90,6 @@ export async function GET(request: NextRequest) {
     // stamps intent:"seller" in user_metadata at signup — when we see it
     // and the destination is the bare homepage, resume the onboarding
     // instead of stranding the new seller on the storefront.
-    const intent = data.user.user_metadata?.intent;
     if (intent === "seller" && next === "/") {
       next = "/seller/signup/business";
       const redirected = NextResponse.redirect(`${origin}${next}`);
