@@ -32,6 +32,7 @@ import {
 import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
+import { gaEvent } from "@/lib/analytics/ga";
 import { addToCart } from "@/lib/cart/actions";
 import { useCart } from "@/lib/cart/store";
 
@@ -87,6 +88,19 @@ export function BuyActions({
       displayPriceInr: effectivePriceInr ?? undefined,
       displaySlug: snapshot.productSlug,
       displayVariantLabel: resolved?.label ?? undefined,
+    });
+    // GA4 add_to_cart — value in INR major units (the listing base).
+    gaEvent("add_to_cart", {
+      currency: "INR",
+      value: effectivePriceInr != null ? effectivePriceInr / 100 : undefined,
+      items: [
+        {
+          item_id: snapshot.productId,
+          item_name: snapshot.productTitle,
+          price: effectivePriceInr != null ? effectivePriceInr / 100 : undefined,
+          quantity: 1,
+        },
+      ],
     });
     startTransition(async () => {
       const result = await addToCart({

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { GaPurchase } from "@/components/analytics/GaPurchase";
 import { FromTheMaker } from "@/components/buyer/orders/FromTheMaker";
 import { OrderItemActions } from "@/components/buyer/orders/OrderItemActions";
 import { ShipmentTimeline } from "@/components/buyer/orders/ShipmentTimeline";
@@ -155,8 +156,26 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
       ? `On its way, ${firstName}.`
       : `Thank you, ${firstName}.`;
 
+  // GA4 purchase — fire only on the fresh confirmation view (within 30 min
+  // of placing), not on every later tracking visit to this same URL.
+  // transaction_id dedupes in GA regardless.
+  const placedRecently = Date.now() - new Date(order.placedAt).getTime() < 30 * 60 * 1000;
+
   return (
     <main className="mx-auto max-w-[1080px] px-6 py-12 md:px-8 md:py-16">
+      {placedRecently && (
+        <GaPurchase
+          transactionId={order.orderNumber}
+          value={Number(order.totalMinor) / 100}
+          currency={order.currency}
+          items={items.map((it) => ({
+            item_id: it.productId ?? it.id,
+            item_name: it.titleSnapshot,
+            price: Number(it.lineSubtotalMinor) / 100,
+            quantity: it.qty,
+          }))}
+        />
+      )}
       <header className="mb-10">
         <p
           className={

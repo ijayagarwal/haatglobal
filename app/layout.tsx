@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { CartHydrator } from "@/components/cart/CartHydrator";
 import { PwaInstallPrompt } from "@/components/shared/PwaInstallPrompt";
 import { Toaster } from "@/components/ui/Toaster";
+import { env } from "@/lib/env";
 import { fontVariables } from "@/lib/fonts";
 import { siteInfo } from "@/lib/site-info";
 import "./globals.css";
@@ -92,6 +94,10 @@ export default function RootLayout({
         <CartHydrator />
         <Toaster />
         <PwaInstallPrompt />
+        {/* GA4 — only renders when a measurement id is configured. */}
+        {env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (
+          <GoogleAnalytics gaId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID} />
+        )}
       </body>
     </html>
   );
