@@ -19,7 +19,10 @@ export const siteInfo = {
   url: "https://haatglobal.com",
 
   email: "jay@ganges.world",
-  emailFromHeader: "haat <jay@ganges.world>",
+  // Outbound sender for platform mail (welcome, orders, etc.). The
+  // authoritative value is env.EMAIL_FROM, which providers.ts reads; this
+  // mirrors it for any display/reference use.
+  emailFromHeader: "haat <namaste@haatglobal.com>",
   phone: "+91 95096 12425",
   phoneTel: "+919509612425",
 

@@ -54,7 +54,7 @@ const serverSchema = z
 
     // Optional-in-dev
     RESEND_API_KEY: z.string().optional(),
-    EMAIL_FROM: z.string().default("haat <jay@ganges.world>"),
+    EMAIL_FROM: z.string().default("haat <namaste@haatglobal.com>"),
     ENCRYPTION_KEY: z.string().optional(),
 
     // Cron auth secret — required on every /api/v1/cron/* POST. Vercel
