@@ -339,12 +339,14 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // build email props here anymore.
     void enqueueEmailSend({ kind: "order_confirmation", orderNumber });
 
-    // New-order seller bell notification(s) — one per seller in the cart.
-    // Fire-and-forget after commit (the daily notification digest cron
-    // also emails these, so a seller who misses the bell still hears).
+    // New-order seller alerts — bell + instant email, one per seller in
+    // the cart. Fire-and-forget after commit.
     void notifyNewOrderToSellers(
       orderNumber,
-      view.bundles.map((b) => b.sellerId),
+      view.bundles.map((b) => ({
+        sellerId: b.sellerId,
+        itemCount: b.lines.reduce((n, l) => n + l.qty, 0),
+      })),
     ).catch((err) =>
       captureException(err, { tags: { area: "orders", action: "new_order_notify" } }),
     );

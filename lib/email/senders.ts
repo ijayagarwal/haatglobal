@@ -19,6 +19,7 @@ import { OrderDelivered } from "@/emails/OrderDelivered";
 import { OrderShipped } from "@/emails/OrderShipped";
 import { PriceDropAlert } from "@/emails/PriceDropAlert";
 import { SampleConversionNudge } from "@/emails/SampleConversionNudge";
+import { SellerNewOrder } from "@/emails/SellerNewOrder";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
 import { SellerResume } from "@/emails/SellerResume";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
@@ -307,6 +308,32 @@ export type SendSellerPackReminderInput = {
   shipmentId: string;
   hoursOpen: number;
 };
+
+export type SendSellerNewOrderInput = {
+  to: string;
+  sellerFirstName?: string | null;
+  sellerId: string;
+  orderNumber: string;
+  itemCount: number;
+};
+
+export function sendSellerNewOrderEmail(input: SendSellerNewOrderInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `New order ${input.orderNumber} — time to pack`,
+    react: SellerNewOrder({
+      sellerFirstName: input.sellerFirstName,
+      orderNumber: input.orderNumber,
+      itemCount: input.itemCount,
+      orderUrl: `${APP}/seller/orders/${input.orderNumber}`,
+    }),
+    kind: "transactional",
+    template: "seller-new-order",
+    // One email per (order, seller) — a createOrder retry on the same
+    // payment intent can't double-send.
+    idempotencyKey: `seller-new-order:${input.orderNumber}:${input.sellerId}`,
+  });
+}
 
 export function sendSellerPackReminderEmail(input: SendSellerPackReminderInput) {
   return sendEmail({
