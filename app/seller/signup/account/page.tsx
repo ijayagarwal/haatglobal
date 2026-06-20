@@ -1,16 +1,28 @@
+import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { SellerAccountForm } from "@/components/seller/SellerAccountForm";
 import { getProfile } from "@/lib/auth/session";
+import { db } from "@/lib/db/client";
+import { sellers } from "@/lib/db/schema";
 
 export const metadata = {
   title: "Become a seller",
 };
 
 export default async function SellerAccountPage() {
-  // Already a seller? Skip ahead. Already a buyer? They continue here to upgrade.
+  // Already a seller? Where they go depends on whether they finished setup:
+  //   • completed onboarding → their dashboard (don't drop a live seller
+  //     back into the signup funnel when they tap "Start your shop").
+  //   • mid-onboarding       → resume at business basics.
+  // Already a buyer? They continue here to upgrade to a seller account.
   const profile = await getProfile();
   if (profile?.type === "seller") {
-    redirect("/seller/signup/business");
+    const [seller] = await db
+      .select({ onboardingCompletedAt: sellers.onboardingCompletedAt })
+      .from(sellers)
+      .where(eq(sellers.userId, profile.id))
+      .limit(1);
+    redirect(seller?.onboardingCompletedAt ? "/seller" : "/seller/signup/business");
   }
   return <SellerAccountForm />;
 }

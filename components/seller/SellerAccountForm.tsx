@@ -87,7 +87,7 @@ export function SellerAccountForm() {
           <input type="checkbox" name="acceptTerms" className="accent-ink mt-1" />
           <span>
             I accept haat's{" "}
-            <Link href="/legal/seller-terms" className="underline underline-offset-2">
+            <Link href="/legal/seller-agreement" className="underline underline-offset-2">
               Seller Terms
             </Link>
             .
