@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { QuickAddButton } from "@/components/buyer/product/QuickAddButton";
 import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import type { Product } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
@@ -87,7 +88,7 @@ export function ProductCard({
               alt={item.primaryPhoto.alt}
               fill
               priority={priority}
-              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+              sizes="(min-width: 1024px) 33vw, 50vw"
               className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             />
           ) : (
@@ -158,6 +159,17 @@ export function ProductCard({
       </div>
 
       {price && <p className="font-serif text-h4 text-ink mt-3 tracking-[-0.5px]">{price}</p>}
+
+      {/* One-click add. The heart (save) already lives over the photo; this
+          completes the pair the card needs to be shoppable without a detour
+          to the product page. Variant-required products route there on tap. */}
+      <QuickAddButton
+        productId={item.id}
+        slug={item.slug}
+        title={item.titleEn}
+        photoUrl={item.primaryPhoto?.url ?? null}
+        priceInr={item.basePriceInr}
+      />
     </article>
   );
 }

@@ -1,0 +1,109 @@
+"use client";
+
+/**
+ * <QuickAddButton /> — one-click "add to bag" on a ProductCard.
+ *
+ * The card can't know whether a product needs a variant choice, so the
+ * server action is the gate:
+ *   • ok            → mirror the line into the client cart store (opens the
+ *                     drawer) + fire GA add_to_cart.
+ *   • needs_variant → the product has options to pick; route the buyer to
+ *                     the product page rather than guessing a variant.
+ *   • unavailable / out_of_stock → brand-voice toast, no cart change.
+ *
+ * Unlike <BuyActions /> on the product page (which knows the resolved
+ * variant and adds optimistically), this validates first because it's
+ * adding "blind" from a grid — we never want a card tap to drop a
+ * variant-required product into the cart with no variant.
+ */
+
+import { ShoppingBagOpen } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { toast } from "@/components/ui/Toaster";
+import { gaEvent } from "@/lib/analytics/ga";
+import { addToCart } from "@/lib/cart/actions";
+import { useCart } from "@/lib/cart/store";
+
+export function QuickAddButton({
+  productId,
+  slug,
+  title,
+  photoUrl,
+  /** Paise (products.basePriceInr). Snapshotted into the cart store for the
+   *  mini-cart total; the /cart + /checkout pages re-read live price. */
+  priceInr,
+}: {
+  productId: string;
+  slug: string;
+  title: string;
+  photoUrl: string | null;
+  priceInr: number | null;
+}) {
+  const add = useCart((s) => s.add);
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  function onClick() {
+    startTransition(async () => {
+      const result = await addToCart({ productId, quantity: 1 });
+      if (!result.ok) {
+        if (result.reason === "needs_variant") {
+          toast.info(`Choose your options for "${title}".`);
+          router.push(`/products/${slug}`);
+          return;
+        }
+        toast.error(messageForReason(result.reason, title));
+        return;
+      }
+      add({
+        productId,
+        displayTitle: title,
+        displayPhotoUrl: photoUrl ?? undefined,
+        displayPriceInr: priceInr ?? undefined,
+        displaySlug: slug,
+      });
+      gaEvent("add_to_cart", {
+        currency: "INR",
+        value: priceInr != null ? priceInr / 100 : undefined,
+        items: [
+          {
+            item_id: productId,
+            item_name: title,
+            price: priceInr != null ? priceInr / 100 : undefined,
+            quantity: 1,
+          },
+        ],
+      });
+    });
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={isPending}
+      aria-label={`Add "${title}" to your bag`}
+      className="border-mist text-ink hover:bg-ink hover:text-paper hover:border-ink mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-button border text-body-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder disabled:opacity-60"
+    >
+      <ShoppingBagOpen size={17} weight="light" aria-hidden />
+      {isPending ? "Adding…" : "Add to bag"}
+    </button>
+  );
+}
+
+function messageForReason(
+  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant",
+  title: string,
+): string {
+  switch (reason) {
+    case "invalid":
+      return `Couldn't add "${title}" — something looked off. Try again.`;
+    case "unavailable":
+      return `"${title}" is no longer available.`;
+    case "out_of_stock":
+      return `"${title}" just sold out. We'll show you when it's back.`;
+    case "needs_variant":
+      return `Pick a variant before adding "${title}".`;
+  }
+}
