@@ -29,6 +29,7 @@ import {
   publishListing,
   saveListingEdits,
 } from "@/lib/seller/listing-publish";
+import { CUSTOM_CATEGORY_SLUG } from "@/lib/seller/listing-schemas";
 
 const initial: ListingEditState = { ok: false };
 
@@ -44,6 +45,13 @@ export type ListingReviewDefaults = {
   /** RUPEES (major units) — the page converts from the paise the DB stores. */
   basePriceInr: number;
   categorySlug?: string;
+  /** Seller-named category (used when the curated picker has no fit). */
+  customCategory?: string | null;
+  /** GI claim state: a region on file (pending or verified). */
+  giClaimed?: boolean;
+  giRegion?: string | null;
+  /** True once an admin has verified the GI claim — brass stamp is live. */
+  giVerified?: boolean;
   /** Product-level stock; null = not set yet. */
   stockQty?: number | null;
   madeToOrder?: boolean;
@@ -81,6 +89,13 @@ export function ListingReviewForm({
   const [availability, setAvailability] = useState<"stock" | "made_to_order">(
     defaults.madeToOrder ? "made_to_order" : "stock",
   );
+  // Category picker is controlled so the "Other" option can reveal the
+  // free-text input. Default to the custom slug when a custom name is on
+  // file but no curated category is set.
+  const [category, setCategory] = useState<string>(
+    defaults.categorySlug ?? (defaults.customCategory ? CUSTOM_CATEGORY_SLUG : ""),
+  );
+  const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
 
   function onSubmitSave(formData: FormData) {
     startTransition(async () => {
@@ -173,7 +188,8 @@ export function ListingReviewForm({
             <select
               id="categorySlug"
               name="categorySlug"
-              defaultValue={defaults.categorySlug ?? ""}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
               className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
             >
               <option value="" disabled>
@@ -184,8 +200,28 @@ export function ListingReviewForm({
                   {c.nameEn}
                 </option>
               ))}
+              <option value={CUSTOM_CATEGORY_SLUG}>Other — my craft isn't listed</option>
             </select>
             <FieldError message={state.fieldErrors?.categorySlug} />
+            {category === CUSTOM_CATEGORY_SLUG && (
+              <div className="mt-3">
+                <Label htmlFor="customCategory" required>
+                  Name your category
+                </Label>
+                <Input
+                  id="customCategory"
+                  name="customCategory"
+                  defaultValue={defaults.customCategory ?? ""}
+                  placeholder="e.g. Hand tools, Brassware, Leather goods"
+                  maxLength={60}
+                />
+                <FieldError message={state.fieldErrors?.customCategory} />
+                <FieldHint>
+                  India's crafts run wide. Tell buyers exactly what this is — we'll group it under
+                  More crafts.
+                </FieldHint>
+              </div>
+            )}
           </div>
         )}
 
@@ -277,6 +313,69 @@ export function ListingReviewForm({
             </div>
           </fieldset>
         )}
+
+        {/* Geographical Indication — a CLAIM, not a self-certification. The
+            brass GI stamp only appears once an admin verifies the appellation
+            against the registry; here the seller records the claim. */}
+        <fieldset className="border-mist rounded-xs border p-4">
+          <legend className="text-label text-stone px-1 uppercase tracking-[1.5px]">
+            Geographical Indication
+          </legend>
+          {defaults.giVerified ? (
+            <div className="flex flex-col gap-1">
+              <p className="text-body-sm text-ink flex items-center gap-2">
+                <span className="border-sage text-sage rounded-pill border px-2 py-0.5 text-caption uppercase tracking-[1px]">
+                  GI verified
+                </span>
+                <span>{defaults.giRegion}</span>
+              </p>
+              <p className="text-body-sm text-stone">
+                The brass GI stamp is live on this listing. To change the GI, reach out to us.
+              </p>
+              {/* Preserve the verified claim on save. */}
+              <input type="hidden" name="giClaimed" value="on" />
+              <input type="hidden" name="giRegion" value={defaults.giRegion ?? ""} />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <label className="text-body text-ink flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  name="giClaimed"
+                  checked={giClaimed}
+                  onChange={(e) => setGiClaimed(e.target.checked)}
+                  className="accent-ink mt-1"
+                />
+                <span>
+                  This product carries a GI tag
+                  <span className="text-body-sm text-stone block">
+                    A Geographical Indication ties a craft to its place — like Kashmir Pashmina or
+                    Banarasi silk.
+                  </span>
+                </span>
+              </label>
+              {giClaimed && (
+                <div className="ms-7 max-w-[340px]">
+                  <Label htmlFor="giRegion" required>
+                    GI name
+                  </Label>
+                  <Input
+                    id="giRegion"
+                    name="giRegion"
+                    defaultValue={defaults.giRegion ?? ""}
+                    placeholder="e.g. Kashmir Pashmina"
+                    maxLength={80}
+                  />
+                  <FieldError message={state.fieldErrors?.giRegion} />
+                  <FieldHint>
+                    We verify GI claims against the official registry before the brass GI stamp
+                    shows to buyers. Until then it stays pending — no stamp yet.
+                  </FieldHint>
+                </div>
+              )}
+            </div>
+          )}
+        </fieldset>
 
         <div className="grid grid-cols-2 gap-4">
           <div>

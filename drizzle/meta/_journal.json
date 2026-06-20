@@ -281,6 +281,13 @@
       "when": 1781343540218,
       "tag": "0039_crazy_mongu",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1781946235749,
+      "tag": "0040_product_custom_category",
+      "breakpoints": true
     }
   ]
 }

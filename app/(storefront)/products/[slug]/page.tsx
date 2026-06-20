@@ -93,6 +93,7 @@ async function loadProduct(slug: string) {
       sellerWorkshopPhotos: sellerStories.workshopPhotos,
       categorySlug: categories.slug,
       categoryNameEn: categories.nameEn,
+      customCategory: products.customCategory,
     })
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
@@ -280,7 +281,11 @@ export default async function PublicProductPage({
     { label: "Home", href: "/" },
     row.categorySlug && row.categoryNameEn
       ? { label: row.categoryNameEn, href: `/c/${row.categorySlug}` }
-      : null,
+      : // Custom (seller-named) category — a plain crumb, no /c link since it
+        // lives outside the curated taxonomy.
+        row.customCategory
+        ? { label: row.customCategory }
+        : null,
     { label: product.titleEn },
   ].filter((x): x is { label: string; href?: string } => x !== null);
 

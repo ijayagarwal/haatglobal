@@ -32,7 +32,11 @@ import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
 import { track } from "@/lib/observability/analytics";
 import { firePriceDropAlerts } from "@/lib/wishlist/notify-price-drop";
 import { recordProductEvent } from "./audit";
-import { saveListingEditsSchema } from "./listing-schemas";
+import {
+  CUSTOM_CATEGORY_SLUG,
+  type SaveListingEditsInput,
+  saveListingEditsSchema,
+} from "./listing-schemas";
 import { makeSlugCandidate } from "./slug";
 
 export type ListingEditState = {
@@ -59,6 +63,8 @@ async function loadOwnedProduct(productId: string) {
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       currentSlug: products.slug,
       currentBasePriceInr: products.basePriceInr,
+      giTagCertified: products.giTagCertified,
+      giTagRegion: products.giTagRegion,
     })
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
@@ -84,6 +90,11 @@ function readEdits(formData: FormData) {
     heightCm: str("heightCm"),
     basePriceInr: str("basePriceInr"),
     categorySlug: str("categorySlug"),
+    customCategory: str("customCategory"),
+    // Checkboxes only appear in the payload when ticked — presence is the
+    // boolean.
+    giClaimed: formData.get("giClaimed") != null,
+    giRegion: str("giRegion"),
     availability: str("availability") || "stock",
     stockQty: stockQtyRaw === "" ? undefined : stockQtyRaw,
   });
@@ -116,6 +127,51 @@ async function resolveCategoryId(slug: string | undefined): Promise<string | und
   return cat ? cat.id : null;
 }
 
+type CategoryPatch = { categoryId?: string | null; customCategory?: string | null };
+
+/**
+ * Resolve the category picker into the columns to write.
+ *   • nothing submitted  → leave both untouched.
+ *   • custom sentinel     → free-text label + cleared categoryId.
+ *   • a real slug         → resolved id + cleared customCategory.
+ * A slug that resolves to nothing is a field error the caller surfaces.
+ */
+async function categoryColumns(
+  parsed: SaveListingEditsInput,
+): Promise<{ ok: true; patch: CategoryPatch } | { ok: false; field: string; message: string }> {
+  const slug = parsed.categorySlug;
+  if (!slug) return { ok: true, patch: {} };
+  if (slug === CUSTOM_CATEGORY_SLUG) {
+    return { ok: true, patch: { categoryId: null, customCategory: parsed.customCategory ?? null } };
+  }
+  const id = await resolveCategoryId(slug);
+  if (!id) {
+    return { ok: false, field: "categorySlug", message: "Pick a category from the list." };
+  }
+  return { ok: true, patch: { categoryId: id, customCategory: null } };
+}
+
+/**
+ * GI columns from the claim. The seller can never self-certify — only the
+ * region is set here; an admin flips giTagCertified after verifying against
+ * the registry (that's what lights the brass stamp). An already-verified
+ * piece keeps its certification only while the appellation is unchanged;
+ * editing the claimed region drops it back to pending.
+ */
+function giColumns(
+  parsed: SaveListingEditsInput,
+  owned: { giTagCertified: boolean; giTagRegion: string | null },
+): { giTagRegion: string | null; giTagCertified: boolean } {
+  if (!parsed.giClaimed) {
+    return { giTagRegion: null, giTagCertified: false };
+  }
+  const region = parsed.giRegion ?? null;
+  if (owned.giTagCertified && owned.giTagRegion && owned.giTagRegion === region) {
+    return { giTagRegion: region, giTagCertified: true };
+  }
+  return { giTagRegion: region, giTagCertified: false };
+}
+
 // ---------------------------------------------------------------------------
 // Save edits
 // ---------------------------------------------------------------------------
@@ -132,10 +188,8 @@ export async function saveListingEdits(
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
 
-  const categoryId = await resolveCategoryId(parsed.data.categorySlug);
-  if (categoryId === null) {
-    return { ok: false, fieldErrors: { categorySlug: "Pick a category from the list." } };
-  }
+  const cat = await categoryColumns(parsed.data);
+  if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
 
   // basePriceInr is stored in paise (minor units) — the seller enters
   // rupees in the form ("Price (INR)"); we convert at the boundary so
@@ -153,7 +207,8 @@ export async function saveListingEdits(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: parsed.data.basePriceInr * 100,
-      ...(categoryId ? { categoryId } : {}),
+      ...cat.patch,
+      ...giColumns(parsed.data, owned),
       ...inventoryColumns(parsed.data),
     })
     .where(eq(products.id, owned.productId));
@@ -248,10 +303,8 @@ export async function publishListing(
   // basePriceInr stored in paise — see comment on saveListingEdits.
   const basePriceInrPaise = parsed.data.basePriceInr * 100;
 
-  const categoryId = await resolveCategoryId(parsed.data.categorySlug);
-  if (categoryId === null) {
-    return { ok: false, fieldErrors: { categorySlug: "Pick a category from the list." } };
-  }
+  const cat = await categoryColumns(parsed.data);
+  if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
 
   // Inventory gate — a published listing must be buyable: made to order,
   // ready stock of at least 1, OR variants (which carry their own stock).
@@ -281,7 +334,8 @@ export async function publishListing(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: basePriceInrPaise,
-      ...(categoryId ? { categoryId } : {}),
+      ...cat.patch,
+      ...giColumns(parsed.data, owned),
       ...inventory,
       slug,
       status: "published",

@@ -47,6 +47,13 @@ export const products = pgTable(
     status: productStatusEnum("status").notNull().default("draft"),
     slug: text("slug").unique(),
 
+    // Seller-named category for crafts outside the curated taxonomy
+    // (India's catalogue is wide — hand tools, brassware, etc.). When set,
+    // categoryId is null and this free-text label is what buyers see. Kept
+    // off the curated `categories` table on purpose so the taxonomy that
+    // powers /c stays clean + admin-controlled.
+    customCategory: text("custom_category"),
+
     // Copy
     titleEn: text("title_en").notNull(),
     titleTranslations: jsonb("title_translations").$type<Record<string, string>>(),

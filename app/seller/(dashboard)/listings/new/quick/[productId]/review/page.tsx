@@ -57,6 +57,9 @@ export default async function ReviewStepPage({
       stockQty: products.stockQty,
       madeToOrder: products.madeToOrder,
       categoryId: products.categoryId,
+      customCategory: products.customCategory,
+      giTagCertified: products.giTagCertified,
+      giTagRegion: products.giTagRegion,
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       flaggedReasons: products.flaggedReasons,
       aiMetadata: products.aiMetadata,
@@ -165,6 +168,11 @@ export default async function ReviewStepPage({
           // paise straight through 100×'d the price on every re-save.
           basePriceInr: row.basePriceInr ? Math.round(row.basePriceInr / 100) : 0,
           categorySlug,
+          customCategory: row.customCategory,
+          // A region on file = a claim exists (pending or verified).
+          giClaimed: Boolean(row.giTagRegion),
+          giRegion: row.giTagRegion,
+          giVerified: row.giTagCertified,
           stockQty: row.stockQty,
           madeToOrder: row.madeToOrder,
           hasVariants: variantRows.length > 0,
