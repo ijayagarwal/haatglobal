@@ -1,9 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
+import { storyPublicUrl } from "@/lib/storage/story";
 
 export const metadata: Metadata = {
   title: "Stories",
@@ -27,6 +29,7 @@ export default async function StoriesIndexPage() {
       slug: sellerStories.slug,
       craft: sellerStories.craft,
       bio: sellerStories.bio,
+      workshopPhotos: sellerStories.workshopPhotos,
       businessName: sellers.businessName,
       city: sellers.city,
       state: sellers.state,
@@ -79,13 +82,41 @@ export default async function StoriesIndexPage() {
             const excerpt = s.bio
               ? `${s.bio.slice(0, 180).trim()}${s.bio.length > 180 ? "…" : ""}`
               : null;
+            // Workshop portrait: seed data carried full http(s) URLs; real
+            // uploads store a canonical "story/..." path that must be
+            // resolved — otherwise the card showed an empty plate.
+            const photoPath = s.workshopPhotos?.[0]?.path ?? null;
+            const portrait = photoPath
+              ? /^https?:\/\//.test(photoPath)
+                ? photoPath
+                : storyPublicUrl(photoPath)
+              : null;
             return (
               <li key={s.slug}>
                 <Link href={`/sellers/${s.slug}`} className="group block">
-                  <div
-                    className="rounded-card border-mist bg-bone-d mb-4 aspect-[4/5] overflow-hidden border"
-                    aria-hidden
-                  />
+                  <div className="rounded-card border-mist bg-bone-d relative mb-4 aspect-[4/5] overflow-hidden border">
+                    {portrait ? (
+                      <Image
+                        src={portrait}
+                        alt={`${s.businessName ?? "Workshop"} workshop`}
+                        fill
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center">
+                        <span
+                          aria-hidden
+                          className="font-serif text-stone/55 text-[64px] leading-none"
+                        >
+                          {(s.businessName ?? "H").charAt(0).toUpperCase()}
+                        </span>
+                        <span className="text-stone text-caption uppercase tracking-[1.5px]">
+                          {s.craft ?? "Maker"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                   <p className="text-label text-stone mb-1 uppercase tracking-[1.5px]">
                     {s.craft ?? "Maker"} · {location}
                   </p>
