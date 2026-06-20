@@ -49,9 +49,16 @@ export function ArtisanStrip({ artisans }: { artisans: HomepageArtisan[] }) {
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 ) : (
-                  <span className="text-stone text-caption absolute inset-0 flex items-center justify-center text-center uppercase tracking-[1.5px]">
-                    {a.craft ?? "Maker"}
-                  </span>
+                  // No portrait yet — a serif monogram on the bone tint so the
+                  // slot reads as a deliberate plate, not an empty card.
+                  <div className="bg-bone-d flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center">
+                    <span aria-hidden className="font-serif text-stone/55 text-[56px] leading-none">
+                      {a.name.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="text-stone text-caption uppercase tracking-[1.5px]">
+                      {a.craft ?? "Maker"}
+                    </span>
+                  </div>
                 )}
               </div>
               <p className="text-caption text-stone uppercase tracking-[1.5px]">

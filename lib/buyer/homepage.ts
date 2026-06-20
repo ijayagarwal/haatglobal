@@ -35,6 +35,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { storyPublicUrl } from "@/lib/storage/story";
 
 export type HeroProduct = {
   slug: string;
@@ -294,8 +295,9 @@ function toCardItem(
 function artisanPortrait(workshopPhotos: Array<{ path: string }> | null): string | null {
   const path = workshopPhotos?.[0]?.path ?? null;
   if (!path) return null;
-  // Same rule as the product-page artisan card + the order-page maker card:
-  // accept fully-qualified HTTP URLs as-is; ignore synthetic storage paths
-  // until a real CDN URL is available.
-  return /^https?:\/\//.test(path) ? path : null;
+  // Same rule as the product-page artisan card + the seller story page:
+  // seed data carried full http(s) URLs; real seller uploads store a
+  // canonical "story/{sellerId}/..." path that has to be resolved to its
+  // public URL — otherwise an uploaded portrait silently never renders.
+  return /^https?:\/\//.test(path) ? path : storyPublicUrl(path);
 }

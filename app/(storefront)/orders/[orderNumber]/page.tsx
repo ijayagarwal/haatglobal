@@ -19,6 +19,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { storyPublicUrl } from "@/lib/storage/story";
 
 type Params = Promise<{ orderNumber: string }>;
 
@@ -121,7 +122,7 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
           : (item.sellerCity ?? item.sellerState ?? null),
       sellerCraft: item.sellerCraft,
       storySlug: item.sellerStorySlug,
-      portraitUrl: path && /^https?:\/\//.test(path) ? path : null,
+      portraitUrl: path ? (/^https?:\/\//.test(path) ? path : storyPublicUrl(path)) : null,
       lines: [item],
       shipment: null,
     });

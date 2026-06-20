@@ -37,7 +37,7 @@ export function RelatedRow({
         <h2 className="font-serif text-h2 text-ink leading-tight">{headline}</h2>
         {caption && <p className="text-body text-stone">{caption}</p>}
       </header>
-      <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-4">
         {items.map((item) => (
           <li key={item.id}>
             <ProductCard
