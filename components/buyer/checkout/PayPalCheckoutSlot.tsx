@@ -36,7 +36,6 @@
  */
 
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
-import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/Toaster";
 import { useCart } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
@@ -51,6 +50,7 @@ export function PayPalCheckoutSlot({
   validate,
   publicClientId,
   paypalEnv,
+  onPlaced,
 }: {
   view: CartView | null;
   values: CheckoutInput;
@@ -61,10 +61,12 @@ export function PayPalCheckoutSlot({
   publicClientId: string;
   /** "sandbox" | "live" — controls which PayPal endpoint the SDK hits. */
   paypalEnv: "sandbox" | "live";
+  /** Called with the booked order number once createOrder succeeds. The
+   *  parent owns the "order received" confirmation + cart clear + redirect
+   *  so every payment method shares one finalize path. */
+  onPlaced: (orderNumber: string) => void;
 }) {
   const items = useCart((s) => s.items);
-  const clear = useCart((s) => s.clear);
-  const router = useRouter();
 
   if (!view) return null;
   const totalLabel = formatCurrency(view.totalMinor, view.currency, { fromMinor: true });
@@ -132,8 +134,7 @@ export function PayPalCheckoutSlot({
               toast.error(orderResult.message);
               return;
             }
-            clear();
-            router.push(`/orders/${orderResult.orderNumber}`);
+            onPlaced(orderResult.orderNumber);
           }}
           onError={(err) => {
             // PayPal surfaces SDK errors here; usually network/script

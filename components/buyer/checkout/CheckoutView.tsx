@@ -24,6 +24,7 @@
  * P3.C051-055" notice sits below the CTA so a tester knows it's a stub.
  */
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
@@ -184,6 +185,20 @@ export function CheckoutView({
   const [isPaying, startPay] = useTransition();
   const router = useRouter();
 
+  // Set the moment an order is booked (any payment method). Drives the
+  // "order received" confirmation screen below.
+  const [placedOrderNumber, setPlacedOrderNumber] = useState<string | null>(null);
+
+  // One finalize path for every method. Flipping placedOrderNumber BEFORE
+  // clear() means the confirmation screen wins the re-render — the buyer
+  // never sees the empty-cart state flash between the cart clearing and
+  // the redirect to the order page landing.
+  function finalizeOrder(orderNumber: string) {
+    setPlacedOrderNumber(orderNumber);
+    clear();
+    router.push(`/orders/${orderNumber}`);
+  }
+
   // Re-hydrate the right-column summary on items + form-country change.
   useEffect(() => {
     let cancelled = false;
@@ -310,8 +325,7 @@ export function CheckoutView({
         toast.error(orderResult.message);
         return;
       }
-      clear();
-      router.push(`/orders/${orderResult.orderNumber}`);
+      finalizeOrder(orderResult.orderNumber);
     });
   }
 
@@ -401,8 +415,7 @@ export function CheckoutView({
       toast.error(orderResult.message);
       return;
     }
-    clear();
-    router.push(`/orders/${orderResult.orderNumber}`);
+    finalizeOrder(orderResult.orderNumber);
   }
 
   /**
@@ -433,8 +446,7 @@ export function CheckoutView({
       toast.error(orderResult.message);
       return;
     }
-    clear();
-    router.push(`/orders/${orderResult.orderNumber}`);
+    finalizeOrder(orderResult.orderNumber);
   }
 
   // Resolve the Standard-option label + ETA from the summary's first bundle
@@ -446,6 +458,14 @@ export function CheckoutView({
     ? formatCurrency(view.shippingMinor, view.currency, { fromMinor: true })
     : null;
   const etaWindow = firstBundle?.cost?.etaBusinessDays ?? null;
+
+  // Order booked → show the confirmation while the redirect to the order
+  // page resolves. Placed above the empty-cart guard on purpose: clear()
+  // empties the cart in the same tick, and without this the buyer would
+  // see "Your cart is empty" instead of "order received".
+  if (placedOrderNumber) {
+    return <OrderPlacedInterstitial orderNumber={placedOrderNumber} />;
+  }
 
   if (count === 0) {
     return <CheckoutSummary view={null} loading={false} onPay={() => {}} payDisabled />;
@@ -582,6 +602,7 @@ export function CheckoutView({
                 validate={validateAddressOnly}
                 publicClientId={paypalPublicClientId}
                 paypalEnv={paypalEnv}
+                onPlaced={finalizeOrder}
               />
             ) : (
               <>
@@ -668,5 +689,33 @@ export function CheckoutView({
         payDisabled={count === 0}
       />
     </>
+  );
+}
+
+/**
+ * Post-payment confirmation. Shown the instant an order is booked, while
+ * the redirect to the full order-tracking page resolves. Reassures the
+ * buyer their order landed (no empty-cart flash) and carries a manual
+ * link in case the client-side navigation is slow.
+ */
+function OrderPlacedInterstitial({ orderNumber }: { orderNumber: string }) {
+  return (
+    <div className="mx-auto max-w-md py-20 text-center md:py-28">
+      <p className="text-label text-sage mb-3 uppercase tracking-[2px]">Order received</p>
+      <h1 className="font-serif text-h1 text-ink mb-4 leading-tight">
+        Thank you — your order's in.
+      </h1>
+      <p className="text-body text-stone mb-2 leading-relaxed">
+        We're taking you to your confirmation now. Payment is held safely in escrow until you
+        confirm delivery.
+      </p>
+      <p className="text-caption text-stone mb-8 font-mono">Order {orderNumber}</p>
+      <Link
+        href={`/orders/${orderNumber}`}
+        className="text-ink text-body-sm underline underline-offset-4 hover:text-madder"
+      >
+        View your order →
+      </Link>
+    </div>
   );
 }
