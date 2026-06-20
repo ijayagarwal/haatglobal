@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
@@ -33,9 +33,77 @@ async function loadCollection(slug: string) {
   return row;
 }
 
+// The fields the page header + metadata actually read — lets a real
+// collection row OR the synthetic GI header flow through one code path.
+type DisplayCollection = {
+  id: string;
+  slug: string;
+  nameEn: string;
+  kicker: string | null;
+  introEn: string | null;
+  heroImageUrl: string | null;
+  heroOverlayTint: string | null;
+};
+
+// GI Treasures is dynamic: every GI-certified published piece belongs in
+// it, so it's never a hand-curated collectionProducts list. This synthetic
+// header drives the hero/intro even if no "gi-treasures" collection row
+// exists (e.g. after seed cleanup).
+const GI_SLUG = "gi-treasures";
+const GI_DISPLAY: DisplayCollection = {
+  id: GI_SLUG,
+  slug: GI_SLUG,
+  nameEn: "GI Treasures",
+  kicker: "Geographically protected",
+  introEn:
+    "Pieces carrying a Geographical Indication — a craft legally tied to its place of origin and verified against India's official GI registry. The brass mark beside the price is the government's, not ours.",
+  heroImageUrl: null,
+  heroOverlayTint: null,
+};
+
+const cardColumns = {
+  id: products.id,
+  slug: products.slug,
+  titleEn: products.titleEn,
+  basePriceInr: products.basePriceInr,
+  giTagCertified: products.giTagCertified,
+  giTagRegion: products.giTagRegion,
+  exportReadinessScore: products.exportReadinessScore,
+  sellerTier: sellers.tier,
+  sellerName: users.name,
+  sellerBusinessName: sellers.businessName,
+  sellerCity: sellers.city,
+  sellerState: sellers.state,
+} as const;
+
+/** Curated picks for a normal collection, in curator order. */
+function loadCuratedRows(collectionId: string) {
+  return db
+    .select(cardColumns)
+    .from(collectionProducts)
+    .innerJoin(products, eq(products.id, collectionProducts.productId))
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(collectionProducts.collectionId, collectionId), eq(products.status, "published")))
+    .orderBy(asc(collectionProducts.position));
+}
+
+/** Every GI-certified published piece, best export-readiness first. */
+function loadGiTreasureRows() {
+  return db
+    .select(cardColumns)
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
+    .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
+    .limit(60);
+}
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const col = await loadCollection(slug);
+  const col: DisplayCollection | undefined =
+    slug === GI_SLUG ? ((await loadCollection(slug)) ?? GI_DISPLAY) : await loadCollection(slug);
   if (!col) return { title: "Collection" };
   const description = col.introEn
     ? col.introEn.slice(0, 200)
@@ -75,33 +143,17 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  */
 export default async function CollectionPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const col = await loadCollection(slug);
+  const isGi = slug === GI_SLUG;
+  // GI Treasures resolves dynamically; a real "gi-treasures" collection row
+  // (if present) supplies the hero/intro, else the synthetic header does.
+  const col: DisplayCollection | undefined = isGi
+    ? ((await loadCollection(slug)) ?? GI_DISPLAY)
+    : await loadCollection(slug);
   if (!col) notFound();
 
   const profile = await getProfile();
   const [rows, wishlistIds] = await Promise.all([
-    db
-      .select({
-        id: products.id,
-        slug: products.slug,
-        titleEn: products.titleEn,
-        basePriceInr: products.basePriceInr,
-        giTagCertified: products.giTagCertified,
-        giTagRegion: products.giTagRegion,
-        exportReadinessScore: products.exportReadinessScore,
-        sellerTier: sellers.tier,
-        sellerName: users.name,
-        sellerBusinessName: sellers.businessName,
-        sellerCity: sellers.city,
-        sellerState: sellers.state,
-        position: collectionProducts.position,
-      })
-      .from(collectionProducts)
-      .innerJoin(products, eq(products.id, collectionProducts.productId))
-      .innerJoin(sellers, eq(sellers.id, products.sellerId))
-      .leftJoin(users, eq(users.id, sellers.userId))
-      .where(and(eq(collectionProducts.collectionId, col.id), eq(products.status, "published")))
-      .orderBy(asc(collectionProducts.position)),
+    isGi ? loadGiTreasureRows() : loadCuratedRows(col.id),
     getWishlistProductIds(profile?.id ?? null),
   ]);
 
