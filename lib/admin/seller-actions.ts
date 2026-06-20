@@ -182,3 +182,89 @@ export async function unsuspendSeller(formData: FormData): Promise<void> {
   revalidatePath("/admin/sellers");
   redirect(`/admin/sellers/${sellerId}`);
 }
+
+const approveSchema = z.object({
+  sellerId: z.string().uuid(),
+  note: z
+    .string()
+    .max(500)
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+});
+
+/**
+ * Approve a seller — lifts the verification gate so their listings can be
+ * published. Records an optional note + audit-logs.
+ */
+export async function approveSeller(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const parsed = approveSchema.safeParse({
+    sellerId: formData.get("sellerId"),
+    note: formData.get("note") ?? undefined,
+  });
+  if (!parsed.success) redirect("/admin/sellers");
+  const { sellerId, note } = parsed.data;
+
+  try {
+    await db
+      .update(sellers)
+      .set({ adminApprovedAt: new Date(), adminReviewNote: note ?? null })
+      .where(eq(sellers.id, sellerId));
+    await recordSellerEvent({
+      actorId: admin.id,
+      sellerId,
+      action: "seller.admin_approved",
+      payload: { note: note ?? null },
+    });
+  } catch (err) {
+    captureException(err, { area: "admin", action: "approve-seller", sellerId });
+  }
+
+  log.info({ actorId: admin.id, sellerId }, "seller approved by admin");
+  revalidatePath(`/admin/sellers/${sellerId}`);
+  revalidatePath("/admin/sellers");
+  redirect(`/admin/sellers/${sellerId}`);
+}
+
+const holdSchema = z.object({
+  sellerId: z.string().uuid(),
+  reason: z
+    .string()
+    .min(8, "Reason is too short — write a sentence the seller could read.")
+    .max(500)
+    .transform((v) => v.trim()),
+});
+
+/**
+ * Put an approved seller back into review (e.g. a problem surfaced). Clears
+ * adminApprovedAt so publishing is blocked again; records the reason.
+ */
+export async function revokeSellerApproval(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const parsed = holdSchema.safeParse({
+    sellerId: formData.get("sellerId"),
+    reason: formData.get("reason") ?? "",
+  });
+  if (!parsed.success) redirect("/admin/sellers");
+  const { sellerId, reason } = parsed.data;
+
+  try {
+    await db
+      .update(sellers)
+      .set({ adminApprovedAt: null, adminReviewNote: reason })
+      .where(eq(sellers.id, sellerId));
+    await recordSellerEvent({
+      actorId: admin.id,
+      sellerId,
+      action: "seller.admin_approval_revoked",
+      payload: { reason },
+    });
+  } catch (err) {
+    captureException(err, { area: "admin", action: "revoke-seller-approval", sellerId });
+  }
+
+  log.warn({ actorId: admin.id, sellerId }, "seller approval revoked by admin");
+  revalidatePath(`/admin/sellers/${sellerId}`);
+  revalidatePath("/admin/sellers");
+  redirect(`/admin/sellers/${sellerId}`);
+}

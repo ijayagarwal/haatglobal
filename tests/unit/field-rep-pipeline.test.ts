@@ -45,6 +45,8 @@ const baseSeller: Seller = {
   onboardedByUserId: "rep-1",
   storyPublished: false,
   onboardingCompletedAt: null,
+  adminApprovedAt: null,
+  adminReviewNote: null,
   trustScore: null,
   onTimeDeliveryRate: null,
   refundRate: null,

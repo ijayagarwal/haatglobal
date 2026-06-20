@@ -91,8 +91,9 @@ export default async function CompletePage() {
         You're a haat seller.
       </h1>
       <p className="text-stone font-serif italic text-[20px] leading-relaxed mb-10 max-w-prose">
-        Your shop is live. Buyers from 75+ countries can find you the moment your first product goes
-        up.
+        Thanks for setting up. We review every new seller before listings go live — usually within
+        24 hours. Add your products now so you're ready the moment we approve you; we'll email you
+        when it's done.
       </p>
 
       <div className="border-mist bg-paper rounded-card border p-6 mb-8">

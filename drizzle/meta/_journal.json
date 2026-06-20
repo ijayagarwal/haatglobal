@@ -288,6 +288,13 @@
       "when": 1781946235749,
       "tag": "0040_product_custom_category",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1781969378157,
+      "tag": "0041_seller_admin_approval",
+      "breakpoints": true
     }
   ]
 }

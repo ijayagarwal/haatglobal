@@ -54,8 +54,21 @@ export default async function SellerDashboardPage() {
   // sellers (they're the only ones who can receive sample orders).
   const sampleStats = seller?.tier === "trade" ? await getSampleStatsForSeller(seller.id) : null;
 
+  const awaitingApproval = Boolean(seller && !seller.adminApprovedAt);
+
   return (
     <div>
+      {awaitingApproval && (
+        <div role="status" className="border-amber/40 bg-amber-l/30 rounded-card mb-8 border p-5">
+          <p className="text-body text-ink font-medium">Your shop is under review.</p>
+          <p className="text-body-sm text-stone mt-1 max-w-2xl leading-relaxed">
+            We verify every new seller before listings can go live. You can add products, photos,
+            and prices now — the Publish button unlocks the moment we approve your account (usually
+            within 24 hours). We'll email you when it's done.
+          </p>
+        </div>
+      )}
+
       {/* Greeting strip */}
       <div className="mb-8">
         <h1 className="font-serif text-[28px] tracking-[-0.5px]">
@@ -65,13 +78,15 @@ export default async function SellerDashboardPage() {
         <p className="text-body-sm text-stone mt-1">
           {/* The totalOrders rollup lags behind live orders — if the live
               snapshot shows orders, never claim the shop is waiting. */}
-          {metrics.totalOrders === 0 && recentOrders.length === 0
-            ? "Your shop is live. Add your first product to start receiving orders."
-            : metrics.totalOrders > 0
-              ? `${metrics.totalOrders} ${
-                  metrics.totalOrders === 1 ? "order" : "orders"
-                } all time · keep it going.`
-              : "Orders are coming in · keep it going."}
+          {awaitingApproval
+            ? "Set up your shop while we review your account — add your first product so you're ready to publish."
+            : metrics.totalOrders === 0 && recentOrders.length === 0
+              ? "Your shop is live. Add your first product to start receiving orders."
+              : metrics.totalOrders > 0
+                ? `${metrics.totalOrders} ${
+                    metrics.totalOrders === 1 ? "order" : "orders"
+                  } all time · keep it going.`
+                : "Orders are coming in · keep it going."}
         </p>
       </div>
 

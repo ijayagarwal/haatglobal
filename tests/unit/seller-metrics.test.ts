@@ -39,6 +39,8 @@ const blank: Seller = {
   onboardedByUserId: null,
   storyPublished: false,
   onboardingCompletedAt: null,
+  adminApprovedAt: null,
+  adminReviewNote: null,
   trustScore: null,
   onTimeDeliveryRate: null,
   refundRate: null,

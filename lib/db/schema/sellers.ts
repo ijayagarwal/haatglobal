@@ -105,6 +105,14 @@ export const sellers = pgTable(
     // celebration banner + once-only side effects (email, audit log).
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
 
+    // Admin verification gate. A seller can finish onboarding + prepare
+    // listings, but cannot PUBLISH until an admin approves the account.
+    // NULL = pending review. Backfilled to now() for sellers predating this
+    // gate so live shops aren't disrupted (migration 0041). adminReviewNote
+    // holds the admin's note on approve / hold.
+    adminApprovedAt: timestamp("admin_approved_at", { withTimezone: true }),
+    adminReviewNote: text("admin_review_note"),
+
     // Rollup metrics (recomputed by jobs/events)
     trustScore: integer("trust_score"), // 0–100
     onTimeDeliveryRate: doublePrecision("on_time_delivery_rate"),

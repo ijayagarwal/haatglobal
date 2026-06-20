@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import {
+  approveSeller,
   clearTierOverride,
   overrideSellerTier,
+  revokeSellerApproval,
   suspendSeller,
   unsuspendSeller,
 } from "@/lib/admin/seller-actions";
@@ -62,9 +64,83 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
             <span className="text-stone/70 ms-2 font-mono">{row.ownerEmail}</span>
           )}
         </p>
+        <p className="mt-3">
+          {seller.adminApprovedAt ? (
+            <span className="border-sage text-sage rounded-pill border px-2.5 py-0.5 text-caption uppercase tracking-[1px]">
+              Approved
+            </span>
+          ) : (
+            <span className="border-amber text-amber rounded-pill border px-2.5 py-0.5 text-caption uppercase tracking-[1px]">
+              Pending review
+            </span>
+          )}
+        </p>
       </header>
 
       <div className="flex flex-col gap-6">
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Verification</h2>
+          <p className="text-body-sm text-stone mb-4">
+            New sellers can prepare listings but can't publish until you approve the account.
+            Approve once you've checked their identity, business, and bank details; put back on hold
+            if a problem surfaces.
+          </p>
+
+          {seller.adminApprovedAt ? (
+            <div className="border-sage/40 bg-sage/5 rounded-card border p-4">
+              <p className="text-body-sm text-ink">
+                <span className="text-label text-sage uppercase tracking-[1.5px]">Approved</span> ·{" "}
+                {formatDate(seller.adminApprovedAt)}
+              </p>
+              {seller.adminReviewNote && (
+                <p className="text-body-sm text-ink mt-2 whitespace-pre-line">
+                  {seller.adminReviewNote}
+                </p>
+              )}
+              <form action={revokeSellerApproval} className="mt-4 flex flex-col gap-2">
+                <input type="hidden" name="sellerId" value={seller.id} />
+                <textarea
+                  name="reason"
+                  required
+                  minLength={8}
+                  maxLength={500}
+                  rows={2}
+                  placeholder="Reason for putting back on hold (audit-logged)"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+                />
+                <button
+                  type="submit"
+                  className="text-body-sm text-stone hover:text-ink self-start underline-offset-4 hover:underline"
+                >
+                  Put back on hold
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form action={approveSeller} className="flex flex-col gap-3">
+              <input type="hidden" name="sellerId" value={seller.id} />
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Note (optional, audit-logged)
+                </span>
+                <textarea
+                  name="note"
+                  maxLength={500}
+                  rows={2}
+                  placeholder="Anything worth recording about this approval"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+                />
+              </label>
+              <button
+                type="submit"
+                className="bg-ink text-paper text-body-sm hover:bg-ink/90 inline-flex items-center justify-center self-start rounded-card px-4 py-2 font-medium transition-colors"
+              >
+                Approve seller
+              </button>
+            </form>
+          )}
+        </Card>
+
         <Card>
           <h2 className="font-serif text-h3 mb-4">Snapshot</h2>
           <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">

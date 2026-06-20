@@ -65,6 +65,7 @@ async function loadOwnedProduct(productId: string) {
       currentBasePriceInr: products.basePriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
+      sellerAdminApprovedAt: sellers.adminApprovedAt,
     })
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
@@ -256,6 +257,17 @@ export async function publishListing(
 
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
+
+  // Admin verification gate — a new seller can prepare + save listings, but
+  // can't push them live until we've verified the account. The save path
+  // stays open so nothing is lost while they wait.
+  if (!owned.sellerAdminApprovedAt) {
+    return {
+      ok: false,
+      message:
+        "Your shop is still under review. We verify every new seller before listings can go live — you'll be able to publish the moment we approve your account (usually within 24 hours). Keep editing and saving in the meantime.",
+    };
+  }
 
   // Deterministic keyword scans on the current edits — catch anything the
   // seller may have introduced after the AI's own restricted-goods flag was
