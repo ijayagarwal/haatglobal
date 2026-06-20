@@ -1,6 +1,5 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStamp } from "@/components/brand/GITagStamp";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { QuickAddButton } from "@/components/buyer/product/QuickAddButton";
@@ -9,7 +8,6 @@ import type { Product } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
-import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 
 /**
  * <ProductCard /> — editorial buyer-facing card for a published listing.
@@ -125,36 +123,13 @@ export function ProductCard({
         </Link>
       </h3>
 
+      {/* Trust line — tier + GI stamp only. Export Readiness Score is a
+          seller-improvement metric and is intentionally not shown to
+          buyers. */}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
         <TierBadge tier={item.sellerTier} />
         {item.giTagCertified && item.giTagRegion && (
           <GITagStamp region={item.giTagRegion} size="sm" />
-        )}
-        {typeof item.exportReadinessScore === "number" && (
-          <ExportReadinessScore
-            score={item.exportReadinessScore}
-            breakdown={ersBreakdownForUi(
-              // Show only the categories that earned points on the card's
-              // hover breakdown; recomputing from a partial input is OK
-              // because we only need the label list, not a fresh score.
-              computeExportReadinessScore({
-                titleEn: item.titleEn,
-                descriptionEn: null,
-                hsCode: null,
-                weightG: null,
-                lengthCm: null,
-                widthCm: null,
-                heightCm: null,
-                basePriceInr: item.basePriceInr,
-                categoryId: null,
-                giTagCertified: item.giTagCertified,
-                giTagRegion: item.giTagRegion,
-                shipToCountryCodes: null,
-                photoCount: item.primaryPhoto ? 1 : 0,
-                searchTags: undefined,
-              }).breakdown,
-            )}
-          />
         )}
       </div>
 

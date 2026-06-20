@@ -2,7 +2,6 @@ import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExportReadinessScore } from "@/components/brand/ExportReadinessScore";
 import { GITagStampPopover } from "@/components/brand/GITagStampPopover";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
@@ -30,7 +29,6 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
-import { computeExportReadinessScore, ersBreakdownForUi } from "@/lib/listing/export-readiness";
 import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
@@ -378,33 +376,13 @@ export default async function PublicProductPage({
             {product.titleEn}
           </h1>
 
+          {/* Export Readiness Score is a seller-side improvement metric and
+              is intentionally not shown to buyers — only the tier + GI stamp
+              read as trust signals here. */}
           <div className="mb-6 flex flex-wrap items-center gap-2">
             <TierBadge tier={sellerTier} />
             {product.giTagCertified && product.giTagRegion && (
               <GITagStampPopover region={product.giTagRegion} />
-            )}
-            {typeof product.exportReadinessScore === "number" && (
-              <ExportReadinessScore
-                score={product.exportReadinessScore}
-                breakdown={ersBreakdownForUi(
-                  computeExportReadinessScore({
-                    titleEn: product.titleEn,
-                    descriptionEn: product.descriptionEn,
-                    hsCode: product.hsCode,
-                    weightG: product.weightG,
-                    lengthCm: product.lengthCm,
-                    widthCm: product.widthCm,
-                    heightCm: product.heightCm,
-                    basePriceInr: product.basePriceInr,
-                    categoryId: product.categoryId,
-                    giTagCertified: product.giTagCertified,
-                    giTagRegion: product.giTagRegion,
-                    shipToCountryCodes: product.shipToCountryCodes,
-                    photoCount: photos.length,
-                    searchTags: product.aiMetadata?.searchTags,
-                  }).breakdown,
-                )}
-              />
             )}
           </div>
 
