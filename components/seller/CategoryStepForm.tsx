@@ -14,13 +14,16 @@ import { Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CategoryGrid, type CategoryOption } from "@/components/seller/CategoryGrid";
 import { Button } from "@/components/ui/Button";
-import { FieldError } from "@/components/ui/FieldError";
+import { FieldError, FieldHint } from "@/components/ui/FieldError";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
 import {
   type CategorySuggestionResult,
   type ListingActionState,
   saveProductCategory,
   suggestProductCategory,
 } from "@/lib/seller/listing-actions";
+import { CUSTOM_CATEGORY_SLUG } from "@/lib/seller/listing-schemas";
 
 const initial: ListingActionState = { ok: false };
 
@@ -28,11 +31,14 @@ export function CategoryStepForm({
   productId,
   options,
   defaultSlug,
+  defaultCustomCategory = null,
   initialSuggestion,
 }: {
   productId: string;
   options: CategoryOption[];
   defaultSlug: string | null;
+  /** Free-text category already saved on the draft (custom path). */
+  defaultCustomCategory?: string | null;
   initialSuggestion: CategorySuggestionResult | null;
 }) {
   const [state, setState] = useState<ListingActionState>(initial);
@@ -40,6 +46,9 @@ export function CategoryStepForm({
   const [suggesting, setSuggesting] = useState(initialSuggestion === null);
   const [suggestion, setSuggestion] = useState<CategorySuggestionResult | null>(initialSuggestion);
   const requested = useRef(initialSuggestion !== null);
+  // "Other" reveals a free-text field. Default on when the draft already
+  // has a custom name and no curated category.
+  const [isOther, setIsOther] = useState(Boolean(defaultCustomCategory) && !defaultSlug);
 
   // Lazy-fetch a suggestion on mount if the server didn't pre-warm one.
   useEffect(() => {
@@ -66,6 +75,16 @@ export function CategoryStepForm({
             setState(next);
           })
         }
+        onChange={(e) => {
+          const target = e.target;
+          if (
+            target instanceof HTMLInputElement &&
+            target.name === "categorySlug" &&
+            target.type === "radio"
+          ) {
+            setIsOther(target.value === CUSTOM_CATEGORY_SLUG);
+          }
+        }}
         className="flex flex-col gap-6"
         noValidate
       >
@@ -73,9 +92,46 @@ export function CategoryStepForm({
         <CategoryGrid
           name="categorySlug"
           options={options}
-          defaultValue={initialSelectedSlug}
+          defaultValue={isOther ? null : initialSelectedSlug}
           required
         />
+
+        {/* "Other" — same radio group as the grid; reveals a free-text
+            field so crafts outside the curated list (tech gadgets,
+            hardware, …) still have a home. */}
+        <label className="border-mist hover:border-stone has-[:checked]:border-ink has-[:checked]:bg-bone-d text-ink flex cursor-pointer items-start gap-2.5 rounded-card border p-4 transition-colors">
+          <input
+            type="radio"
+            name="categorySlug"
+            value={CUSTOM_CATEGORY_SLUG}
+            defaultChecked={isOther}
+            className="mt-1"
+          />
+          <span>
+            Other — my craft isn't listed
+            <span className="text-body-sm text-stone block">
+              Tell buyers exactly what it is; we'll group it under More crafts.
+            </span>
+          </span>
+        </label>
+
+        {isOther && (
+          <div className="max-w-md">
+            <Label htmlFor="customCategory" required>
+              Name your category
+            </Label>
+            <Input
+              id="customCategory"
+              name="customCategory"
+              defaultValue={defaultCustomCategory ?? ""}
+              placeholder="e.g. Tech gadgets, Hardware, Leather goods"
+              maxLength={60}
+            />
+            <FieldError message={state.fieldErrors?.customCategory} />
+            <FieldHint>India's catalogue is wide — your exact words help buyers find it.</FieldHint>
+          </div>
+        )}
+
         <FieldError message={state.fieldErrors?.categorySlug} />
 
         {state.message && !state.ok && (

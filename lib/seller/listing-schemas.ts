@@ -20,7 +20,16 @@ export type SaveDescriptionInput = z.infer<typeof saveDescriptionSchema>;
 
 export const saveCategorySchema = z.object({
   productId: z.string().uuid(),
+  // Either a curated slug or the CUSTOM_CATEGORY_SLUG sentinel (defined
+  // below) when the seller's craft isn't in the list.
   categorySlug: z.string().trim().min(2, "Pick a category."),
+  // Free-text name, used only with the custom sentinel.
+  customCategory: z
+    .string()
+    .trim()
+    .max(60, "Keep the category name under 60 characters.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
 });
 export type SaveCategoryInput = z.infer<typeof saveCategorySchema>;
 

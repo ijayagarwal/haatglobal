@@ -20,7 +20,7 @@ export default async function CategoryStepPage({ params }: { params: Params }) {
 
   const [productRow, catRows] = await Promise.all([
     db
-      .select({ categoryId: products.categoryId })
+      .select({ categoryId: products.categoryId, customCategory: products.customCategory })
       .from(products)
       .where(eq(products.id, productId))
       .limit(1),
@@ -54,6 +54,7 @@ export default async function CategoryStepPage({ params }: { params: Params }) {
         productId={productId}
         options={options}
         defaultSlug={defaultSlug}
+        defaultCustomCategory={product?.customCategory ?? null}
         initialSuggestion={null}
       />
 

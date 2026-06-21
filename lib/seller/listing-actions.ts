@@ -25,7 +25,7 @@ import { buildCategorySuggestionSchema } from "@/lib/ai/schemas/category-suggest
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
-import { saveCategorySchema, saveDescriptionSchema } from "./listing-schemas";
+import { CUSTOM_CATEGORY_SLUG, saveCategorySchema, saveDescriptionSchema } from "./listing-schemas";
 import { createDraftProduct } from "./product-actions";
 
 export type ListingActionState = {
@@ -121,6 +121,7 @@ export async function saveProductCategory(
   const parsed = saveCategorySchema.safeParse({
     productId: str("productId"),
     categorySlug: str("categorySlug"),
+    customCategory: str("customCategory"),
   });
   if (!parsed.success) {
     const out: Record<string, string> = {};
@@ -134,6 +135,23 @@ export async function saveProductCategory(
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
 
+  // Custom category — the seller's craft isn't in the curated list. Store
+  // the free-text name + clear categoryId. India's catalogue is wide (tech
+  // gadgets, hardware, ...); the curated taxonomy stays admin-owned.
+  if (parsed.data.categorySlug === CUSTOM_CATEGORY_SLUG) {
+    if (!parsed.data.customCategory) {
+      return {
+        ok: false,
+        fieldErrors: { customCategory: "Name your category — e.g. Tech gadgets." },
+      };
+    }
+    await db
+      .update(products)
+      .set({ categoryId: null, customCategory: parsed.data.customCategory })
+      .where(eq(products.id, owned.productId));
+    redirect(`/seller/listings/new/quick/${owned.productId}/generate`);
+  }
+
   const [cat] = await db
     .select({ id: categories.id })
     .from(categories)
@@ -143,7 +161,11 @@ export async function saveProductCategory(
     return { ok: false, fieldErrors: { categorySlug: "Category not found." } };
   }
 
-  await db.update(products).set({ categoryId: cat.id }).where(eq(products.id, owned.productId));
+  // Curated pick — set the id + clear any prior custom name.
+  await db
+    .update(products)
+    .set({ categoryId: cat.id, customCategory: null })
+    .where(eq(products.id, owned.productId));
 
   redirect(`/seller/listings/new/quick/${owned.productId}/generate`);
 }
