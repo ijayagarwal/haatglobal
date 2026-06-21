@@ -34,6 +34,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Camera, Trash, UploadSimple } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -57,9 +58,21 @@ export type ProductPhoto = {
 export function PhotoUploader({
   productId,
   initialPhotos,
+  continueHref,
+  backHref,
+  backLabel = "← Back",
 }: {
   productId: string;
   initialPhotos: ProductPhoto[];
+  /**
+   * When set, the uploader renders its own Back/Continue nav row whose
+   * Continue button enables live off the in-memory photo count. The Quick
+   * flow's photos step passes this so the seller doesn't have to refresh
+   * to leave a disabled "Add at least one photo" state after uploading.
+   */
+  continueHref?: string;
+  backHref?: string;
+  backLabel?: string;
 }) {
   const [photos, setPhotos] = useState<ProductPhoto[]>(initialPhotos);
   const [dropping, setDropping] = useState(false);
@@ -262,6 +275,28 @@ export function PhotoUploader({
         <p role="alert" className="text-caption text-brick">
           {error}
         </p>
+      )}
+
+      {continueHref && (
+        <div className="mt-6 flex items-center justify-between">
+          {backHref ? (
+            <Link
+              href={backHref}
+              className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
+            >
+              {backLabel}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <Button asChild size="lg" disabled={photos.length === 0}>
+            {photos.length > 0 ? (
+              <Link href={continueHref}>Continue</Link>
+            ) : (
+              <span aria-disabled>Add at least one photo</span>
+            )}
+          </Button>
+        </div>
       )}
     </div>
   );

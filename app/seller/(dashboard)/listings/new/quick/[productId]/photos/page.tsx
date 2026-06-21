@@ -1,8 +1,6 @@
 import { asc, eq } from "drizzle-orm";
-import Link from "next/link";
 import { ListingStepper } from "@/components/seller/ListingStepper";
 import { PhotoUploader } from "@/components/seller/PhotoUploader";
-import { Button } from "@/components/ui/Button";
 import { db } from "@/lib/db/client";
 import { productMedia } from "@/lib/db/schema";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -42,7 +40,6 @@ export default async function PhotosStepPage({ params }: { params: Params }) {
   }));
 
   const next = `/seller/listings/new/quick/${productId}/describe`;
-  const canContinue = photos.length > 0;
 
   return (
     <div>
@@ -52,23 +49,15 @@ export default async function PhotosStepPage({ params }: { params: Params }) {
         Upload 1–10 photos. The first one is the hero buyers see first — drag to reorder anytime.
       </p>
 
-      <PhotoUploader productId={productId} initialPhotos={photos} />
-
-      <div className="mt-10 flex items-center justify-between">
-        <Link
-          href="/seller/listings/new"
-          className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
-        >
-          ← Change method
-        </Link>
-        <Button asChild size="lg" disabled={!canContinue}>
-          {canContinue ? (
-            <Link href={next}>Continue</Link>
-          ) : (
-            <span aria-disabled>Add at least one photo</span>
-          )}
-        </Button>
-      </div>
+      {/* The uploader owns the Continue gate so it enables the instant a
+          photo lands — no refresh needed. */}
+      <PhotoUploader
+        productId={productId}
+        initialPhotos={photos}
+        continueHref={next}
+        backHref="/seller/listings/new"
+        backLabel="← Change method"
+      />
     </div>
   );
 }
