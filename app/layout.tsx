@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { CartHydrator } from "@/components/cart/CartHydrator";
 import { PwaInstallPrompt } from "@/components/shared/PwaInstallPrompt";
+import { RouteProgress } from "@/components/shared/RouteProgress";
 import { Toaster } from "@/components/ui/Toaster";
 import { env } from "@/lib/env";
 import { fontVariables } from "@/lib/fonts";
@@ -90,6 +91,7 @@ export default function RootLayout({
        * primary mechanism.
        */}
       <body className="bg-bone text-ink font-sans flex min-h-full flex-col overflow-x-clip">
+        <RouteProgress />
         {children}
         <CartHydrator />
         <Toaster />
