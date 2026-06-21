@@ -33,19 +33,15 @@ export default async function SellerSettingsPage() {
       description:
         "IEC, GST, LUT, AD code, FEMA-ready bank — each step raises your listings' export readiness.",
     },
-    ...(seller?.tier === "trade"
-      ? [
-          {
-            href: "/seller/contracts",
-            title: "Contracts",
-            description: "Signed B2B contracts from accepted RFQ quotes.",
-          },
-        ]
-      : []),
+    {
+      href: "/seller/rfqs",
+      title: "Bulk quote requests",
+      description: "Buyer requests for bulk pricing on listings you opened to RFQ.",
+    },
     {
       href: "/seller/notifications",
       title: "Notifications",
-      description: "Orders, reviews, RFQ invites — everything that needs your eyes.",
+      description: "Orders, reviews, quote requests — everything that needs your eyes.",
     },
     {
       href: "/help",

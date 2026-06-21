@@ -71,12 +71,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             Refunds
           </Link>
           <Link
-            href="/admin/rfqs"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            RFQs
-          </Link>
-          <Link
             href="/admin/support"
             className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
           >

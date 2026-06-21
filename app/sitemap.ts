@@ -48,7 +48,6 @@ const STATIC_ROUTES: Array<{
   { path: "/collections", priority: PRIORITY.collection, changeFrequency: "daily" },
   { path: "/stories", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/journal", priority: PRIORITY.static, changeFrequency: "weekly" },
-  { path: "/b2b", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell/compliance", priority: PRIORITY.static, changeFrequency: "monthly" },
   { path: "/sell/resources", priority: PRIORITY.static, changeFrequency: "monthly" },

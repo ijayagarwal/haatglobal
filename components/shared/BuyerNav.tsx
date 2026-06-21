@@ -28,7 +28,6 @@ const LINKS = [
   { href: "/c", label: "Categories" },
   { href: "/stories", label: "Stories" },
   { href: "/collections", label: "Collections" },
-  { href: "/b2b", label: "Business" },
 ];
 
 // Sell-on-haat lives separately from LINKS so it can render as a

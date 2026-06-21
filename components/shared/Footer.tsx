@@ -55,10 +55,6 @@ const linkGroups: LinkGroup[] = [
     ],
   },
   {
-    heading: "Business (B2B)",
-    items: [{ label: "Source from haat", href: "/b2b" }],
-  },
-  {
     heading: "Company",
     items: [
       { label: "About haat", href: "/about" },
