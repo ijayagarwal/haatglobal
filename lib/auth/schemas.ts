@@ -23,11 +23,27 @@ export const passwordSchema = z
   .regex(/[A-Z]/, "Include an uppercase letter")
   .regex(/[0-9]/, "Include a number");
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined));
+
 export const buyerSignupSchema = z.object({
   name: z.string().trim().min(1, "Tell us your name").max(120),
   email: emailSchema,
   password: passwordSchema,
   marketingOptIn: z.boolean().default(false),
+  // Individual vs business buyer. Business details below are all optional —
+  // we keep signup light and let buyers fill them in later if they skip.
+  buyerKind: z.enum(["individual", "business"]).default("individual"),
+  businessName: optionalText(160),
+  headquartersCountry: optionalText(80),
+  registrationNumber: optionalText(80),
+  website: optionalText(200),
+  businessEmail: optionalText(160),
 });
 
 export const loginSchema = z.object({

@@ -10,7 +10,7 @@
  */
 
 import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { timestamps, userTypeEnum } from "./_shared";
+import { buyerKindEnum, timestamps, userTypeEnum } from "./_shared";
 
 export const users = pgTable(
   "users",
@@ -19,6 +19,10 @@ export const users = pgTable(
     // FK to auth.users — see _shared.ts note + BACKLOG (P4.C081).
     id: uuid("id").primaryKey(),
     type: userTypeEnum("type").notNull().default("buyer"),
+    // Buyer sub-type chosen at signup (individual vs business). Only
+    // meaningful when type=buyer; business buyers may also have an optional
+    // buyer_business_profiles row. Default individual keeps signup simple.
+    buyerKind: buyerKindEnum("buyer_kind").notNull().default("individual"),
     email: text("email").unique(),
     phone: text("phone").unique(),
     name: text("name"),

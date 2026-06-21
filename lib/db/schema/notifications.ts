@@ -24,9 +24,11 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "quote_accepted",
   "shipment_delivered",
   "stock_low",
+  "quote_request", // buyer asked for a bulk quote on a listing
   // Buyer / B2B
   "quote_first_arrival",
   "milestone_posted",
+  "quote_response", // seller replied to the buyer's bulk quote request
   // Cross-cutting
   "support_reply",
 ]);

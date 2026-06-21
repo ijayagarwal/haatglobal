@@ -1,0 +1,2 @@
+ALTER TYPE "public"."notification_kind" ADD VALUE 'quote_request' BEFORE 'quote_first_arrival';--> statement-breakpoint
+ALTER TYPE "public"."notification_kind" ADD VALUE 'quote_response' BEFORE 'support_reply';

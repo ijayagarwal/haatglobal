@@ -82,6 +82,12 @@ export const products = pgTable(
     // on demand. Mutually exclusive with stockQty in the editor.
     madeToOrder: boolean("made_to_order").notNull().default(false),
 
+    // Bulk RFQ — seller opt-in. When rfqEnabled, the listing shows buyers a
+    // "Request a bulk quote" action for orders at/above rfqMinQty. Entirely
+    // the seller's choice; off by default.
+    rfqEnabled: boolean("rfq_enabled").notNull().default(false),
+    rfqMinQty: integer("rfq_min_qty"),
+
     // Trust + certification
     giTagCertified: boolean("gi_tag_certified").notNull().default(false),
     giTagRegion: text("gi_tag_region"),

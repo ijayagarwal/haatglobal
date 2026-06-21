@@ -11,8 +11,11 @@
  * so they exist regardless of email-confirmation state.
  */
 
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { db } from "@/lib/db/client";
+import { buyerBusinessProfiles, users } from "@/lib/db/schema";
 import { sendWelcomeBuyerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 import { track } from "@/lib/observability/analytics";
@@ -70,12 +73,18 @@ export async function signUpBuyer(
     email: formData.get("email"),
     password: formData.get("password"),
     marketingOptIn: formData.get("marketingOptIn") === "on",
+    buyerKind: formData.get("buyerKind") ?? "individual",
+    businessName: formData.get("businessName") ?? undefined,
+    headquartersCountry: formData.get("headquartersCountry") ?? undefined,
+    registrationNumber: formData.get("registrationNumber") ?? undefined,
+    website: formData.get("website") ?? undefined,
+    businessEmail: formData.get("businessEmail") ?? undefined,
   });
   if (!parsed.success) {
     return { ok: false, fieldErrors: zodToFieldErrors(parsed.error) };
   }
 
-  const { name, email, password } = parsed.data;
+  const { name, email, password, buyerKind } = parsed.data;
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -92,6 +101,31 @@ export async function signUpBuyer(
   }
 
   await ensureProfile(data.user, { type: "buyer", name });
+
+  // Persist the buyer sub-type + an optional business profile. Best-effort:
+  // a profile-detail hiccup must never fail an otherwise-successful signup.
+  if (buyerKind === "business") {
+    try {
+      await db.update(users).set({ buyerKind: "business" }).where(eq(users.id, data.user.id));
+      const { businessName, headquartersCountry, registrationNumber, website, businessEmail } =
+        parsed.data;
+      if (businessName || headquartersCountry || registrationNumber || website || businessEmail) {
+        await db
+          .insert(buyerBusinessProfiles)
+          .values({
+            userId: data.user.id,
+            businessName: businessName ?? null,
+            headquartersCountry: headquartersCountry ?? null,
+            registrationNumber: registrationNumber ?? null,
+            website: website ?? null,
+            businessEmail: businessEmail ?? null,
+          })
+          .onConflictDoNothing({ target: buyerBusinessProfiles.userId });
+      }
+    } catch {
+      // Non-fatal — the buyer account exists; details can be added later.
+    }
+  }
   track({
     event: "signup_completed",
     distinctId: data.user.id,

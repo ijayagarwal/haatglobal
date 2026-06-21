@@ -64,6 +64,16 @@ export const businessTypeEnum = pgEnum("business_type", [
   "pvt_ltd",
 ]);
 
+/** Buyer sub-type chosen at signup. Drives the optional business profile. */
+export const buyerKindEnum = pgEnum("buyer_kind", ["individual", "business"]);
+
+/** Per-product quote-request lifecycle (seller-opt-in bulk RFQ). */
+export const quoteRequestStatusEnum = pgEnum("quote_request_status", [
+  "open", // buyer submitted; awaiting seller
+  "responded", // seller sent a quote
+  "declined", // seller declined
+]);
+
 export const sellerTierEnum = pgEnum("seller_tier", ["new", "verified", "trade"]);
 
 export const onboardingMethodEnum = pgEnum("onboarding_method", [

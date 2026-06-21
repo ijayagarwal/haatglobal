@@ -7,7 +7,7 @@
  */
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { Button } from "@/components/ui/Button";
 import { FieldError } from "@/components/ui/FieldError";
@@ -20,6 +20,7 @@ const initial: AuthActionState = { ok: false };
 
 export function SignupForm() {
   const [state, formAction, pending] = useActionState(signUpBuyer, initial);
+  const [buyerKind, setBuyerKind] = useState<"individual" | "business">("individual");
 
   if (state.ok && state.message) {
     return (
@@ -56,6 +57,79 @@ export function SignupForm() {
           <Input id="name" name="name" autoComplete="name" placeholder="Ananya Sharma" />
           <FieldError message={state.fieldErrors?.name} />
         </div>
+
+        {/* Account type — keeps signup simple: individual by default, with
+            optional business details revealed only if they pick business. */}
+        <fieldset>
+          <span className="text-label text-stone mb-2 block uppercase tracking-[1.5px]">
+            I'm shopping as
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            {(["individual", "business"] as const).map((kind) => (
+              <label
+                key={kind}
+                className={`flex cursor-pointer items-center gap-2 rounded-card border p-3 text-body-sm transition-colors ${
+                  buyerKind === kind
+                    ? "border-ink bg-bone-d text-ink"
+                    : "border-mist text-stone hover:border-stone"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="buyerKind"
+                  value={kind}
+                  checked={buyerKind === kind}
+                  onChange={() => setBuyerKind(kind)}
+                  className="accent-ink"
+                />
+                <span className="capitalize">
+                  {kind === "business" ? "A business" : "An individual"}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {buyerKind === "business" && (
+          <div className="border-mist bg-bone-d/40 flex flex-col gap-4 rounded-card border p-4">
+            <p className="text-caption text-stone">
+              Optional — add as much or as little as you like. You can fill these in later.
+            </p>
+            <div>
+              <Label htmlFor="businessName">Business name</Label>
+              <Input id="businessName" name="businessName" placeholder="Acme Imports LLC" />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="headquartersCountry">Headquarters country</Label>
+                <Input
+                  id="headquartersCountry"
+                  name="headquartersCountry"
+                  placeholder="United States"
+                />
+              </div>
+              <div>
+                <Label htmlFor="registrationNumber">Registration number</Label>
+                <Input id="registrationNumber" name="registrationNumber" placeholder="Optional" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="website">Website</Label>
+                <Input id="website" name="website" placeholder="acme.com" />
+              </div>
+              <div>
+                <Label htmlFor="businessEmail">Business email</Label>
+                <Input
+                  id="businessEmail"
+                  name="businessEmail"
+                  type="email"
+                  placeholder="orders@acme.com"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div>
           <Label htmlFor="email" required>
