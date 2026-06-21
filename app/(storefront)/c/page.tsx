@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { categoryHero } from "@/lib/buyer/category-images";
 import { db } from "@/lib/db/client";
 import { categories } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
@@ -58,41 +59,44 @@ export default async function CategoriesIndexPage() {
         <p className="text-body text-stone">No categories live yet.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map((c, i) => (
-            <li key={c.slug}>
-              <Link href={`/c/${c.slug}`} className="group block">
-                <div
-                  className="rounded-card border-mist relative mb-4 aspect-[4/5] overflow-hidden border"
-                  style={c.heroImage ? undefined : { backgroundColor: tints[i % tints.length] }}
-                >
-                  {c.heroImage ? (
-                    <Image
-                      src={c.heroImage}
-                      alt={c.nameEn}
-                      fill
-                      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                      className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[64px] leading-none"
-                    >
-                      {c.nameEn.charAt(0).toUpperCase()}
-                    </span>
+          {rows.map((c, i) => {
+            const hero = categoryHero(c.slug, c.heroImage);
+            return (
+              <li key={c.slug}>
+                <Link href={`/c/${c.slug}`} className="group block">
+                  <div
+                    className="rounded-card border-mist relative mb-4 aspect-[4/5] overflow-hidden border"
+                    style={hero ? undefined : { backgroundColor: tints[i % tints.length] }}
+                  >
+                    {hero ? (
+                      <Image
+                        src={hero}
+                        alt={c.nameEn}
+                        fill
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[64px] leading-none"
+                      >
+                        {c.nameEn.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
+                    {c.nameEn}
+                  </h2>
+                  {c.descriptionEn && (
+                    <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
+                      {c.descriptionEn}
+                    </p>
                   )}
-                </div>
-                <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
-                  {c.nameEn}
-                </h2>
-                {c.descriptionEn && (
-                  <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
-                    {c.descriptionEn}
-                  </p>
-                )}
-              </Link>
-            </li>
-          ))}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </main>

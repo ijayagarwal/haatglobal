@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import Image from "next/image";
 import Link from "next/link";
+import { categoryHero } from "@/lib/buyer/category-images";
 import { db } from "@/lib/db/client";
 import { categories } from "@/lib/db/schema";
 
@@ -55,7 +56,7 @@ export async function CategoryPortals() {
       </p>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {PORTALS.map((p) => {
-          const hero = heroBySlug.get(p.slug) ?? null;
+          const hero = categoryHero(p.slug, heroBySlug.get(p.slug));
           return (
             <Link key={p.slug} href={`/c/${p.slug}`} className="group block">
               <div
