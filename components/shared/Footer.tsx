@@ -21,7 +21,6 @@ import { LanguagePicker } from "@/components/shared/LanguagePicker";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
-import { siteInfo } from "@/lib/site-info";
 
 // i18n-pending: footer strings will move to lib/i18n/bundles/en.ts in P1.C046
 
@@ -126,21 +125,24 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
           ))}
         </nav>
 
-        {/*
-         * Data Protection contact — Plan P6.C054. Per DPDP §10
-         * (India) and GDPR Art. 37 (EU) we have to expose a
-         * reachable DPO. Surfaced as a quiet line above copyright
-         * so privacy-conscious users find it without nav noise.
-         */}
+        {/* Support line — quiet row above copyright. A reachable email +
+         * the in-app ticket path so any query has an obvious home. */}
         <div className="border-mist text-caption text-stone border-t pt-8 pb-4">
-          Data protection enquiries:{" "}
+          For any queries, email us at{" "}
           <a
-            href={`mailto:${siteInfo.dpo.email}`}
+            href="mailto:support@ganges.world"
             className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
           >
-            {siteInfo.dpo.email}
+            support@ganges.world
           </a>{" "}
-          ({siteInfo.dpo.name}, Data Protection Officer).
+          or{" "}
+          <Link
+            href="/help/contact"
+            className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
+          >
+            raise a support ticket
+          </Link>
+          .
         </div>
 
         {/* Base band — pickers + copyright */}
