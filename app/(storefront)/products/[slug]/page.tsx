@@ -14,6 +14,7 @@ import { PriceWithBreakdown } from "@/components/buyer/product/PriceWithBreakdow
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ReviewSection } from "@/components/buyer/product/ReviewSection";
+import { RfqRequestButton } from "@/components/buyer/product/RfqRequestButton";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
 import { getProfile } from "@/lib/auth/session";
@@ -424,6 +425,17 @@ export default async function PublicProductPage({
               </p>
             )}
           </div>
+
+          {product.rfqEnabled && (
+            <div className="mt-4">
+              <RfqRequestButton
+                productId={product.id}
+                productTitle={product.titleEn}
+                minQty={product.rfqMinQty}
+                isAuthenticated={isAuthenticated}
+              />
+            </div>
+          )}
 
           <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
 

@@ -52,6 +52,9 @@ export type ListingReviewDefaults = {
   giRegion?: string | null;
   /** True once an admin has verified the GI claim — brass stamp is live. */
   giVerified?: boolean;
+  /** Bulk-RFQ opt-in + minimum quantity. */
+  rfqEnabled?: boolean;
+  rfqMinQty?: number | null;
   /** Product-level stock; null = not set yet. */
   stockQty?: number | null;
   madeToOrder?: boolean;
@@ -96,6 +99,7 @@ export function ListingReviewForm({
     defaults.categorySlug ?? (defaults.customCategory ? CUSTOM_CATEGORY_SLUG : ""),
   );
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
+  const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
 
   function onSubmitSave(formData: FormData) {
     startTransition(async () => {
@@ -373,6 +377,48 @@ export function ListingReviewForm({
                   </FieldHint>
                 </div>
               )}
+            </div>
+          )}
+        </fieldset>
+
+        {/* Bulk orders (RFQ) — seller opt-in. Buyers can ask for a quote on
+            larger quantities; the seller chooses whether to reply. */}
+        <fieldset className="border-mist rounded-xs border p-4">
+          <legend className="text-label text-stone px-1 uppercase tracking-[1.5px]">
+            Bulk orders
+          </legend>
+          <label className="text-body text-ink flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              name="rfqEnabled"
+              checked={rfqEnabled}
+              onChange={(e) => setRfqEnabled(e.target.checked)}
+              className="accent-ink mt-1"
+            />
+            <span>
+              Accept bulk quote requests
+              <span className="text-body-sm text-stone block">
+                Buyers can ask you for a price on larger quantities. It's entirely your choice
+                whether to reply — nothing's committed until you send a quote.
+              </span>
+            </span>
+          </label>
+          {rfqEnabled && (
+            <div className="ms-7 mt-3 max-w-[240px]">
+              <Label htmlFor="rfqMinQty" required>
+                Minimum quantity for a quote
+              </Label>
+              <Input
+                id="rfqMinQty"
+                name="rfqMinQty"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                defaultValue={defaults.rfqMinQty ?? ""}
+                placeholder="e.g. 50"
+                className="font-mono"
+              />
+              <FieldError message={state.fieldErrors?.rfqMinQty} />
             </div>
           )}
         </fieldset>

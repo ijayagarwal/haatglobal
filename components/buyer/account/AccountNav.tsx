@@ -14,6 +14,7 @@ import {
   House,
   Lock,
   Package as PackageIcon,
+  Tag,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +28,7 @@ const NAV: Array<{
 }> = [
   { href: "/account", label: "Account", icon: House, exact: true },
   { href: "/account/orders", label: "Orders", icon: PackageIcon },
+  { href: "/account/quote-requests", label: "Quote requests", icon: Tag },
   { href: "/account/wishlist", label: "Saved", icon: Heart },
   { href: "/account/addresses", label: "Addresses", icon: House },
   { href: "/account/payment-methods", label: "Payment", icon: CreditCard },

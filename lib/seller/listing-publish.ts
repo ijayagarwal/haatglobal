@@ -96,6 +96,8 @@ function readEdits(formData: FormData) {
     // boolean.
     giClaimed: formData.get("giClaimed") != null,
     giRegion: str("giRegion"),
+    rfqEnabled: formData.get("rfqEnabled") != null,
+    rfqMinQty: str("rfqMinQty") === "" ? undefined : str("rfqMinQty"),
     availability: str("availability") || "stock",
     stockQty: stockQtyRaw === "" ? undefined : stockQtyRaw,
   });
@@ -173,6 +175,15 @@ function giColumns(
   return { giTagRegion: region, giTagCertified: false };
 }
 
+/** Bulk-RFQ columns from the opt-in toggle + minimum quantity. */
+function rfqColumns(parsed: SaveListingEditsInput): {
+  rfqEnabled: boolean;
+  rfqMinQty: number | null;
+} {
+  if (!parsed.rfqEnabled) return { rfqEnabled: false, rfqMinQty: null };
+  return { rfqEnabled: true, rfqMinQty: parsed.rfqMinQty ?? null };
+}
+
 // ---------------------------------------------------------------------------
 // Save edits
 // ---------------------------------------------------------------------------
@@ -210,6 +221,7 @@ export async function saveListingEdits(
       basePriceInr: parsed.data.basePriceInr * 100,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
+      ...rfqColumns(parsed.data),
       ...inventoryColumns(parsed.data),
     })
     .where(eq(products.id, owned.productId));
@@ -348,6 +360,7 @@ export async function publishListing(
       basePriceInr: basePriceInrPaise,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
+      ...rfqColumns(parsed.data),
       ...inventory,
       slug,
       status: "published",

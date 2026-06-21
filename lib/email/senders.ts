@@ -11,6 +11,7 @@ import "server-only";
 
 import { BackInStockAlert } from "@/emails/BackInStockAlert";
 import { BuyerFirstQuote } from "@/emails/BuyerFirstQuote";
+import { BuyerQuoteResponse } from "@/emails/BuyerQuoteResponse";
 import { LifecycleNudge } from "@/emails/LifecycleNudge";
 import { NewsletterDigest, type NewsletterDigestProps } from "@/emails/NewsletterDigest";
 import { NotificationDigest, type NotificationDigestItem } from "@/emails/NotificationDigest";
@@ -21,6 +22,7 @@ import { PriceDropAlert } from "@/emails/PriceDropAlert";
 import { SampleConversionNudge } from "@/emails/SampleConversionNudge";
 import { SellerNewOrder } from "@/emails/SellerNewOrder";
 import { SellerPackReminder } from "@/emails/SellerPackReminder";
+import { SellerQuoteRequest } from "@/emails/SellerQuoteRequest";
 import { SellerResume } from "@/emails/SellerResume";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
@@ -332,6 +334,62 @@ export function sendSellerNewOrderEmail(input: SendSellerNewOrderInput) {
     // One email per (order, seller) — a createOrder retry on the same
     // payment intent can't double-send.
     idempotencyKey: `seller-new-order:${input.orderNumber}:${input.sellerId}`,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Per-product RFQ (bulk quote requests)
+// ---------------------------------------------------------------------------
+
+export type SendSellerQuoteRequestInput = {
+  to: string;
+  sellerFirstName?: string | null;
+  productTitle: string;
+  quantity: number;
+  requestId: string;
+};
+
+export function sendSellerQuoteRequestEmail(input: SendSellerQuoteRequestInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Bulk quote request — ${input.quantity.toLocaleString("en-US")} × ${input.productTitle}`,
+    react: SellerQuoteRequest({
+      sellerFirstName: input.sellerFirstName,
+      productTitle: input.productTitle,
+      quantity: input.quantity,
+      rfqUrl: `${APP}/seller/rfqs`,
+    }),
+    kind: "transactional",
+    template: "seller-quote-request",
+    idempotencyKey: `seller-quote-request:${input.requestId}`,
+  });
+}
+
+export type SendBuyerQuoteResponseInput = {
+  to: string;
+  buyerFirstName?: string | null;
+  productTitle: string;
+  declined: boolean;
+  responseNote?: string | null;
+  requestId: string;
+};
+
+export function sendBuyerQuoteResponseEmail(input: SendBuyerQuoteResponseInput) {
+  return sendEmail({
+    to: input.to,
+    subject: input.declined
+      ? `Update on your quote request for ${input.productTitle}`
+      : `Your bulk quote for ${input.productTitle} is in`,
+    react: BuyerQuoteResponse({
+      buyerFirstName: input.buyerFirstName,
+      productTitle: input.productTitle,
+      declined: input.declined,
+      responseNote: input.responseNote ?? null,
+      viewUrl: `${APP}/account/quote-requests`,
+    }),
+    kind: "transactional",
+    template: "buyer-quote-response",
+    idempotencyKey: `buyer-quote-response:${input.requestId}`,
   });
 }
 

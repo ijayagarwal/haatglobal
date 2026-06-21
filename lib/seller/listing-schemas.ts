@@ -98,6 +98,14 @@ export const saveListingEditsSchema = z
       .max(80, "Keep the GI name under 80 characters.")
       .optional()
       .transform((v) => (v && v.length > 0 ? v : undefined)),
+    // Bulk RFQ — seller opt-in. rfqMinQty required when enabled (superRefine).
+    rfqEnabled: z.boolean().default(false),
+    rfqMinQty: z.coerce
+      .number()
+      .int("Whole units only.")
+      .min(1, "Minimum must be at least 1.")
+      .max(10_000_000)
+      .optional(),
     // Availability — every listing is either ready stock (with a quantity)
     // or made to order. Products with variants track stock per-variant and
     // the editor hides this section for them; the publish action is the
@@ -123,6 +131,13 @@ export const saveListingEditsSchema = z
         code: z.ZodIssueCode.custom,
         path: ["giRegion"],
         message: "Name the GI — e.g. Kashmir Pashmina, Banarasi.",
+      });
+    }
+    if (data.rfqEnabled && !data.rfqMinQty) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rfqMinQty"],
+        message: "Set the minimum quantity for a bulk quote.",
       });
     }
   });

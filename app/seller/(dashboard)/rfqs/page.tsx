@@ -1,141 +1,210 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { listInvitedRfqsForSeller, type SellerRfqRow } from "@/lib/rfq/seller-queries";
-import { requireTradeSeller } from "@/lib/seller/require-trade";
+import { requireSeller } from "@/lib/auth/session";
+import { formatCurrency, formatDate } from "@/lib/i18n/format";
+import { declineQuoteRequest, respondToQuoteRequest } from "@/lib/quote-requests/actions";
+import {
+  listQuoteRequestsForSeller,
+  type SellerQuoteRequestRow,
+} from "@/lib/quote-requests/queries";
+import { getSellerByUserId } from "@/lib/seller/onboarding";
 
-export const metadata = { title: "RFQs" };
+export const metadata = { title: "Bulk quote requests" };
 
 /**
- * /seller/rfqs — Plan P5.C031.
+ * /seller/rfqs — per-product bulk quote requests.
  *
- * Incoming RFQ list for trade-tier sellers. The matcher (P5.C027)
- * inserted one row per (rfq, seller) at status='invited'; we render
- * those here with deadline countdowns + quote state.
- *
- * Layout: status counters strip at top + a single table of all
- * RFQs (newest deadline-first). Filtering by status moves to chips
- * in the next stretch — for MVP, sellers want to see everything in
- * one place.
+ * Buyers ask for a price on listings the seller opted into RFQ for. The
+ * seller replies (unit price + lead time + note) or declines, inline. haat
+ * relays the reply to the buyer's account + email — no contact details are
+ * exchanged. Replaces the old matching-engine B2B inbox.
  */
 export default async function SellerRfqsPage() {
-  const { seller } = await requireTradeSeller("/seller/rfqs");
+  const profile = await requireSeller("/seller/rfqs");
+  const seller = await getSellerByUserId(profile.id);
+  const rows = seller ? await listQuoteRequestsForSeller(seller.id) : [];
 
-  const rows = await listInvitedRfqsForSeller(seller.id);
-  const open = rows.filter((r) => r.rfqStatus === "open");
-  const awaiting = open.filter((r) => r.quoteStatus === "invited");
-  const submitted = open.filter((r) => r.quoteStatus === "submitted");
-  const accepted = rows.filter((r) => r.quoteStatus === "accepted");
+  const open = rows.filter((r) => r.status === "open");
+  const responded = rows.filter((r) => r.status === "responded");
 
   return (
     <div>
-      <header className="mb-8 flex flex-wrap items-baseline justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-h1 mb-1">RFQs</h1>
-          <p className="text-body text-stone max-w-prose">
-            Buyer requests our matcher routed your way. Quotes inside the 48-hour window have the
-            best win rates — most accepted quotes arrive within 24 hours of invite.
-          </p>
-        </div>
+      <header className="mb-8">
+        <h1 className="font-serif text-h1 mb-1">Bulk quote requests</h1>
+        <p className="text-body text-stone max-w-prose">
+          Buyers asking for a price on larger quantities of listings you opened to bulk orders.
+          Reply with a unit price + lead time, or decline — we relay it to the buyer. Turn this on
+          per listing under <span className="text-ink">Bulk orders</span> in the listing editor.
+        </p>
       </header>
 
       <ul className="border-mist bg-paper mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-card border md:grid-cols-3">
         <li className="bg-paper p-4">
-          <p className="text-label text-stone uppercase tracking-[1.5px]">Awaiting your quote</p>
-          <p className="font-serif text-h3 mt-1">{awaiting.length}</p>
+          <p className="text-label text-stone uppercase tracking-[1.5px]">Awaiting reply</p>
+          <p className="font-serif text-h3 mt-1">{open.length}</p>
         </li>
         <li className="bg-paper p-4">
-          <p className="text-label text-stone uppercase tracking-[1.5px]">Submitted</p>
-          <p className="font-serif text-h3 mt-1">{submitted.length}</p>
+          <p className="text-label text-stone uppercase tracking-[1.5px]">Responded</p>
+          <p className="font-serif text-h3 mt-1">{responded.length}</p>
         </li>
         <li className="bg-paper p-4">
-          <p className="text-label text-stone uppercase tracking-[1.5px]">Won</p>
-          <p className="font-serif text-h3 mt-1">{accepted.length}</p>
+          <p className="text-label text-stone uppercase tracking-[1.5px]">Total</p>
+          <p className="font-serif text-h3 mt-1">{rows.length}</p>
         </li>
       </ul>
 
       {rows.length === 0 ? (
         <Card>
           <EmptyState
-            title="No RFQs yet."
-            description="Our matcher routes buyer requests to trade-tier sellers whose catalogue + ships-to footprint match. The more published listings you carry, the more requests you'll see."
+            title="No bulk requests yet."
+            description="When a buyer asks for a bulk quote on a listing you've opened to RFQ, it lands here. Enable it per listing under 'Bulk orders'."
           />
         </Card>
       ) : (
-        <Card inset="none">
-          <ul className="divide-mist flex flex-col divide-y">
-            {rows.map((r) => (
-              <RfqRow key={r.quoteId} row={r} />
-            ))}
-          </ul>
-        </Card>
+        <ul className="flex flex-col gap-4">
+          {rows.map((r) => (
+            <QuoteRow key={r.id} row={r} />
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-function RfqRow({ row }: { row: SellerRfqRow }) {
+function QuoteRow({ row }: { row: SellerQuoteRequestRow }) {
+  const isOpen = row.status === "open";
   return (
-    <li>
-      <Link
-        href={`/seller/rfqs/${row.rfqId}`}
-        className="hover:bg-bone/40 flex flex-col gap-3 p-5 md:flex-row md:items-baseline md:justify-between md:gap-6"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-baseline gap-2">
-            <h2 className="font-serif text-h4">{row.categoryLabel ?? row.categorySlug}</h2>
-            <QuoteStatusPill status={row.quoteStatus} />
-          </div>
-          <p className="text-body-sm text-ink/80 line-clamp-2 leading-relaxed">
-            {row.specsExcerpt}
-          </p>
-          <p className="text-caption text-stone mt-2">
-            {row.quantity.toLocaleString("en-US")} units · ships to {row.destinationCountry} · buyer
-            based in {row.buyerCountry}
+    <li className="border-mist bg-paper rounded-card border p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-serif text-h4 text-ink">
+            {row.productSlug ? (
+              <Link
+                href={`/products/${row.productSlug}`}
+                className="hover:text-madder underline-offset-4 hover:underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {row.productTitle}
+              </Link>
+            ) : (
+              row.productTitle
+            )}
+          </h2>
+          <p className="text-caption text-stone mt-1">
+            {row.quantity.toLocaleString("en-US")} units · from {row.buyerName ?? "a buyer"}
+            {row.buyerKind === "business" && (
+              <span className="text-stone/70"> · business buyer</span>
+            )}{" "}
+            · {formatDate(row.createdAt)}
           </p>
         </div>
-        <div className="text-start md:text-end">
-          <p className="text-label text-stone uppercase tracking-[1.5px]">
-            {row.rfqStatus === "open" ? "Closes" : "Closed"}
-          </p>
-          <p className="font-mono text-body-sm text-ink mt-0.5">
-            {countdownLabel(row.closesAt, row.rfqStatus)}
-          </p>
+        <StatusPill status={row.status} />
+      </div>
+
+      {row.note && (
+        <div className="border-mist bg-bone-d/40 mb-4 rounded-card border p-3">
+          <p className="text-caption text-stone uppercase tracking-[1.5px] mb-1">Buyer's note</p>
+          <p className="text-body-sm text-ink whitespace-pre-line">{row.note}</p>
         </div>
-      </Link>
+      )}
+
+      {isOpen ? (
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:gap-6">
+          <form action={respondToQuoteRequest} className="flex flex-1 flex-col gap-3">
+            <input type="hidden" name="requestId" value={row.id} />
+            <div className="flex flex-wrap gap-3">
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Unit price (INR)
+                </span>
+                <input
+                  type="number"
+                  name="unitPriceInr"
+                  min={0}
+                  inputMode="numeric"
+                  placeholder="e.g. 1450"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-36 rounded-input border px-3 py-2 font-mono outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Lead time (days)
+                </span>
+                <input
+                  type="number"
+                  name="leadTimeDays"
+                  min={0}
+                  inputMode="numeric"
+                  placeholder="e.g. 21"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-32 rounded-input border px-3 py-2 font-mono outline-none"
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                Note to the buyer
+              </span>
+              <textarea
+                name="note"
+                rows={2}
+                maxLength={2000}
+                placeholder="Terms, customisation options, MOQ notes…"
+                className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+              />
+            </label>
+            <button
+              type="submit"
+              className="bg-ink text-paper text-body-sm hover:bg-ink/90 inline-flex items-center justify-center self-start rounded-button px-4 py-2 font-medium transition-colors"
+            >
+              Send quote
+            </button>
+          </form>
+          <form action={declineQuoteRequest} className="md:self-start">
+            <input type="hidden" name="requestId" value={row.id} />
+            <button
+              type="submit"
+              className="border-brick text-brick hover:bg-brick-l rounded-button border px-4 py-2 text-body-sm transition-colors"
+            >
+              Decline
+            </button>
+          </form>
+        </div>
+      ) : (
+        <div className="border-mist bg-bone-d/40 rounded-card border p-3">
+          <p className="text-caption text-stone uppercase tracking-[1.5px] mb-1">
+            {row.status === "responded" ? "Your quote" : "Declined"}
+          </p>
+          {row.status === "responded" && (
+            <p className="text-body-sm text-ink">
+              {row.sellerQuotedUnitPriceInr != null
+                ? `${formatCurrency(row.sellerQuotedUnitPriceInr, "INR", { fromMinor: true })} / unit`
+                : "Price on note"}
+              {row.sellerLeadTimeDays != null && ` · ${row.sellerLeadTimeDays}-day lead time`}
+            </p>
+          )}
+          {row.sellerResponseNote && (
+            <p className="text-body-sm text-ink mt-1 whitespace-pre-line">
+              {row.sellerResponseNote}
+            </p>
+          )}
+        </div>
+      )}
     </li>
   );
 }
 
-const STATUS_PILL: Record<SellerRfqRow["quoteStatus"], { label: string; classes: string }> = {
-  invited: { label: "Invited", classes: "bg-bone text-ink border border-mist" },
-  submitted: { label: "Submitted", classes: "bg-sage/10 text-sage border border-sage/30" },
-  countered: { label: "Countered", classes: "bg-amber/10 text-amber border border-amber/30" },
-  accepted: { label: "Accepted", classes: "bg-indigo text-paper" },
-  declined: { label: "Declined", classes: "bg-mist/40 text-stone" },
-  withdrawn: { label: "Withdrawn", classes: "bg-mist/40 text-stone" },
-  expired: { label: "Expired", classes: "bg-mist/40 text-stone" },
-};
-
-function QuoteStatusPill({ status }: { status: SellerRfqRow["quoteStatus"] }) {
-  const { label, classes } = STATUS_PILL[status];
+function StatusPill({ status }: { status: SellerQuoteRequestRow["status"] }) {
+  const map: Record<SellerQuoteRequestRow["status"], { label: string; classes: string }> = {
+    open: { label: "Awaiting reply", classes: "bg-bone text-ink border border-mist" },
+    responded: { label: "Responded", classes: "bg-sage/10 text-sage border border-sage/30" },
+    declined: { label: "Declined", classes: "bg-mist/40 text-stone" },
+  };
+  const { label, classes } = map[status];
   return (
     <span className={`text-caption inline-flex items-center rounded-full px-2 py-0.5 ${classes}`}>
       {label}
     </span>
   );
-}
-
-function countdownLabel(closesAt: Date, rfqStatus: SellerRfqRow["rfqStatus"]): string {
-  if (rfqStatus !== "open") return "Window closed";
-  const ms = new Date(closesAt).getTime() - Date.now();
-  if (ms <= 0) return "Closed";
-  const hours = Math.floor(ms / (60 * 60 * 1000));
-  if (hours < 1) {
-    const mins = Math.max(1, Math.floor(ms / (60 * 1000)));
-    return `${mins} min left`;
-  }
-  if (hours < 24) return `${hours}h left`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ${hours % 24}h left`;
 }
