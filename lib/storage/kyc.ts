@@ -64,4 +64,47 @@ export async function uploadKycDocument(
   };
 }
 
+export type KycDocument = {
+  name: string;
+  /** Best-effort kind parsed from the filename prefix (cheque/pan/aadhaar). */
+  kind: string;
+  /** Short-lived signed URL — the bucket is private. Null if signing failed. */
+  signedUrl: string | null;
+  updatedAt: string | null;
+};
+
+/**
+ * List a seller's uploaded KYC documents with short-lived signed URLs, for
+ * the admin verification surface. The bucket is private, so reads go
+ * through the service-role storage client + per-object signed URLs (1h).
+ * Returns [] on any error so the admin page degrades gracefully.
+ */
+export async function listKycDocuments(userId: string): Promise<KycDocument[]> {
+  try {
+    const supabase = createSupabaseStorageClient();
+    const { data, error } = await supabase.storage.from(BUCKET).list(userId, {
+      sortBy: { column: "created_at", order: "desc" },
+    });
+    if (error || !data) return [];
+    // Folder placeholders have a null id; real files carry one.
+    const files = data.filter((o) => o.id !== null);
+    const docs: KycDocument[] = [];
+    for (const f of files) {
+      const objectPath = `${userId}/${f.name}`;
+      const { data: signed } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(objectPath, 60 * 60);
+      docs.push({
+        name: f.name,
+        kind: f.name.split("-")[0] ?? "document",
+        signedUrl: signed?.signedUrl ?? null,
+        updatedAt: f.updated_at ?? f.created_at ?? null,
+      });
+    }
+    return docs;
+  } catch {
+    return [];
+  }
+}
+
 export const KYC_BUCKET = BUCKET;

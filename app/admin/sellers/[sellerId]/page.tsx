@@ -10,9 +10,11 @@ import {
   suspendSeller,
   unsuspendSeller,
 } from "@/lib/admin/seller-actions";
+import { decryptField } from "@/lib/crypto";
 import { db } from "@/lib/db/client";
-import { sellers, users } from "@/lib/db/schema";
+import { bankAccounts, sellers, users } from "@/lib/db/schema";
 import { formatDate, formatNumber } from "@/lib/i18n/format";
+import { listKycDocuments } from "@/lib/storage/kyc";
 
 export const metadata = {
   title: "Seller — Admin",
@@ -45,6 +47,20 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
   if (!row) notFound();
 
   const { seller } = row;
+
+  // Verification inputs — what the admin needs to cross-check the seller.
+  const [bank] = seller.bankAccountId
+    ? await db.select().from(bankAccounts).where(eq(bankAccounts.id, seller.bankAccountId)).limit(1)
+    : [];
+  let panPlain: string | null = null;
+  if (seller.panNumber) {
+    try {
+      panPlain = decryptField(seller.panNumber);
+    } catch {
+      panPlain = null;
+    }
+  }
+  const kycDocs = await listKycDocuments(seller.userId);
 
   return (
     <div>
@@ -139,6 +155,93 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
               </button>
             </form>
           )}
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Compliance & documents</h2>
+          <p className="text-body-sm text-stone mb-4">
+            What the seller submitted — cross-check the numbers against the uploaded documents
+            before approving.
+          </p>
+
+          <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
+            <Field label="Business type" value={seller.businessType ?? "—"} />
+            <Field label="Pincode" value={seller.pincode ?? "—"} />
+            <Field
+              label="Aadhaar"
+              value={seller.aadhaarVerified ? "Verified (OTP)" : "Not verified"}
+            />
+            <Field
+              label="PAN"
+              value={panPlain ?? (seller.panNumber ? "On file (encrypted)" : "—")}
+              sub={seller.panVerified ? "Verified" : seller.panNumber ? "Unverified" : undefined}
+            />
+            <Field
+              label="GST number"
+              value={seller.gstNumber ?? "—"}
+              sub={seller.gstVerified ? "Verified" : seller.gstNumber ? "Unverified" : undefined}
+            />
+            <Field
+              label="IEC code"
+              value={seller.iecCode ?? "—"}
+              sub={seller.iecVerified ? "Verified" : seller.iecCode ? "Unverified" : undefined}
+            />
+          </dl>
+
+          <h3 className="text-label text-stone mt-6 mb-2 uppercase tracking-[1.5px]">
+            Bank account
+          </h3>
+          {bank ? (
+            <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
+              <Field label="Account holder" value={bank.accountHolderName} />
+              <Field label="IFSC" value={bank.ifsc} />
+              <Field label="Bank" value={bank.bankName ?? "—"} />
+              <Field label="Account (last 4)" value={`••••${bank.accountNumberLast4}`} />
+              <Field
+                label="Penny-drop"
+                value={bank.verified ? "Verified" : "Not verified"}
+                sub={bank.verifiedName ?? undefined}
+              />
+            </dl>
+          ) : (
+            <p className="text-body-sm text-stone">No bank account on file yet.</p>
+          )}
+
+          <h3 className="text-label text-stone mt-6 mb-2 uppercase tracking-[1.5px]">
+            Uploaded documents
+          </h3>
+          {kycDocs.length === 0 ? (
+            <p className="text-body-sm text-stone">No documents uploaded.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {kycDocs.map((d) => (
+                <li
+                  key={d.name}
+                  className="border-mist text-body-sm flex items-center justify-between gap-3 border-b pb-2 last:border-b-0"
+                >
+                  <span className="text-ink capitalize">
+                    {d.kind}
+                    <span className="text-stone/60 ms-2 font-mono normal-case">{d.name}</span>
+                  </span>
+                  {d.signedUrl ? (
+                    <a
+                      href={d.signedUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-ink shrink-0 underline underline-offset-4"
+                    >
+                      View
+                    </a>
+                  ) : (
+                    <span className="text-stone shrink-0">unavailable</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-caption text-stone mt-3">
+            Document links expire in an hour — the KYC bucket stays private.
+          </p>
         </Card>
 
         <Card>
@@ -300,6 +403,16 @@ function Row({ label, value }: { label: string; value: string }) {
     <div>
       <dt className="text-label text-stone uppercase tracking-[1.5px]">{label}</dt>
       <dd className="text-body-sm text-ink mt-0.5 font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function Field({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div>
+      <dt className="text-label text-stone uppercase tracking-[1.5px]">{label}</dt>
+      <dd className="text-body-sm text-ink mt-0.5 break-words font-medium">{value}</dd>
+      {sub && <dd className="text-caption text-stone">{sub}</dd>}
     </div>
   );
 }
