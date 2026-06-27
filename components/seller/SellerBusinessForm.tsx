@@ -14,7 +14,7 @@
  * them inline next to each input. On success it redirects to /seller/signup/identity.
  */
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CategoryGrid, type CategoryOption } from "@/components/seller/CategoryGrid";
 import { Button } from "@/components/ui/Button";
 import { ChipMultiSelect } from "@/components/ui/ChipMultiSelect";
@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import type { SellerActionState } from "@/lib/seller/actions";
-import { BUSINESS_TYPES, SELLER_LANGUAGES } from "@/lib/seller/schemas";
+import { BUSINESS_TYPES, OTHER_CATEGORY_SENTINEL, SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { cn } from "@/lib/utils";
 
 const initial: SellerActionState = { ok: false };
@@ -55,6 +55,12 @@ export function SellerBusinessForm({
   const [state, formAction, pending] = useActionState(action, initial);
   const errors = state.fieldErrors ?? {};
 
+  // Is the saved primary category a curated slug, or a custom "Other" craft?
+  const curatedSlugs = new Set(categories.map((c) => c.slug));
+  const savedPrimary = defaults.categoryPrimary ?? "";
+  const isCustomPrimary = savedPrimary.length > 0 && !curatedSlugs.has(savedPrimary);
+  const [isOther, setIsOther] = useState(isCustomPrimary);
+
   return (
     <div>
       <h1 className="font-serif text-h1 mb-2">Tell us about your business</h1>
@@ -63,7 +69,21 @@ export function SellerBusinessForm({
         these later in settings.
       </p>
 
-      <form action={formAction} className="flex flex-col gap-10" noValidate>
+      <form
+        action={formAction}
+        onChange={(e) => {
+          const target = e.target;
+          if (
+            target instanceof HTMLInputElement &&
+            target.name === "categoryPrimary" &&
+            target.type === "radio"
+          ) {
+            setIsOther(target.value === OTHER_CATEGORY_SENTINEL);
+          }
+        }}
+        className="flex flex-col gap-10"
+        noValidate
+      >
         {hiddenFields &&
           Object.entries(hiddenFields).map(([k, v]) => (
             <input key={k} type="hidden" name={k} value={v} />
@@ -176,11 +196,29 @@ export function SellerBusinessForm({
           </p>
           <CategoryGrid
             options={categories}
-            defaultValue={defaults.categoryPrimary ?? null}
+            defaultValue={
+              isCustomPrimary ? OTHER_CATEGORY_SENTINEL : (defaults.categoryPrimary ?? null)
+            }
             required
+            includeOther
             ariaErrormessage={errors.categoryPrimary ? "categoryPrimary-error" : undefined}
           />
           <FieldError id="categoryPrimary-error" message={errors.categoryPrimary} />
+          {isOther && (
+            <div className="max-w-md">
+              <Label htmlFor="categoryPrimaryOther" required>
+                Name your craft
+              </Label>
+              <Input
+                id="categoryPrimaryOther"
+                name="categoryPrimaryOther"
+                defaultValue={isCustomPrimary ? savedPrimary : ""}
+                placeholder="e.g. Tech gadgets, Hardware, Leather goods"
+                maxLength={60}
+              />
+              <FieldError message={errors.categoryPrimaryOther} />
+            </div>
+          )}
         </section>
 
         {/* 4. Languages */}

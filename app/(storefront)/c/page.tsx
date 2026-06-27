@@ -1,10 +1,10 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { categoryHero } from "@/lib/buyer/category-images";
 import { db } from "@/lib/db/client";
-import { categories } from "@/lib/db/schema";
+import { categories, products } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
@@ -34,6 +34,14 @@ export default async function CategoriesIndexPage() {
     .from(categories)
     .where(eq(categories.active, true))
     .orderBy(asc(categories.position));
+
+  // "More crafts" — the catch-all for custom-category listings. Only show
+  // the tile when there's something behind it.
+  const [moreCrafts] = await db
+    .select({ n: count() })
+    .from(products)
+    .where(and(eq(products.status, "published"), isNotNull(products.customCategory)));
+  const hasMoreCrafts = (moreCrafts?.n ?? 0) > 0;
 
   const tints = [
     "var(--color-indigo-l)",
@@ -97,6 +105,23 @@ export default async function CategoriesIndexPage() {
               </li>
             );
           })}
+          {hasMoreCrafts && (
+            <li>
+              <Link href="/c/more-crafts" className="group block">
+                <div className="rounded-card border-mist bg-bone-d relative mb-4 flex aspect-[4/5] items-center justify-center overflow-hidden border">
+                  <span aria-hidden className="font-serif text-ink/20 text-[56px] leading-none">
+                    +
+                  </span>
+                </div>
+                <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
+                  More crafts
+                </h2>
+                <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
+                  Tech, tools, and the long tail of what India's makers create.
+                </p>
+              </Link>
+            </li>
+          )}
         </ul>
       )}
     </main>

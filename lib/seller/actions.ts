@@ -31,6 +31,7 @@ import {
   bankAccountSchema,
   gstVerifySchema,
   iecVerifySchema,
+  OTHER_CATEGORY_SENTINEL,
   panVerifySchema,
   sellerAccountSchema,
   sellerBusinessSchema,
@@ -130,6 +131,7 @@ export async function saveBusinessBasics(
     state: str("state"),
     pincode: str("pincode"),
     categoryPrimary: str("categoryPrimary"),
+    categoryPrimaryOther: str("categoryPrimaryOther"),
     languagesSpoken: formData.getAll("languagesSpoken").map(String),
     shipsInternationally: str("shipsInternationally") || undefined,
     socialLinks: str("socialLinks"),
@@ -151,12 +153,21 @@ export async function saveBusinessBasics(
     city,
     state,
     pincode,
-    categoryPrimary,
     languagesSpoken,
     shipsInternationally,
     socialLinks,
     otherPlatforms,
   } = parsed.data;
+
+  // "Other" primary category — store the seller's own words. Their craft
+  // isn't in the curated list (tech, tools, …).
+  let categoryPrimary = parsed.data.categoryPrimary;
+  if (categoryPrimary === OTHER_CATEGORY_SENTINEL) {
+    if (!parsed.data.categoryPrimaryOther) {
+      return { ok: false, fieldErrors: { categoryPrimaryOther: "Name your craft." } };
+    }
+    categoryPrimary = parsed.data.categoryPrimaryOther;
+  }
 
   await db
     .update(sellers)

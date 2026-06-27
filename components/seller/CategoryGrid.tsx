@@ -18,6 +18,7 @@
 import {
   Coffee,
   Diamond,
+  DotsThreeOutline,
   Drop,
   Handbag,
   House,
@@ -29,6 +30,7 @@ import {
   TreeEvergreen,
   TShirt,
 } from "@phosphor-icons/react";
+import { OTHER_CATEGORY_SENTINEL } from "@/lib/seller/schemas";
 import { cn } from "@/lib/utils";
 
 type IconCmp = React.ComponentType<{ size?: number; weight?: "thin" | "light" | "regular" }>;
@@ -59,12 +61,15 @@ export function CategoryGrid({
   defaultValue,
   required,
   ariaErrormessage,
+  includeOther = false,
 }: {
   name?: string;
   options: CategoryOption[];
   defaultValue?: string | null;
   required?: boolean;
   ariaErrormessage?: string;
+  /** Append an "Other — not listed" tile (value = OTHER_CATEGORY_SENTINEL). */
+  includeOther?: boolean;
 }) {
   return (
     <fieldset
@@ -102,6 +107,27 @@ export function CategoryGrid({
             </label>
           );
         })}
+        {includeOther && (
+          <label
+            className={cn(
+              "group flex cursor-pointer flex-col items-center gap-2 rounded-card border px-3 py-4 text-center transition-colors",
+              "border-mist text-stone hover:border-stone hover:text-ink",
+              "has-[:checked]:border-ink has-[:checked]:bg-bone-d has-[:checked]:text-ink",
+              "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink/30 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-bone",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={OTHER_CATEGORY_SENTINEL}
+              defaultChecked={defaultValue === OTHER_CATEGORY_SENTINEL}
+              required={required}
+              className="sr-only"
+            />
+            <DotsThreeOutline size={28} weight="light" />
+            <span className="text-body-sm leading-tight">Other</span>
+          </label>
+        )}
       </div>
     </fieldset>
   );

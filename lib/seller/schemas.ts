@@ -185,6 +185,10 @@ export type PanVerifyInput = z.infer<typeof panVerifySchema>;
 // Step 2 — Business basics
 // ---------------------------------------------------------------------------
 
+/** Sentinel for the "Other — not listed" tile in the onboarding category
+ *  grid. When chosen, categoryPrimaryOther carries the free-text craft. */
+export const OTHER_CATEGORY_SENTINEL = "__other__";
+
 export const sellerBusinessSchema = z.object({
   businessName: z
     .string()
@@ -196,6 +200,7 @@ export const sellerBusinessSchema = z.object({
   state: z.string().trim().min(2, "State is required").max(80),
   pincode: pincodeSchema,
   categoryPrimary: z.string().trim().min(1, "Choose your primary category"),
+  categoryPrimaryOther: z.string().trim().max(60).optional().default(""),
   languagesSpoken: z
     .array(z.string().trim().min(2).max(8))
     .min(1, "Pick at least one language you speak"),
