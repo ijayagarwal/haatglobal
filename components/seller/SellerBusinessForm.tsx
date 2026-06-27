@@ -21,6 +21,7 @@ import { ChipMultiSelect } from "@/components/ui/ChipMultiSelect";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { Textarea } from "@/components/ui/Textarea";
 import type { SellerActionState } from "@/lib/seller/actions";
 import { BUSINESS_TYPES, SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,9 @@ export type SellerBusinessDefaults = {
   pincode?: string | null;
   categoryPrimary?: string | null;
   languagesSpoken?: string[] | null;
+  shipsInternationally?: boolean | null;
+  socialLinks?: string | null;
+  otherPlatforms?: string | null;
 };
 
 export function SellerBusinessForm({
@@ -193,6 +197,70 @@ export function SellerBusinessForm({
             ariaErrormessage={errors.languagesSpoken ? "languagesSpoken-error" : undefined}
           />
           <FieldError id="languagesSpoken-error" message={errors.languagesSpoken} />
+        </section>
+
+        {/* 5. Reach / online presence — optional, helps us understand the seller */}
+        <section className="flex flex-col gap-4">
+          <h2 className="text-label text-stone uppercase tracking-[2px]">Your reach</h2>
+          <p className="text-body-sm text-stone">
+            Optional — it helps us understand where you are today. Skip anything that doesn't apply.
+          </p>
+
+          <fieldset>
+            <legend className="text-body-sm text-ink mb-2">
+              Do you already ship internationally?
+            </legend>
+            <div className="flex gap-2">
+              {[
+                { v: "yes", l: "Yes" },
+                { v: "no", l: "Not yet" },
+              ].map((o) => (
+                <label
+                  key={o.v}
+                  className={cn(
+                    "rounded-card border px-4 py-2 text-body-sm text-ink cursor-pointer transition-colors",
+                    "has-[:checked]:border-ink has-[:checked]:bg-bone-d",
+                    defaults.shipsInternationally === (o.v === "yes")
+                      ? "border-ink bg-bone-d"
+                      : "border-mist",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="shipsInternationally"
+                    value={o.v}
+                    defaultChecked={defaults.shipsInternationally === (o.v === "yes")}
+                    className="sr-only"
+                  />
+                  {o.l}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <Label htmlFor="socialLinks">Active on social media? Share your links</Label>
+            <Textarea
+              id="socialLinks"
+              name="socialLinks"
+              rows={2}
+              maxLength={500}
+              defaultValue={defaults.socialLinks ?? ""}
+              placeholder="Instagram, Facebook, YouTube — handles or links"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="otherPlatforms">Selling elsewhere online?</Label>
+            <Textarea
+              id="otherPlatforms"
+              name="otherPlatforms"
+              rows={2}
+              maxLength={500}
+              defaultValue={defaults.otherPlatforms ?? ""}
+              placeholder="Your website, Amazon, Etsy, other marketplaces — any online presence"
+            />
+          </div>
         </section>
 
         {state.message && !state.ok && (

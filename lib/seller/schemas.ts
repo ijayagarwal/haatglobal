@@ -199,5 +199,9 @@ export const sellerBusinessSchema = z.object({
   languagesSpoken: z
     .array(z.string().trim().min(2).max(8))
     .min(1, "Pick at least one language you speak"),
+  // Reach / online presence — all optional, so they never block onboarding.
+  shipsInternationally: z.enum(["yes", "no"]).optional(),
+  socialLinks: z.string().trim().max(500).optional().default(""),
+  otherPlatforms: z.string().trim().max(500).optional().default(""),
 });
 export type SellerBusinessInput = z.infer<typeof sellerBusinessSchema>;

@@ -131,6 +131,9 @@ export async function saveBusinessBasics(
     pincode: str("pincode"),
     categoryPrimary: str("categoryPrimary"),
     languagesSpoken: formData.getAll("languagesSpoken").map(String),
+    shipsInternationally: str("shipsInternationally") || undefined,
+    socialLinks: str("socialLinks"),
+    otherPlatforms: str("otherPlatforms"),
   });
 
   if (!parsed.success) {
@@ -142,8 +145,18 @@ export async function saveBusinessBasics(
     return { ok: false, fieldErrors };
   }
 
-  const { businessName, businessType, city, state, pincode, categoryPrimary, languagesSpoken } =
-    parsed.data;
+  const {
+    businessName,
+    businessType,
+    city,
+    state,
+    pincode,
+    categoryPrimary,
+    languagesSpoken,
+    shipsInternationally,
+    socialLinks,
+    otherPlatforms,
+  } = parsed.data;
 
   await db
     .update(sellers)
@@ -155,6 +168,10 @@ export async function saveBusinessBasics(
       pincode,
       categoryPrimary,
       languagesSpoken,
+      shipsInternationally:
+        shipsInternationally === undefined ? null : shipsInternationally === "yes",
+      socialLinks: socialLinks || null,
+      otherPlatforms: otherPlatforms || null,
     })
     .where(eq(sellers.userId, profile.id));
 

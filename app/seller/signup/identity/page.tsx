@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
-import { IdentityMethodTabs } from "@/components/seller/IdentityMethodTabs";
 import { IdentityVerifiedCard } from "@/components/seller/IdentityVerifiedCard";
+import { PanForm } from "@/components/seller/PanForm";
 import { Button } from "@/components/ui/Button";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
@@ -10,22 +10,13 @@ import { ensureSellerSetup } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Verify your identity" };
 
-type SearchParams = Promise<{ method?: string }>;
-
-export default async function IdentityStepPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function IdentityStepPage() {
   const profile = await requireUser("/seller/signup/identity");
   await ensureSellerSetup(profile.id);
 
-  const sp = await searchParams;
-  const method = sp.method === "pan" ? "pan" : "aadhaar";
-
   const [seller, userRow] = await Promise.all([
     db.select().from(sellers).where(eq(sellers.userId, profile.id)).limit(1),
-    db
-      .select({ phone: users.phone, name: users.name })
-      .from(users)
-      .where(eq(users.id, profile.id))
-      .limit(1),
+    db.select({ name: users.name }).from(users).where(eq(users.id, profile.id)).limit(1),
   ]);
   const current = seller[0];
   const alreadyVerified = current?.aadhaarVerified || current?.panVerified;
@@ -68,14 +59,12 @@ export default async function IdentityStepPage({ searchParams }: { searchParams:
     <div>
       <h1 className="font-serif text-h1 mb-2">Verify your identity</h1>
       <p className="text-body text-stone mb-8">
-        Either path works. Aadhaar OTP is the quickest — sixty seconds to a verified shop.
+        Upload your PAN and a cancelled cheque — a quick one-time check before your shop goes live.
       </p>
 
-      <IdentityMethodTabs
-        active={method}
-        sellerPhone={userRow[0]?.phone ?? null}
-        sellerName={userRow[0]?.name ?? current?.businessName ?? null}
-      />
+      <div className="rounded-card border-mist bg-paper border p-5 md:p-6">
+        <PanForm defaultName={userRow[0]?.name ?? current?.businessName ?? null} />
+      </div>
     </div>
   );
 }

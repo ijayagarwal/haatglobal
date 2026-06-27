@@ -92,6 +92,13 @@ export const sellers = pgTable(
     categorySecondary: text("category_secondary").array(),
     languagesSpoken: text("languages_spoken").array(),
 
+    // Reach / online presence — collected at onboarding so the team
+    // understands a seller's export-readiness + existing channels. All
+    // optional (nullable); surfaced to admins on the seller detail page.
+    shipsInternationally: boolean("ships_internationally"),
+    socialLinks: text("social_links"),
+    otherPlatforms: text("other_platforms"),
+
     // Onboarding provenance
     onboardingMethod: onboardingMethodEnum("onboarding_method").notNull().default("web_self"),
     onboardedByUserId: uuid("onboarded_by_user_id").references(() => users.id, {

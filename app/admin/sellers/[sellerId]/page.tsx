@@ -269,6 +269,39 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
         </Card>
 
         <Card>
+          <h2 className="font-serif text-h3 mb-2">Reach & online presence</h2>
+          <p className="text-body-sm text-stone mb-4">What the seller shared at onboarding.</p>
+          <dl className="grid grid-cols-2 gap-y-3 text-body-sm md:grid-cols-3">
+            <Field
+              label="Ships internationally"
+              value={
+                seller.shipsInternationally == null
+                  ? "Not answered"
+                  : seller.shipsInternationally
+                    ? "Yes"
+                    : "Not yet"
+              }
+            />
+          </dl>
+          <div className="mt-4 flex flex-col gap-3">
+            <div>
+              <dt className="text-label text-stone uppercase tracking-[1.5px]">Social media</dt>
+              <dd className="text-body-sm text-ink mt-0.5 whitespace-pre-line break-words">
+                {seller.socialLinks ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-label text-stone uppercase tracking-[1.5px]">
+                Other platforms / online presence
+              </dt>
+              <dd className="text-body-sm text-ink mt-0.5 whitespace-pre-line break-words">
+                {seller.otherPlatforms ?? "—"}
+              </dd>
+            </div>
+          </div>
+        </Card>
+
+        <Card>
           <h2 className="font-serif text-h3 mb-2">Tier override</h2>
           <p className="text-body-sm text-stone mb-4">
             Pinning sets the seller's tier explicitly and the nightly evaluator stops touching them.

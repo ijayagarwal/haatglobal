@@ -36,6 +36,9 @@ export default async function BusinessStepPage() {
         pincode: current?.pincode,
         categoryPrimary: current?.categoryPrimary,
         languagesSpoken: current?.languagesSpoken,
+        shipsInternationally: current?.shipsInternationally,
+        socialLinks: current?.socialLinks,
+        otherPlatforms: current?.otherPlatforms,
       }}
       action={saveBusinessBasics}
     />
