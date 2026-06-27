@@ -13,6 +13,7 @@
  * t() helper lands in P1.C047. They are marked with a comment for grep.
  */
 
+import { InstagramLogo, LinkedinLogo } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -94,6 +95,26 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
               A premium global marketplace for products made in India — every seller verified, every
               price all-inclusive, every story honest.
             </p>
+            <div className="mt-6 flex items-center gap-2">
+              <a
+                href="https://instagram.com/gangesofficial"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="haat on Instagram"
+                className="text-stone hover:text-ink hover:bg-bone inline-flex h-10 w-10 items-center justify-center rounded-pill transition-colors"
+              >
+                <InstagramLogo size={22} weight="regular" aria-hidden />
+              </a>
+              <a
+                href="https://linkedin.com/company/gangesofficial"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="haat on LinkedIn"
+                className="text-stone hover:text-ink hover:bg-bone inline-flex h-10 w-10 items-center justify-center rounded-pill transition-colors"
+              >
+                <LinkedinLogo size={22} weight="regular" aria-hidden />
+              </a>
+            </div>
           </div>
           <NewsletterForm />
         </div>
