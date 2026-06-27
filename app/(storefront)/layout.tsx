@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { BuyerKindPromptGate } from "@/components/buyer/BuyerKindPromptGate";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
@@ -53,6 +54,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
         dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }}
       />
       <BuyerNav currency={currency} country={country} />
+      <BuyerKindPromptGate />
       <div id="main-content" className="flex-1">
         {children}
       </div>

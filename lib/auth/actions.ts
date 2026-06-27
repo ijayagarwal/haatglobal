@@ -102,11 +102,15 @@ export async function signUpBuyer(
 
   await ensureProfile(data.user, { type: "buyer", name });
 
-  // Persist the buyer sub-type + an optional business profile. Best-effort:
-  // a profile-detail hiccup must never fail an otherwise-successful signup.
-  if (buyerKind === "business") {
-    try {
-      await db.update(users).set({ buyerKind: "business" }).where(eq(users.id, data.user.id));
+  // Persist the buyer sub-type (they chose it on the form, so stamp
+  // buyerKindChosenAt to suppress the in-app prompt) + an optional business
+  // profile. Best-effort: a detail hiccup must never fail the signup.
+  try {
+    await db
+      .update(users)
+      .set({ buyerKind, buyerKindChosenAt: new Date() })
+      .where(eq(users.id, data.user.id));
+    if (buyerKind === "business") {
       const { businessName, headquartersCountry, registrationNumber, website, businessEmail } =
         parsed.data;
       if (businessName || headquartersCountry || registrationNumber || website || businessEmail) {
@@ -122,9 +126,9 @@ export async function signUpBuyer(
           })
           .onConflictDoNothing({ target: buyerBusinessProfiles.userId });
       }
-    } catch {
-      // Non-fatal — the buyer account exists; details can be added later.
     }
+  } catch {
+    // Non-fatal — the buyer account exists; details can be added later.
   }
   track({
     event: "signup_completed",

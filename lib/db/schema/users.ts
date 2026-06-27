@@ -9,7 +9,7 @@
  * columns exist now for forward-compat but stay unused until Phase 1.5.
  */
 
-import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { buyerKindEnum, timestamps, userTypeEnum } from "./_shared";
 
 export const users = pgTable(
@@ -23,6 +23,11 @@ export const users = pgTable(
     // meaningful when type=buyer; business buyers may also have an optional
     // buyer_business_profiles row. Default individual keeps signup simple.
     buyerKind: buyerKindEnum("buyer_kind").notNull().default("individual"),
+    // When the buyer explicitly chose individual vs business (at signup or
+    // via the one-time prompt). NULL = never asked → we prompt once. Lets us
+    // distinguish "chose individual" from the default for users who came in
+    // through login / OAuth without the signup form.
+    buyerKindChosenAt: timestamp("buyer_kind_chosen_at", { withTimezone: true }),
     email: text("email").unique(),
     phone: text("phone").unique(),
     name: text("name"),

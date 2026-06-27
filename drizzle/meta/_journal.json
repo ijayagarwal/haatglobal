@@ -309,6 +309,13 @@
       "when": 1782044915853,
       "tag": "0043_quote_notification_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1782572736765,
+      "tag": "0044_buyer_kind_chosen_and_seller_reach",
+      "breakpoints": true
     }
   ]
 }
