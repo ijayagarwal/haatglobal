@@ -1,4 +1,6 @@
+import Image from "next/image";
 import data from "@/data/category-heroes.json";
+import { categoryHero } from "@/lib/buyer/category-images";
 import type { Category } from "@/lib/db/schema";
 
 /**
@@ -33,6 +35,7 @@ export function CategoryHero({ category }: { category: Category }) {
     category.descriptionEn ??
     "Every piece on this page is made in India, by hand, by the people who put their name on the work.";
   const tint = editorial?.tint ?? "var(--color-mist)";
+  const hero = categoryHero(category.slug, category.heroImage);
 
   return (
     <header className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-end md:gap-12">
@@ -46,12 +49,25 @@ export function CategoryHero({ category }: { category: Category }) {
 
       <div
         className="rounded-card border-mist relative aspect-[4/5] overflow-hidden border md:aspect-[5/4]"
-        style={{ backgroundColor: tint }}
-        aria-hidden="true"
+        style={hero ? undefined : { backgroundColor: tint }}
       >
-        <span className="text-stone/60 absolute inset-0 flex items-center justify-center text-caption">
-          {/* editorial photograph */}
-        </span>
+        {hero ? (
+          <Image
+            src={hero}
+            alt={category.nameEn}
+            fill
+            priority
+            sizes="(min-width: 768px) 50vw, 100vw"
+            className="object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden
+            className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[64px] leading-none"
+          >
+            {category.nameEn.charAt(0).toUpperCase()}
+          </span>
+        )}
       </div>
     </header>
   );
