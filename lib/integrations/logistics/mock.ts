@@ -46,6 +46,15 @@ const TARIFFS: Record<string, Tariff> = {
   FR: { baseInr: 1000, per500gInr: 640, etaBusinessDays: [5, 9] },
 };
 
+/**
+ * Fallback for "Other" (out-of-list) destinations — a conservative
+ * worldwide rate so a buyer anywhere can still check out. Duties + taxes
+ * aren't quoted (no profile), so these orders are non-DDP: the buyer pays
+ * import charges at delivery. Replaced by the real carrier's per-country
+ * rate when Xindus/DHL light up.
+ */
+const DEFAULT_INTL_TARIFF: Tariff = { baseInr: 1700, per500gInr: 1000, etaBusinessDays: [8, 18] };
+
 export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
   if (input.weightG > MAX_WEIGHT_G) {
     return {
@@ -56,16 +65,9 @@ export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
       },
     };
   }
-  const tariff = TARIFFS[input.toCountry];
-  if (!tariff) {
-    return {
-      ok: false,
-      miss: {
-        reason: "unsupported_country",
-        message: `This piece doesn't ship to ${input.toCountry} yet — change your destination in the top bar to a country we serve.`,
-      },
-    };
-  }
+  // Out-of-list destinations fall back to a flat worldwide rate so any buyer
+  // can check out (duties settle at delivery — see DEFAULT_INTL_TARIFF).
+  const tariff = TARIFFS[input.toCountry] ?? DEFAULT_INTL_TARIFF;
   // First 500g is in `base`; round up so 501g costs the same as 999g.
   const weight = Math.max(0, input.weightG);
   const billable500gPackets = weight <= 500 ? 0 : Math.ceil((weight - 500) / 500);
@@ -90,13 +92,9 @@ export class MockLogisticsProvider implements LogisticsProvider {
   }
 
   async bookShipment(input: BookShipmentInput): Promise<BookShipmentResult> {
-    if (!TARIFFS[input.toCountry]) {
-      return {
-        ok: false,
-        reason: "unserviceable",
-        message: `Mock doesn't service ${input.toCountry}.`,
-      };
-    }
+    // Every destination is bookable in the mock — in-list countries and the
+    // "Other" fallback alike — so a seller can fulfil any order placed.
+    void input;
     const id = randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
     return {
       ok: true,

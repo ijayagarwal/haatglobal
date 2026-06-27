@@ -74,7 +74,9 @@ const inputSchema = z.object({
     city: z.string().min(1),
     region: z.string().min(1),
     postalCode: z.string().min(1),
-    country: z.string().length(2),
+    // 2-char ISO code, or the "OTHER" sentinel for out-of-list destinations.
+    country: z.string().min(2).max(20),
+    countryName: z.string().max(80).optional(),
   }),
   lines: z.array(cartLineInput).min(1).max(50),
 });

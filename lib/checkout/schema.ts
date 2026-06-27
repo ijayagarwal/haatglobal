@@ -5,10 +5,10 @@
  * Payment fields live in their own schema (P3.C051-055) so the address
  * step can ship + validate independently.
  *
- * Country is intentionally allow-listed to the same eight destinations our
- * landed-cost engine + logistics mock support today. Buyers in other
- * countries can't checkout yet — clearer than letting them through with
- * a "duties may apply" caveat we can't honor.
+ * Country offers eight destinations our landed-cost engine quotes precisely,
+ * plus an "Other" escape hatch: a buyer elsewhere enters their country name
+ * and checks out on a fallback international shipping rate with duties due at
+ * delivery (non-DDP). When country === "OTHER", countryName carries the name.
  *
  * Phone is optional at MVP — Western buyers often skip; carriers use it
  * only for delivery exceptions. Required becomes a backlog discussion if
@@ -17,13 +17,23 @@
 
 import { z } from "zod";
 
-export const CHECKOUT_COUNTRIES = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
+export const CHECKOUT_COUNTRIES = [
+  "US",
+  "GB",
+  "AE",
+  "CA",
+  "AU",
+  "SG",
+  "DE",
+  "FR",
+  "OTHER",
+] as const;
 export type CheckoutCountry = (typeof CHECKOUT_COUNTRIES)[number];
 
 export const SHIPPING_OPTIONS = ["standard", "express"] as const;
 export type ShippingOption = (typeof SHIPPING_OPTIONS)[number];
 
-export const checkoutSchema = z.object({
+const checkoutObjectSchema = z.object({
   contact: z.object({
     email: z
       .string()
@@ -49,13 +59,30 @@ export const checkoutSchema = z.object({
       .min(1, "Add the postal / ZIP code")
       .max(20, "Postal code is too long"),
     country: z.enum(CHECKOUT_COUNTRIES, {
-      message: "Pick a supported destination",
+      message: "Pick a destination",
     }),
+    // Free-text country name, used only when country === "OTHER".
+    countryName: z.string().trim().max(80).optional().or(z.literal("")),
   }),
   shippingOption: z.enum(SHIPPING_OPTIONS),
 });
 
-export type CheckoutInput = z.infer<typeof checkoutSchema>;
+// The refined schema is what callers validate against — it enforces the
+// free-text country name when "Other" is chosen.
+export const checkoutSchema = checkoutObjectSchema.superRefine((data, ctx) => {
+  if (data.shipTo.country === "OTHER") {
+    const name = data.shipTo.countryName?.trim() ?? "";
+    if (name.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["shipTo", "countryName"],
+        message: "Enter your country",
+      });
+    }
+  }
+});
+
+export type CheckoutInput = z.infer<typeof checkoutObjectSchema>;
 
 /**
  * Defaults the form starts with — the caller passes in the buyer's
@@ -82,6 +109,7 @@ export type CheckoutPrefill = {
     region?: string;
     postalCode?: string;
     country?: string;
+    countryName?: string;
   };
 };
 
@@ -90,10 +118,22 @@ export function buildCheckoutDefaults(
   prefilled?: CheckoutPrefill,
 ): CheckoutInput {
   const prefilledCountry = prefilled?.shipTo?.country;
-  const resolvedCountry: CheckoutCountry =
-    prefilledCountry && (CHECKOUT_COUNTRIES as readonly string[]).includes(prefilledCountry)
-      ? (prefilledCountry as CheckoutCountry)
+  // In-list (one of our quoted destinations) → use it. An out-of-list saved
+  // country (e.g. "JP") → "OTHER" with the code/name carried in countryName.
+  const inList =
+    !!prefilledCountry &&
+    prefilledCountry !== "OTHER" &&
+    (CHECKOUT_COUNTRIES as readonly string[]).includes(prefilledCountry);
+  const resolvedCountry: CheckoutCountry = inList
+    ? (prefilledCountry as CheckoutCountry)
+    : prefilledCountry
+      ? "OTHER"
       : country;
+  const resolvedCountryName =
+    resolvedCountry === "OTHER"
+      ? (prefilled?.shipTo?.countryName ??
+        (prefilledCountry && prefilledCountry !== "OTHER" ? prefilledCountry : ""))
+      : "";
 
   return {
     contact: {
@@ -108,6 +148,7 @@ export function buildCheckoutDefaults(
       region: prefilled?.shipTo?.region ?? "",
       postalCode: prefilled?.shipTo?.postalCode ?? "",
       country: resolvedCountry,
+      countryName: resolvedCountryName,
     },
     shippingOption: "standard",
   };

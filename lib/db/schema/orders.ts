@@ -34,7 +34,10 @@ export type ShipToSnapshot = {
   city: string;
   region: string;
   postalCode: string;
+  /** ISO-2 code, or "OTHER" for an out-of-list destination. */
   country: string;
+  /** Free-text country name when country === "OTHER". */
+  countryName?: string;
 };
 
 export const orders = pgTable(

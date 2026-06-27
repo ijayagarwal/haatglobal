@@ -62,15 +62,15 @@ describe("quoteMockRate", () => {
     expect(b.rate.amountInrMinor).toBe(c.rate.amountInrMinor);
   });
 
-  it("misses on an unsupported destination with a typed reason", () => {
+  it("falls back to a flat worldwide rate for out-of-list destinations", () => {
     const r = quoteMockRate({
       fromCountry: "IN",
       toCountry: "ZW",
       weightG: 300,
       declaredValueInrMinor: 100,
     });
-    if (r.ok) throw new Error("expected miss");
-    expect(r.miss.reason).toBe("unsupported_country");
+    if (!r.ok) throw new Error("expected a fallback rate");
+    expect(r.rate.amountInrMinor).toBeGreaterThan(0);
   });
 
   it("misses on weight beyond the configured ceiling", () => {

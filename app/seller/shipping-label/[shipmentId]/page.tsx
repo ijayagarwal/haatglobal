@@ -120,7 +120,9 @@ export default async function ShippingLabelPage({
             <p className="text-body-sm text-stone">
               {to.city}, {to.region} {to.postalCode}
             </p>
-            <p className="text-body-sm text-ink font-medium">{to.country}</p>
+            <p className="text-body-sm text-ink font-medium">
+              {to.country === "OTHER" ? (to.countryName ?? "Other") : to.country}
+            </p>
           </div>
         </div>
 

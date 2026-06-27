@@ -41,6 +41,7 @@ const COUNTRY_LABELS: Record<string, string> = {
   SG: "Singapore",
   DE: "Germany",
   FR: "France",
+  OTHER: "Other (not listed)",
 };
 
 export type AddressFormProps = {
@@ -192,6 +193,25 @@ export function AddressForm({ values, errors, onChange, showErrors }: AddressFor
               Landed cost recalculates as you change this.
             </p>
           </div>
+
+          {values.shipTo.country === "OTHER" && (
+            <Field
+              label="Country name"
+              id="countryName"
+              autoComplete="country-name"
+              className="sm:col-span-2"
+              value={values.shipTo.countryName ?? ""}
+              error={showErrors ? errors["shipTo.countryName"] : undefined}
+              onChange={(v) => setShipTo("countryName", v)}
+              required
+            />
+          )}
+          {values.shipTo.country === "OTHER" && (
+            <p className="text-caption text-stone sm:col-span-2">
+              We'll ship on a standard international rate. Import duties + taxes for this
+              destination are paid on delivery (not included in the price).
+            </p>
+          )}
         </div>
       </section>
     </div>

@@ -328,7 +328,10 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
           </div>
 
           <p className="text-caption text-stone mt-4 px-1">
-            Shipping to {order.shipTo.fullName} · {order.shipTo.city}, {order.shipTo.country}
+            Shipping to {order.shipTo.fullName} · {order.shipTo.city},{" "}
+            {order.shipTo.country === "OTHER"
+              ? (order.shipTo.countryName ?? "Other")
+              : order.shipTo.country}
           </p>
 
           <Link

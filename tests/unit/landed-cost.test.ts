@@ -203,10 +203,10 @@ describe("calculateLandedCostPure — guard rails", () => {
     expect(r.miss.reason).toBe("missing_hs_code");
   });
 
-  it("misses on an unsupported destination", () => {
+  it("ships an out-of-list destination on a fallback rate (non-DDP)", () => {
     const r = calculateLandedCostPure({ ...fixture(), buyerCountry: "ZW" });
-    if (r.ok) throw new Error("expected miss");
-    expect(r.miss.reason).toBe("unsupported_destination");
+    if (!r.ok) throw new Error("expected a fallback quote");
+    expect(r.quote.ddp).toBe(false);
   });
 
   it("misses on a drafted (unpublished) product", () => {

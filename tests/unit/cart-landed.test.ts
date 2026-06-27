@@ -288,7 +288,7 @@ describe("calculateBundleLandedCost — guard rails", () => {
     expect(r.miss.reason).toBe("missing_hs_code");
   });
 
-  it("misses on unsupported destination", () => {
+  it("ships an out-of-list destination on a fallback rate (non-DDP)", () => {
     const r = calculateBundleLandedCost({
       sellerId: "s",
       buyerCountry: "ZW",
@@ -305,7 +305,8 @@ describe("calculateBundleLandedCost — guard rails", () => {
         },
       ],
     });
-    if (r.ok) throw new Error("expected miss");
-    expect(r.miss.reason).toBe("unsupported_destination");
+    if (!r.ok) throw new Error("expected a fallback quote");
+    expect(r.bundle.ddp).toBe(false);
+    expect(r.bundle.shippingMinor).toBeGreaterThan(0);
   });
 });

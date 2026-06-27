@@ -227,7 +227,9 @@ export default async function SellerOrderDetailPage({
                 {order.shipTo.city}, {order.shipTo.region} {order.shipTo.postalCode}
               </div>
               <div className="text-stone uppercase tracking-[1px] text-caption mt-1">
-                {order.shipTo.country}
+                {order.shipTo.country === "OTHER"
+                  ? (order.shipTo.countryName ?? "Other")
+                  : order.shipTo.country}
               </div>
             </address>
             <div className="text-body-sm text-stone mt-4">

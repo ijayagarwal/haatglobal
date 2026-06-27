@@ -324,7 +324,7 @@ describe("MockLogisticsProvider booking surface", () => {
     }
   });
 
-  it("refuses unserviceable destinations", async () => {
+  it("books any destination — the mock services all (incl. fallback)", async () => {
     const mock = new MockLogisticsProvider();
     const result = await mock.bookShipment({
       orderId: "o1",
@@ -338,8 +338,7 @@ describe("MockLogisticsProvider booking surface", () => {
       declaredValueInrMinor: 1,
       hsCode: "0000",
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("unserviceable");
+    expect(result.ok).toBe(true);
   });
 
   it("getLabel rejects non-mock ids", async () => {
