@@ -197,6 +197,69 @@ export function itemListJsonLd(items: ItemListEntry[]): JsonLd | null {
 }
 
 // ---------------------------------------------------------------------------
+// Article (guides / editorial)
+// ---------------------------------------------------------------------------
+
+export type ArticleJsonLdInput = {
+  headline: string;
+  description: string;
+  /** Absolute URL of the article. */
+  url: string;
+  /** ISO dates. */
+  datePublished?: string;
+  dateModified?: string;
+};
+
+/**
+ * Article payload for long-form guide pages. Author + publisher are the
+ * haat Organization (we don't expose individual bylines yet). Powers the
+ * article rich result + feeds the brand's topical authority.
+ */
+export function articleJsonLd(input: ArticleJsonLdInput): JsonLd {
+  const article: JsonLd = {
+    "@context": SCHEMA_CONTEXT,
+    "@type": "Article",
+    headline: input.headline,
+    description: input.description,
+    url: input.url,
+    mainEntityOfPage: input.url,
+    author: { "@type": "Organization", name: siteInfo.brandName, url: siteInfo.url },
+    publisher: {
+      "@type": "Organization",
+      name: siteInfo.brandName,
+      logo: { "@type": "ImageObject", url: `${siteInfo.url}/apple-icon` },
+    },
+  };
+  if (input.datePublished) article.datePublished = input.datePublished;
+  if (input.dateModified) article.dateModified = input.dateModified;
+  return article;
+}
+
+// ---------------------------------------------------------------------------
+// FAQPage
+// ---------------------------------------------------------------------------
+
+export type FaqEntry = { question: string; answer: string };
+
+/**
+ * FAQPage payload — eligible for the expandable Q&A rich result. Answers
+ * must be plain text (strip any inline-link markup before calling). Returns
+ * null for an empty list.
+ */
+export function faqJsonLd(items: FaqEntry[]): JsonLd | null {
+  if (items.length === 0) return null;
+  return {
+    "@context": SCHEMA_CONTEXT,
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // BreadcrumbList
 // ---------------------------------------------------------------------------
 

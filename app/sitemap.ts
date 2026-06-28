@@ -2,6 +2,7 @@ import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db/client";
 import { categories, collections, products, sellerStories, sellers } from "@/lib/db/schema";
+import { GUIDES } from "@/lib/guides/registry";
 import { siteInfo } from "@/lib/site-info";
 
 /**
@@ -48,6 +49,7 @@ const STATIC_ROUTES: Array<{
   { path: "/collections", priority: PRIORITY.collection, changeFrequency: "daily" },
   { path: "/stories", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/journal", priority: PRIORITY.static, changeFrequency: "weekly" },
+  { path: "/guides", priority: 0.7, changeFrequency: "weekly" },
   { path: "/sell", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell/compliance", priority: PRIORITY.static, changeFrequency: "monthly" },
   { path: "/sell/resources", priority: PRIORITY.static, changeFrequency: "monthly" },
@@ -137,12 +139,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: PRIORITY.seller,
   }));
 
+  // Guides — static content, so no DB read. lastModified is each guide's
+  // updatedAt stamp so Google re-crawls when copy is revised.
+  const guideEntries: MetadataRoute.Sitemap = GUIDES.map((g) => ({
+    url: `${base}/guides/${g.slug}`,
+    lastModified: new Date(g.updatedAt),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
+
   return [
     ...staticEntries,
     ...categoryEntries,
     ...collectionEntries,
     ...productEntries,
     ...sellerEntries,
+    ...guideEntries,
   ];
 }
 

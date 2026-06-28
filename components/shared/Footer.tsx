@@ -62,6 +62,7 @@ const linkGroups: LinkGroup[] = [
     items: [
       { label: "Artisan stories", href: "/stories" },
       { label: "The haat journal", href: "/journal" },
+      { label: "Guides", href: "/guides" },
     ],
   },
   {
