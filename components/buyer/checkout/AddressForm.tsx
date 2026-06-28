@@ -30,6 +30,7 @@ const CITY_SUGGESTIONS: Record<string, string[]> = {
   SG: ["Singapore"],
   DE: ["Berlin", "Munich", "Hamburg"],
   FR: ["Paris", "Lyon", "Marseille"],
+  IN: ["Mumbai", "Delhi", "Bengaluru", "Chennai", "Kolkata"],
 };
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -41,6 +42,7 @@ const COUNTRY_LABELS: Record<string, string> = {
   SG: "Singapore",
   DE: "Germany",
   FR: "France",
+  IN: "India",
   OTHER: "Other (not listed)",
 };
 

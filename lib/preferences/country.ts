@@ -28,11 +28,29 @@ import { COUNTRY_COOKIE } from "./currency";
  * landed-cost engine output, sitemap regionality. Keep in sync with
  * lib/integrations/logistics/mock.ts TARIFFS.
  */
-export const SUPPORTED_DESTINATIONS = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
+export const SUPPORTED_DESTINATIONS = [
+  "US",
+  "GB",
+  "AE",
+  "CA",
+  "AU",
+  "SG",
+  "DE",
+  "FR",
+  "IN",
+] as const;
 
 export type SupportedDestination = (typeof SUPPORTED_DESTINATIONS)[number];
 
 const SUPPORTED_SET = new Set<string>(SUPPORTED_DESTINATIONS);
+
+/**
+ * Codes the header country picker can display, including the "Other"
+ * escape hatch — an out-of-list destination priced in USD. "Other" is NOT
+ * a landed-cost corridor (it clamps to US for the engine); it exists only
+ * so the picker can offer "ship elsewhere" and drive the display currency.
+ */
+const NAV_SET = new Set<string>([...SUPPORTED_DESTINATIONS, "OTHER"]);
 
 /**
  * Resolve any country code at all — cookie → geo header → null. Useful when
@@ -59,4 +77,17 @@ export async function resolveCountry(): Promise<string | null> {
 export async function resolveSupportedDestination(): Promise<SupportedDestination> {
   const raw = await resolveCountry();
   return raw && SUPPORTED_SET.has(raw) ? (raw as SupportedDestination) : "US";
+}
+
+/**
+ * Resolve the value the header pill should display. Reads the raw cookie
+ * directly so the picker can show "Other" (or any header option) the buyer
+ * chose, rather than snapping to the clamped landed-cost corridor. Falls
+ * back to `resolveSupportedDestination()` when no header choice is on file.
+ */
+export async function resolveNavDestination(): Promise<string> {
+  const store = await cookies();
+  const fromCookie = store.get(COUNTRY_COOKIE)?.value;
+  if (fromCookie && NAV_SET.has(fromCookie)) return fromCookie;
+  return resolveSupportedDestination();
 }

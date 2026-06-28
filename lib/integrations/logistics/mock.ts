@@ -44,6 +44,10 @@ const TARIFFS: Record<string, Tariff> = {
   SG: { baseInr: 800, per500gInr: 500, etaBusinessDays: [4, 7] },
   DE: { baseInr: 1000, per500gInr: 640, etaBusinessDays: [5, 9] },
   FR: { baseInr: 1000, per500gInr: 640, etaBusinessDays: [5, 9] },
+  // Domestic India — a flat ₹100 regardless of weight (per500g = 0 makes
+  // the rate weight-independent). Made-in-India pieces ship within India
+  // on this single low rate.
+  IN: { baseInr: 100, per500gInr: 0, etaBusinessDays: [2, 5] },
 };
 
 /**

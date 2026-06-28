@@ -32,6 +32,8 @@ const DESTINATIONS: Array<{ code: string; label: string }> = [
   { code: "SG", label: "Singapore" },
   { code: "DE", label: "Germany" },
   { code: "FR", label: "France" },
+  { code: "IN", label: "India" },
+  { code: "OTHER", label: "Other" },
 ];
 
 export function CountryPicker({
@@ -68,7 +70,7 @@ export function CountryPicker({
       >
         {DESTINATIONS.map((d) => (
           <option key={d.code} value={d.code} className="text-ink">
-            {d.code}
+            {d.code === "OTHER" ? "Other" : d.code}
           </option>
         ))}
       </select>

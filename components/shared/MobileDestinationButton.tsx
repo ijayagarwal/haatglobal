@@ -41,6 +41,8 @@ const DESTINATIONS: Array<{ code: string; label: string }> = [
   { code: "SG", label: "Singapore" },
   { code: "DE", label: "Germany" },
   { code: "FR", label: "France" },
+  { code: "IN", label: "India" },
+  { code: "OTHER", label: "Other" },
 ];
 
 export function MobileDestinationButton({
@@ -80,7 +82,7 @@ export function MobileDestinationButton({
       >
         <GlobeHemisphereWest size={18} weight="regular" aria-hidden />
         <span className="text-[13px] font-medium tabular-nums">
-          {country} · {currency}
+          {country === "OTHER" ? "Other" : country} · {currency}
         </span>
       </button>
 

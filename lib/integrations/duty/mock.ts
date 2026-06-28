@@ -8,9 +8,10 @@
  *     one flat rate on landed value (item + shipping + duty); the few that
  *     don't (e.g. the US below the de-minimis threshold) get a zero.
  *
- * The MVP table covers the eight destinations our SHIP_TO_COUNTRIES list
- * exposes; everything else returns a zero-duty quote with `ddp: false`
- * (a hint to the UI that we don't promise landed-cost certainty there).
+ * The MVP table covers the destinations our SHIP_TO_COUNTRIES list exposes
+ * (the eight export corridors plus domestic India); everything else returns
+ * a zero-duty quote with `ddp: false` (a hint to the UI that we don't
+ * promise landed-cost certainty there).
  *
  * Numbers are rough but defensible — picked from country MFN tariff
  * schedules + standard VAT rates as of 2026-05. They'll be replaced by
@@ -166,6 +167,15 @@ const PROFILES: Record<string, CountryProfile> = {
       "4202": 0.09,
     },
     defaultDuty: DEFAULT_MFN,
+    ddpSupported: true,
+  },
+  // Domestic India — no cross-border import duty, and any GST is already
+  // baked into the seller's listed price. So the landed cost is just
+  // item + the flat ₹100 shipping: zero duty, zero added tax, fully DDP.
+  IN: {
+    vatRate: 0,
+    hsDuty: {},
+    defaultDuty: 0,
     ddpSupported: true,
   },
 };

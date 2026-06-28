@@ -26,6 +26,7 @@ export const CHECKOUT_COUNTRIES = [
   "SG",
   "DE",
   "FR",
+  "IN",
   "OTHER",
 ] as const;
 export type CheckoutCountry = (typeof CHECKOUT_COUNTRIES)[number];

@@ -5,7 +5,7 @@ import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { Footer } from "@/components/shared/Footer";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
-import { resolveSupportedDestination } from "@/lib/preferences/country";
+import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { organizationJsonLd } from "@/lib/seo/json-ld";
 
@@ -15,16 +15,17 @@ import { organizationJsonLd } from "@/lib/seo/json-ld";
  * opens it via the Zustand store (lib/cart/store.ts → drawerOpen).
  *
  * Currency + destination country are resolved server-side so the nav +
- * landed prices are correct on first paint (no flash). Destination is
- * clamped via resolveSupportedDestination() — the SAME helper the product
- * page + cart use, so the header pill can never disagree with the
- * landed-cost engine (used to: header said "US" while product page said
- * "doesn't ship to IN" for buyers detected outside our corridors).
+ * landed prices are correct on first paint (no flash). The pill reads
+ * resolveNavDestination() — the buyer's chosen header value, including the
+ * "Other" escape hatch — while the product page + cart clamp to a real
+ * corridor via resolveSupportedDestination(); the two agree for every
+ * corridor and only diverge for "Other" (pill shows "Other", engine
+ * prices against US).
  */
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
   const [currency, country, cookieStore] = await Promise.all([
     resolveCurrency(),
-    resolveSupportedDestination(),
+    resolveNavDestination(),
     cookies(),
   ]);
   // Banner shows only when no consent decision is on file (P4.C078).
