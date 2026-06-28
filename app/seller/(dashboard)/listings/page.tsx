@@ -168,9 +168,17 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
     <div>
       <div className="mb-6 flex items-baseline justify-between">
         <h1 className="font-serif text-h1">Listings</h1>
-        <Button asChild size="sm">
-          <Link href="/seller/listings/new">Add product</Link>
-        </Button>
+        <div className="flex items-center gap-4">
+          <Link
+            href="/seller/listings/bulk"
+            className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
+          >
+            Bulk upload
+          </Link>
+          <Button asChild size="sm">
+            <Link href="/seller/listings/new">Add product</Link>
+          </Button>
+        </div>
       </div>
 
       <ListingsFilters

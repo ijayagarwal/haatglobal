@@ -1,4 +1,4 @@
-import { PencilSimple, Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { PencilSimple, Sparkle, UploadSimple } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { requireSeller } from "@/lib/auth/session";
@@ -46,6 +46,24 @@ export default async function NewListingPage() {
           action={chooseDetailedListingMethod}
         />
       </div>
+
+      {/* Bulk — power-user path for sellers bringing a whole catalogue. A
+          plain link (no draft is created until rows are imported). */}
+      <Link
+        href="/seller/listings/bulk"
+        className="border-mist hover:border-stone bg-paper rounded-card mt-5 flex items-start gap-4 border p-6 transition-colors"
+      >
+        <span className="text-ink mt-0.5">
+          <UploadSimple size={28} weight="light" />
+        </span>
+        <span className="min-w-0">
+          <span className="font-serif text-h3 text-ink block">Bulk upload — CSV</span>
+          <span className="text-body-sm text-stone mt-1 block leading-relaxed">
+            Have many products? Upload a spreadsheet to create draft listings in one go, then add
+            photos and publish each. Up to 200 products per file.
+          </span>
+        </span>
+      </Link>
 
       <p className="text-caption text-stone mt-8">
         <Link href="/seller/listings" className="underline-offset-4 hover:underline">

@@ -44,6 +44,7 @@ export type AnalyticsEvent =
   | "review_helpful_toggled"
   // Seller surfaces
   | "listing_published"
+  | "listings_bulk_created"
   | "shipment_packed"
   // B2B (future)
   | "rfq_submitted"
