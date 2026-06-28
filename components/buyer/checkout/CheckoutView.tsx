@@ -26,7 +26,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
 import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
@@ -80,6 +80,21 @@ declare global {
   }
 }
 
+type PaymentMethod = "mock" | "razorpay" | "stripe" | "paypal";
+
+/**
+ * The default payment method for a destination. India settles in INR via
+ * Razorpay (UPI / cards / netbanking); every other corridor leads with
+ * PayPal as the primary option, falling back to the first enabled method.
+ */
+function defaultPaymentMethod(isIndia: boolean, methods: PaymentMethod[]): PaymentMethod {
+  if (isIndia) {
+    return methods.includes("razorpay") ? "razorpay" : (methods[0] ?? "mock");
+  }
+  if (methods.includes("paypal")) return "paypal";
+  return methods[0] ?? "mock";
+}
+
 export function CheckoutView({
   initialCountry,
   buyerCurrency,
@@ -129,20 +144,15 @@ export function CheckoutView({
   const items = useCart((s) => s.items);
   const count = useCartCount();
 
-  // The buyer's chosen payment method. Defaults to the first enabled one;
-  // when only one method is enabled this never changes (no picker shown).
-  // `paymentProvider` aliases it so the existing flow dispatch + slot
-  // render below read a single value.
-  const [selectedMethod, setSelectedMethod] = useState<"mock" | "razorpay" | "stripe" | "paypal">(
-    enabledMethods[0] ?? "mock",
+  // The buyer's chosen payment method. Initialised to the destination's
+  // default — PayPal for international orders, Razorpay for India (see
+  // defaultPaymentMethod). The correcting effect below keeps it valid when
+  // the buyer changes country mid-checkout. `paymentProvider` aliases it so
+  // the flow dispatch + slot render below read a single value.
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>(() =>
+    defaultPaymentMethod(initialCountry === "IN", enabledMethods),
   );
   const paymentProvider = selectedMethod;
-  // Show the method section whenever a real provider is live — even with a
-  // single live method, so the "coming soon" roadmap (Apple Pay, Google
-  // Pay, Stripe cards) is visible. Pure mock/dev mode keeps the clean card
-  // form with no picker.
-  const realMethods = enabledMethods.filter((m) => m !== "mock");
-  const showMethodPicker = realMethods.length > 0;
   // Payment methods on the roadmap — shown disabled so buyers know more is
   // coming. Anything already live (in enabledMethods) is filtered out.
   const COMING_SOON: Array<{ key: string; label: string; sub: string }> = [
@@ -161,6 +171,33 @@ export function CheckoutView({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
+
+  // India settles in INR via Razorpay only (UPI / cards / netbanking on
+  // domestic rails); every other destination keeps the full enabled set.
+  // effectiveMethods is what the picker renders + what the default and the
+  // correcting effect below reason about.
+  const isIndia = values.shipTo.country === "IN";
+  const effectiveMethods = useMemo<PaymentMethod[]>(() => {
+    if (!isIndia) return enabledMethods;
+    const razorpayOnly = enabledMethods.filter((m) => m === "razorpay");
+    return razorpayOnly.length > 0 ? razorpayOnly : enabledMethods;
+  }, [isIndia, enabledMethods]);
+
+  // Keep the selection valid + sensible across a country change: if the
+  // current pick is no longer offered (e.g. PayPal after switching to
+  // India), fall back to the destination's default.
+  useEffect(() => {
+    setSelectedMethod((prev) =>
+      effectiveMethods.includes(prev) ? prev : defaultPaymentMethod(isIndia, effectiveMethods),
+    );
+  }, [effectiveMethods, isIndia]);
+
+  // Show the method section whenever a real provider is live — even with a
+  // single live method, so the "coming soon" roadmap (Apple Pay, Google
+  // Pay, Stripe cards) stays visible. Pure mock/dev mode keeps the clean
+  // card form with no picker.
+  const realMethods = effectiveMethods.filter((m) => m !== "mock");
+  const showMethodPicker = realMethods.length > 0;
 
   // P4.C069 — persistent payment-failure banner. Survives until the
   // buyer retries successfully or dismisses. The toast still fires
@@ -498,6 +535,13 @@ export function CheckoutView({
 
           <section id="payment-slot">
             <h2 className="font-serif text-h3 mb-1">Payment</h2>
+
+            {isIndia && (
+              <p className="text-caption text-stone mb-4">
+                Orders within India are billed in INR and settled securely via Razorpay — card, UPI,
+                or netbanking.
+              </p>
+            )}
 
             {/* Method picker. Live providers are selectable; roadmap
                 providers render disabled with a "coming soon" tag so the

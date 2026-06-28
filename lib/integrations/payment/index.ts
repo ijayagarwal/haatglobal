@@ -66,17 +66,20 @@ export function getPaymentProvider(name?: PaymentMethodName): PaymentProvider {
  *     that ever changes. Falls back to [mock] if neither is present.
  *   • single → just the one configured provider.
  *
- * Order matters — the first entry is the checkout's default selection.
- * Razorpay leads (cards + UPI + netbanking covers the widest method set).
+ * Order matters — it sets the on-screen order, and PayPal leads as the
+ * primary international option. The checkout's actual default selection is
+ * destination-aware (PayPal for international, Razorpay for India) and is
+ * resolved client-side in CheckoutView; the order here keeps the surface
+ * consistent with that default.
  */
 export function getEnabledPaymentMethods(): PaymentMethodName[] {
   if (env.PAYMENT_PROVIDER === "multi") {
     const methods: PaymentMethodName[] = [];
-    if (env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
-      methods.push("razorpay");
-    }
     if (env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.NEXT_PUBLIC_PAYPAL_CLIENT_ID) {
       methods.push("paypal");
+    }
+    if (env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
+      methods.push("razorpay");
     }
     return methods.length > 0 ? methods : ["mock"];
   }
