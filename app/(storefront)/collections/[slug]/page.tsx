@@ -12,6 +12,7 @@ import {
   sellers,
   users,
 } from "@/lib/db/schema";
+import { itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -199,6 +200,12 @@ export default async function CollectionPage({ params }: { params: Params }) {
     primaryPhoto: photoByProduct.get(r.id) ?? null,
   }));
 
+  const itemListLd = itemListJsonLd(
+    items
+      .filter((i) => i.slug)
+      .map((i) => ({ name: i.titleEn, url: `${siteInfo.url}/products/${i.slug}` })),
+  );
+
   const isAuthenticated = profile !== null;
   const heroStyle = col.heroImageUrl
     ? ({
@@ -210,6 +217,13 @@ export default async function CollectionPage({ params }: { params: Params }) {
 
   return (
     <article>
+      {itemListLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload from typed input via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd) }}
+        />
+      )}
       {/* Magazine cover */}
       <section className="relative flex min-h-[55vh] items-end overflow-hidden" style={heroStyle}>
         <div className="mx-auto w-full max-w-[1080px] px-6 py-14 md:px-8 md:py-20">

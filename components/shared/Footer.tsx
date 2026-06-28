@@ -22,6 +22,23 @@ import { LanguagePicker } from "@/components/shared/LanguagePicker";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { siteInfo } from "@/lib/site-info";
+
+// Social profiles surfaced as icon links — driven by siteInfo so the footer,
+// Organization JSON-LD, and any future surface stay in sync. Only claimed
+// handles render.
+const SOCIAL_LINKS = [
+  siteInfo.social.instagram && {
+    href: siteInfo.social.instagram,
+    label: "haat on Instagram",
+    Icon: InstagramLogo,
+  },
+  siteInfo.social.linkedin && {
+    href: siteInfo.social.linkedin,
+    label: "haat on LinkedIn",
+    Icon: LinkedinLogo,
+  },
+].filter((s): s is { href: string; label: string; Icon: typeof InstagramLogo } => Boolean(s));
 
 // i18n-pending: footer strings will move to lib/i18n/bundles/en.ts in P1.C046
 
@@ -95,26 +112,22 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
               A premium global marketplace for products made in India — every seller verified, every
               price all-inclusive, every story honest.
             </p>
-            <div className="mt-6 flex items-center gap-2">
-              <a
-                href="https://instagram.com/gangesofficial"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="haat on Instagram"
-                className="text-stone hover:text-ink hover:bg-bone inline-flex h-10 w-10 items-center justify-center rounded-pill transition-colors"
-              >
-                <InstagramLogo size={22} weight="regular" aria-hidden />
-              </a>
-              <a
-                href="https://linkedin.com/company/gangesofficial"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="haat on LinkedIn"
-                className="text-stone hover:text-ink hover:bg-bone inline-flex h-10 w-10 items-center justify-center rounded-pill transition-colors"
-              >
-                <LinkedinLogo size={22} weight="regular" aria-hidden />
-              </a>
-            </div>
+            {SOCIAL_LINKS.length > 0 && (
+              <div className="mt-6 flex items-center gap-2">
+                {SOCIAL_LINKS.map(({ href, label, Icon }) => (
+                  <a
+                    key={href}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={label}
+                    className="text-stone hover:text-ink hover:bg-bone inline-flex h-10 w-10 items-center justify-center rounded-pill transition-colors"
+                  >
+                    <Icon size={22} weight="regular" aria-hidden />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           <NewsletterForm />
         </div>

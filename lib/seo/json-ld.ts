@@ -102,6 +102,13 @@ export function productJsonLd(input: ProductJsonLdInput): JsonLd {
  * icon set lands (P6.C083).
  */
 export function organizationJsonLd(): JsonLd {
+  // Public profiles the brand owns — `sameAs` ties this Organization entity
+  // to its social presence, which is what lets Google merge them into one
+  // knowledge-panel identity. Nulls (unclaimed handles) are dropped.
+  const sameAs = [siteInfo.social.instagram, siteInfo.social.linkedin].filter((u): u is string =>
+    Boolean(u),
+  );
+
   return {
     "@context": SCHEMA_CONTEXT,
     "@type": "Organization",
@@ -111,7 +118,81 @@ export function organizationJsonLd(): JsonLd {
     logo: `${siteInfo.url}/apple-icon`,
     description:
       "A premium global marketplace for products made in India. Every seller verified, every price all-inclusive, every story honest.",
-    sameAs: [] as string[],
+    sameAs,
+    contactPoint: {
+      "@type": "ContactPoint",
+      contactType: "customer support",
+      email: siteInfo.email,
+      telephone: siteInfo.phoneTel,
+      areaServed: "Worldwide",
+      availableLanguage: ["English"],
+    },
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: siteInfo.address.line1,
+      addressLocality: siteInfo.address.city,
+      addressRegion: siteInfo.address.state,
+      addressCountry: "IN",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// WebSite (+ sitelinks SearchAction)
+// ---------------------------------------------------------------------------
+
+/**
+ * Site-wide WebSite payload. The SearchAction tells Google the URL shape of
+ * our search so it can render a sitelinks search box directly under the
+ * brand in results (target → /search?q={search_term_string}). Rendered
+ * once in the storefront layout alongside the Organization payload.
+ */
+export function websiteJsonLd(): JsonLd {
+  return {
+    "@context": SCHEMA_CONTEXT,
+    "@type": "WebSite",
+    name: siteInfo.brandName,
+    url: siteInfo.url,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${siteInfo.url}/search?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// ItemList (category / collection listing pages)
+// ---------------------------------------------------------------------------
+
+export type ItemListEntry = {
+  /** Display name of the item (product title). */
+  name: string;
+  /** Absolute URL of the item's canonical page. */
+  url: string;
+};
+
+/**
+ * An ordered list of products on a listing page (category, collection).
+ * Helps search engines read the page as a product list and can power a
+ * carousel rich result. Returns null for an empty list so the caller can
+ * skip rendering.
+ */
+export function itemListJsonLd(items: ItemListEntry[]): JsonLd | null {
+  if (items.length === 0) return null;
+  return {
+    "@context": SCHEMA_CONTEXT,
+    "@type": "ItemList",
+    numberOfItems: items.length,
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      url: item.url,
+    })),
   };
 }
 

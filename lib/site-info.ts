@@ -44,9 +44,10 @@ export const siteInfo = {
   legalDraftedOn: "2026-05-29",
 
   social: {
-    // Empty for MVP — footer will hide these. Add handles when claimed.
-    instagram: null as string | null,
-    linkedin: null as string | null,
+    // Public profiles — surfaced in the footer and as Organization `sameAs`
+    // (links the brand entity to its social presence for search engines).
+    instagram: "https://instagram.com/gangesofficial" as string | null,
+    linkedin: "https://linkedin.com/company/gangesofficial" as string | null,
   },
 
   /**

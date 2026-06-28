@@ -15,6 +15,7 @@ import {
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { loadRecentlyViewedInCategory } from "@/lib/view-history/read";
@@ -218,8 +219,24 @@ export default async function CategoryPage({
     resolveCurrency(),
   ]);
 
+  // ItemList structured data — the products on this page as an ordered list,
+  // so search engines read the category as a product listing (and may show a
+  // carousel rich result).
+  const itemListLd = itemListJsonLd(
+    gridItems
+      .filter((g) => g.slug)
+      .map((g) => ({ name: g.titleEn, url: `${siteInfo.url}/products/${g.slug}` })),
+  );
+
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
+      {itemListLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload from typed input via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd) }}
+        />
+      )}
       <CategoryHero category={cat} />
 
       <RecentlyViewedStrip items={recentlyViewedInCategory} kicker="Recently viewed" />

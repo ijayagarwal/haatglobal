@@ -7,7 +7,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { breadcrumbJsonLd, organizationJsonLd, productJsonLd } from "@/lib/seo/json-ld";
+import {
+  breadcrumbJsonLd,
+  itemListJsonLd,
+  organizationJsonLd,
+  productJsonLd,
+  websiteJsonLd,
+} from "@/lib/seo/json-ld";
 
 describe("productJsonLd", () => {
   const base = {
@@ -108,6 +114,59 @@ describe("organizationJsonLd", () => {
     expect(out.legalName).toBeTruthy();
     expect(out.url).toMatch(/^https?:\/\//);
     expect(out.logo).toMatch(/apple-icon$/);
+  });
+
+  it("links social profiles via sameAs (entity reconciliation)", () => {
+    const out = organizationJsonLd();
+    const sameAs = out.sameAs as string[];
+    expect(Array.isArray(sameAs)).toBe(true);
+    expect(sameAs.every((u) => /^https?:\/\//.test(u))).toBe(true);
+    expect(sameAs.some((u) => /instagram\.com/.test(u))).toBe(true);
+    expect(sameAs.some((u) => /linkedin\.com/.test(u))).toBe(true);
+  });
+
+  it("carries a contactPoint and postal address", () => {
+    const out = organizationJsonLd();
+    const contact = out.contactPoint as Record<string, unknown>;
+    expect(contact["@type"]).toBe("ContactPoint");
+    expect(contact.email).toBeTruthy();
+    const address = out.address as Record<string, unknown>;
+    expect(address["@type"]).toBe("PostalAddress");
+    expect(address.addressCountry).toBe("IN");
+  });
+});
+
+describe("websiteJsonLd", () => {
+  it("declares a SearchAction pointing at /search?q=", () => {
+    const out = websiteJsonLd();
+    expect(out["@type"]).toBe("WebSite");
+    const action = out.potentialAction as Record<string, unknown>;
+    expect(action["@type"]).toBe("SearchAction");
+    const target = action.target as Record<string, unknown>;
+    expect(target.urlTemplate).toMatch(/\/search\?q=\{search_term_string\}$/);
+    expect(action["query-input"]).toBe("required name=search_term_string");
+  });
+});
+
+describe("itemListJsonLd", () => {
+  it("returns null for an empty list", () => {
+    expect(itemListJsonLd([])).toBeNull();
+  });
+
+  it("emits 1-indexed ListItem entries with name + url", () => {
+    const out = itemListJsonLd([
+      { name: "Banarasi shawl", url: "https://example.com/products/banarasi-shawl" },
+      { name: "Blue pottery bowl", url: "https://example.com/products/blue-pottery-bowl" },
+    ]);
+    expect(out).not.toBeNull();
+    const list = out as Record<string, unknown>;
+    expect(list["@type"]).toBe("ItemList");
+    expect(list.numberOfItems).toBe(2);
+    const items = list.itemListElement as Array<Record<string, unknown>>;
+    expect(items[0].position).toBe(1);
+    expect(items[1].position).toBe(2);
+    expect(items[1].name).toBe("Blue pottery bowl");
+    expect(items[0].url).toMatch(/banarasi-shawl$/);
   });
 });
 
