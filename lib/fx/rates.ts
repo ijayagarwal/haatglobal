@@ -6,7 +6,7 @@
  * `RealtimeFxProvider` and route via env flag.
  *
  * All rates are "how many target-MINOR units per 1 INR-MINOR unit":
- *   • 1 INR ≈ 0.012 USD  →  1 paisa ≈ 0.012 cents  →  rate = 0.012
+ *   • 1 INR ≈ 0.0106 USD  →  1 paisa ≈ 0.0106 cents  →  rate = 0.0106
  *
  * Why integers-via-minor-units? Currency arithmetic in floats accumulates
  * error in long pipelines. Minor units stay integer through subtotal +
@@ -16,23 +16,25 @@
 
 import type { Currency, FxProvider, FxRateSnapshot } from "./types";
 
-// Refreshed 2026-05-31. Hand-maintained; weekly drift is acceptable at MVP.
-// Use mid-market rates from the open public sources (xe.com / Google).
+// Refreshed 2026-06-28. Hand-maintained; weekly drift is acceptable at MVP.
+// Each line comment shows the pegged INR cost of one foreign unit; the rate
+// is its reciprocal (target-minor per INR-minor). The rupee strengthened vs
+// the prior same-day sheet, so foreign units cost fewer rupees and rates rise.
 const RATES: Record<Currency, number> = {
   INR: 1.0,
-  USD: 0.012, // 1 INR ≈ $0.012 (1 USD ≈ 83.3 INR)
-  EUR: 0.011, // 1 INR ≈ €0.011 (1 EUR ≈ 90.9 INR)
-  GBP: 0.0095, // 1 INR ≈ £0.0095 (1 GBP ≈ 105.3 INR)
-  AED: 0.044, // 1 INR ≈ AED 0.044 (1 AED ≈ 22.7 INR)
-  CAD: 0.0165, // 1 INR ≈ CAD 0.0165 (1 CAD ≈ 60.6 INR)
-  AUD: 0.0185, // 1 INR ≈ AUD 0.0185 (1 AUD ≈ 54.1 INR)
-  SGD: 0.0162, // 1 INR ≈ SGD 0.0162 (1 SGD ≈ 61.7 INR)
+  USD: 0.0106, // 1 INR ≈ $0.0106 (1 USD ≈ 94.36 INR)
+  EUR: 0.00931, // 1 INR ≈ €0.00931 (1 EUR ≈ 107.39 INR)
+  GBP: 0.00802, // 1 INR ≈ £0.00802 (1 GBP ≈ 124.62 INR)
+  AED: 0.03893, // 1 INR ≈ AED 0.03893 (1 AED ≈ 25.69 INR)
+  CAD: 0.01505, // 1 INR ≈ CAD 0.01505 (1 CAD ≈ 66.46 INR)
+  AUD: 0.01534, // 1 INR ≈ AUD 0.01534 (1 AUD ≈ 65.19 INR)
+  SGD: 0.01371, // 1 INR ≈ SGD 0.01371 (1 SGD ≈ 72.93 INR)
 };
 
 const SNAPSHOT: FxRateSnapshot = {
   base: "INR",
   ratesPerInrMinor: RATES,
-  refreshedAt: "2026-05-31T00:00:00Z",
+  refreshedAt: "2026-06-28T00:00:00Z",
   source: "mock",
 };
 
