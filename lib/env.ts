@@ -73,6 +73,16 @@ const serverSchema = z
     // design (it's exposed in the page either way).
     NEXT_PUBLIC_GA_MEASUREMENT_ID: z.string().optional(),
 
+    // Search-engine site-verification tokens. Rendered as <meta> tags in the
+    // root layout when set, so Google Search Console / Bing Webmaster Tools
+    // can verify ownership via the HTML-tag method. Not secret. Leave unset
+    // to omit the tags (e.g. when verifying via DNS instead).
+    //   GOOGLE_SITE_VERIFICATION → the `content` of the google-site-verification
+    //     tag GSC shows you under "HTML tag".
+    //   BING_SITE_VERIFICATION → the `content` of Bing's msvalidate.01 tag.
+    GOOGLE_SITE_VERIFICATION: z.string().optional(),
+    BING_SITE_VERIFICATION: z.string().optional(),
+
     // Provider switches
     KYC_PROVIDER: providerEnum.default("mock"),
     PAYMENT_PROVIDER: paymentProviderEnum.default("mock"),

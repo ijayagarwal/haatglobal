@@ -36,6 +36,13 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // Search-engine ownership verification (Google Search Console / Bing).
+  // Tags render only when the matching env var is set — DNS verification is
+  // an alternative that needs none of this. `other` carries Bing's tag name.
+  verification: {
+    google: env.GOOGLE_SITE_VERIFICATION,
+    other: env.BING_SITE_VERIFICATION ? { "msvalidate.01": env.BING_SITE_VERIFICATION } : {},
+  },
   // Installed-PWA shell on iOS. `capable: true` removes Safari chrome
   // when the buyer opens haat from their home screen; `statusBarStyle:
   // "default"` keeps the bone canvas honest (a translucent black bar

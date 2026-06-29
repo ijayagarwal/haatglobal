@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ArtisanStrip } from "@/components/buyer/home/ArtisanStrip";
 import { CategoryPortals } from "@/components/buyer/home/CategoryPortals";
 import { Hero } from "@/components/buyer/home/Hero";
@@ -7,8 +8,16 @@ import { WhyHaat } from "@/components/buyer/home/WhyHaat";
 import { getProfile } from "@/lib/auth/session";
 import { loadHomepageData } from "@/lib/buyer/homepage";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { siteInfo } from "@/lib/site-info";
 import { loadRecentlyViewedForHome } from "@/lib/view-history/read";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
+
+// Explicit self-canonical for the homepage so query-string variants
+// (utm tags, etc.) consolidate to the bare apex URL. Title + description
+// come from the root layout's defaults.
+export const metadata: Metadata = {
+  alternates: { canonical: siteInfo.url },
+};
 
 /**
  * Buyer editorial home — Design System v2 §09 B-01.
