@@ -30,6 +30,8 @@ import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
 import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
 import { track } from "@/lib/observability/analytics";
+import { pingIndexNow } from "@/lib/seo/indexnow";
+import { siteInfo } from "@/lib/site-info";
 import { firePriceDropAlerts } from "@/lib/wishlist/notify-price-drop";
 import { recordProductEvent } from "./audit";
 import {
@@ -414,6 +416,10 @@ export async function publishListing(
       basePriceInrPaise,
     },
   });
+
+  // IndexNow — tell Bing/Yandex the new listing exists so it's crawled in
+  // minutes. Fire-and-forget; no-op outside production.
+  void pingIndexNow([`${siteInfo.url}/products/${slug}`]);
 
   redirect("/seller/listings");
 }
