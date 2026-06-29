@@ -51,12 +51,18 @@ export async function GET() {
     if (!imageLink) continue; // image_link is required
 
     // Same engine the product page uses → feed price matches the page.
-    const landed = await calculateLandedCost({
-      productId: r.id,
-      qty: 1,
-      buyerCountry: "US",
-      buyerCurrency: "USD",
-    });
+    // Guarded so a single product's pricing hiccup can't 500 the whole feed.
+    let landed: Awaited<ReturnType<typeof calculateLandedCost>>;
+    try {
+      landed = await calculateLandedCost({
+        productId: r.id,
+        qty: 1,
+        buyerCountry: "US",
+        buyerCurrency: "USD",
+      });
+    } catch {
+      continue;
+    }
     if (!landed.ok) continue; // skip pieces we can't quote a clean price for
 
     const availability =
