@@ -1,5 +1,7 @@
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { MetadataRoute } from "next";
+import { loadPublishedRegions } from "@/lib/crafts/query";
+import { MIN_REGION_PRODUCTS } from "@/lib/crafts/regions";
 import { db } from "@/lib/db/client";
 import { categories, collections, products, sellerStories, sellers } from "@/lib/db/schema";
 import { GUIDES } from "@/lib/guides/registry";
@@ -50,6 +52,7 @@ const STATIC_ROUTES: Array<{
   { path: "/stories", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/journal", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/guides", priority: 0.7, changeFrequency: "weekly" },
+  { path: "/crafts", priority: 0.7, changeFrequency: "weekly" },
   { path: "/sell", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell/compliance", priority: PRIORITY.static, changeFrequency: "monthly" },
   { path: "/sell/resources", priority: PRIORITY.static, changeFrequency: "monthly" },
@@ -65,7 +68,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const base = siteInfo.url.replace(/\/$/, "");
 
-  const [productRows, collectionRows, categoryRows, storyRows] = await Promise.all([
+  const [productRows, collectionRows, categoryRows, storyRows, regionRows] = await Promise.all([
     db
       .select({
         slug: products.slug,
@@ -100,6 +103,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .from(sellerStories)
       .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
       .where(and(isNotNull(sellerStories.slug), eq(sellers.storyPublished, true))),
+    loadPublishedRegions(),
   ]);
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((r) => ({
@@ -148,6 +152,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
+  // Only list region pages that clear the thin-content threshold — the rest
+  // noindex themselves, so keep them out of the sitemap until they fill up.
+  const regionEntries: MetadataRoute.Sitemap = regionRows
+    .filter((r) => r.count >= MIN_REGION_PRODUCTS)
+    .map((r) => ({
+      url: `${base}/crafts/${r.slug}`,
+      lastModified: now,
+      changeFrequency: "weekly",
+      priority: 0.6,
+    }));
+
   return [
     ...staticEntries,
     ...categoryEntries,
@@ -155,6 +170,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...productEntries,
     ...sellerEntries,
     ...guideEntries,
+    ...regionEntries,
   ];
 }
 

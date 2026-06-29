@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { SELLER_GUIDES } from "@/lib/guides/registry";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
@@ -80,6 +81,41 @@ export default function SellPage() {
               <p className="text-body text-stone leading-relaxed max-w-prose">{p.body}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Seller guides — internal links into the content hub. Helps sellers
+          research the export path AND passes link equity to the guides. */}
+      <section className="mx-auto max-w-[1080px] px-6 pb-4 md:px-8">
+        <div className="border-mist border-t pt-16">
+          <h2 className="font-serif text-h2 text-ink mb-3 leading-tight">
+            New to exporting? Start here.
+          </h2>
+          <p className="text-body text-stone mb-8 max-w-prose leading-relaxed">
+            Practical, jargon-free guides to selling globally from India — registrations, HS codes,
+            shipping, pricing, and getting paid.
+          </p>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {SELLER_GUIDES.slice(0, 4).map((g) => (
+              <li key={g.slug}>
+                <Link
+                  href={`/guides/${g.slug}`}
+                  className="border-mist hover:border-stone bg-paper rounded-card flex h-full flex-col gap-1.5 border p-5 transition-colors"
+                >
+                  <span className="font-serif text-h4 text-ink leading-snug">{g.title}</span>
+                  <span className="text-body-sm text-stone leading-relaxed">{g.description}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="text-body-sm text-stone mt-6">
+            <Link
+              href="/guides"
+              className="text-ink underline underline-offset-4 hover:text-madder"
+            >
+              All guides →
+            </Link>
+          </p>
         </div>
       </section>
 
