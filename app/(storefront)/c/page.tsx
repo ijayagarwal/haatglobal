@@ -109,6 +109,21 @@ export default async function CategoriesIndexPage() {
               </li>
             );
           })}
+          <li>
+            <Link href="/requests" className="group block">
+              <div className="rounded-card border-mist bg-bone-d relative mb-4 flex aspect-[4/5] items-center justify-center overflow-hidden border border-dashed">
+                <span aria-hidden className="font-serif text-ink/20 text-[56px] leading-none">
+                  ?
+                </span>
+              </div>
+              <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
+                Want more?
+              </h2>
+              <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
+                Vote for the crafts we stock next — spices, home, wellness, and more.
+              </p>
+            </Link>
+          </li>
           {hasMoreCrafts && (
             <li>
               <Link href="/c/more-crafts" className="group block">

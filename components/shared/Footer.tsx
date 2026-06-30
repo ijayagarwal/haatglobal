@@ -54,6 +54,7 @@ const linkGroups: LinkGroup[] = [
       { label: "All categories", href: "/c" },
       { label: "GI Treasures", href: "/collections/gi-treasures" },
       { label: "Collections", href: "/collections" },
+      { label: "Request a category", href: "/requests" },
       { label: "Wishlist", href: "/account/wishlist" },
     ],
   },

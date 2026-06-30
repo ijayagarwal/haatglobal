@@ -18,6 +18,7 @@ export * from "./bank-accounts";
 export * from "./buyer-business-profiles";
 export * from "./carts";
 export * from "./categories";
+export * from "./category-requests";
 export * from "./collection-products";
 export * from "./collections";
 export * from "./escrow-holds";

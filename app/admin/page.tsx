@@ -1,8 +1,17 @@
-import { and, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { db } from "@/lib/db/client";
-import { orders, refundRequests, supportTickets, taxLedger, users } from "@/lib/db/schema";
+import {
+  categoryRequests,
+  orders,
+  products,
+  refundRequests,
+  sellers,
+  supportTickets,
+  taxLedger,
+  users,
+} from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 
 export const metadata = { title: "Admin · Today" };
@@ -28,7 +37,16 @@ export default async function AdminTodayPage() {
   const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const startOfTomorrow = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
-  const [ordersAgg, signupsAgg, refundsPending, tcsAgg, supportOpen] = await Promise.all([
+  const [
+    ordersAgg,
+    signupsAgg,
+    refundsPending,
+    tcsAgg,
+    supportOpen,
+    sellersPending,
+    giClaims,
+    categoryVotes,
+  ] = await Promise.all([
     db
       .select({
         count: sql<number>`COUNT(*)::int`,
@@ -64,6 +82,18 @@ export default async function AdminTodayPage() {
       .select({ count: sql<number>`COUNT(*)::int` })
       .from(supportTickets)
       .where(sql`${supportTickets.status} IN ('open', 'in_progress')`),
+    // Sellers awaiting admin verification (can't publish until approved).
+    db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(sellers)
+      .where(isNull(sellers.adminApprovedAt)),
+    // GI claims pending verification against the registry.
+    db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(products)
+      .where(and(isNotNull(products.giTagRegion), eq(products.giTagCertified, false))),
+    // Total category demand votes + suggestions collected.
+    db.select({ count: sql<number>`COUNT(*)::int` }).from(categoryRequests),
   ]);
 
   const todayOrders = ordersAgg[0]?.count ?? 0;
@@ -72,6 +102,9 @@ export default async function AdminTodayPage() {
   const todayTaxable = Number(tcsAgg[0]?.taxableInrMinor ?? 0);
   const todayTcs = Number(tcsAgg[0]?.tcsInrMinor ?? 0);
   const todaySupportOpen = supportOpen[0]?.count ?? 0;
+  const sellersToVerify = sellersPending[0]?.count ?? 0;
+  const giClaimsOpen = giClaims[0]?.count ?? 0;
+  const categoryVoteCount = categoryVotes[0]?.count ?? 0;
   const inr = (paise: number) => formatCurrency(paise, "INR", { fromMinor: true });
 
   return (
@@ -92,38 +125,70 @@ export default async function AdminTodayPage() {
         </p>
       </header>
 
-      <section className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <Tile label="Orders today" value={todayOrders} />
-        </Card>
-        <Card>
-          <Tile label="Signups today" value={todaySignups} />
-        </Card>
-        <Card>
-          <Tile
-            label="Refund queue"
-            value={todayQueueDepth}
-            href={todayQueueDepth > 0 ? "/admin/refunds" : undefined}
-            tone={todayQueueDepth > 0 ? "amber" : undefined}
-          />
-        </Card>
-        <Card>
-          <Tile label="Supply value (INR)" value={inr(todayTaxable)} />
-        </Card>
-        <Card>
-          <Tile label="TCS accrued (INR)" value={inr(todayTcs)} />
-        </Card>
-        <Card>
-          <Tile
-            label="Support inbox"
-            value={todaySupportOpen}
-            href={todaySupportOpen > 0 ? "/admin/support" : undefined}
-            tone={todaySupportOpen > 0 ? "amber" : undefined}
-          />
-        </Card>
-        <Card>
-          <Tile label="AI cost · today" value="—" hint="Langfuse rollup lands post-launch" />
-        </Card>
+      <section>
+        <h2 className="font-serif text-h3 mb-3">Needs attention</h2>
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card>
+            <Tile
+              label="Sellers to verify"
+              value={sellersToVerify}
+              href={sellersToVerify > 0 ? "/admin/sellers" : undefined}
+              tone={sellersToVerify > 0 ? "amber" : undefined}
+            />
+          </Card>
+          <Card>
+            <Tile
+              label="GI claims"
+              value={giClaimsOpen}
+              href={giClaimsOpen > 0 ? "/admin/gi-claims" : undefined}
+              tone={giClaimsOpen > 0 ? "amber" : undefined}
+            />
+          </Card>
+          <Card>
+            <Tile
+              label="Refund queue"
+              value={todayQueueDepth}
+              href={todayQueueDepth > 0 ? "/admin/refunds" : undefined}
+              tone={todayQueueDepth > 0 ? "amber" : undefined}
+            />
+          </Card>
+          <Card>
+            <Tile
+              label="Support inbox"
+              value={todaySupportOpen}
+              href={todaySupportOpen > 0 ? "/admin/support" : undefined}
+              tone={todaySupportOpen > 0 ? "amber" : undefined}
+            />
+          </Card>
+          <Card>
+            <Tile
+              label="Category votes"
+              value={categoryVoteCount}
+              href={categoryVoteCount > 0 ? "/admin/category-requests" : undefined}
+            />
+          </Card>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="font-serif text-h3 mb-3">Today</h2>
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card>
+            <Tile label="Orders today" value={todayOrders} />
+          </Card>
+          <Card>
+            <Tile label="Signups today" value={todaySignups} />
+          </Card>
+          <Card>
+            <Tile label="Supply value (INR)" value={inr(todayTaxable)} />
+          </Card>
+          <Card>
+            <Tile label="TCS accrued (INR)" value={inr(todayTcs)} />
+          </Card>
+          <Card>
+            <Tile label="AI cost · today" value="—" hint="Langfuse rollup lands post-launch" />
+          </Card>
+        </div>
       </section>
 
       <section>
@@ -140,6 +205,19 @@ export default async function AdminTodayPage() {
           <li>
             <Link href="/admin/sellers" className="text-body underline-offset-4 hover:underline">
               Sellers — tier + suspend →
+            </Link>
+          </li>
+          <li>
+            <Link
+              href="/admin/category-requests"
+              className="text-body underline-offset-4 hover:underline"
+            >
+              Category demand — votes + suggestions →
+            </Link>
+          </li>
+          <li>
+            <Link href="/admin/gi-claims" className="text-body underline-offset-4 hover:underline">
+              GI claims — verify →
             </Link>
           </li>
           <li>
