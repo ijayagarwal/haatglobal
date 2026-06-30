@@ -25,6 +25,10 @@ import { getWishlistProductIds } from "@/lib/wishlist/query";
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+// Always render at request time so the not-yet-live redirect below is a real
+// HTTP redirect, never a statically optimized 200 shell.
+export const dynamic = "force-dynamic";
+
 /**
  * Category landing page — Design System v2 §09 B-03 / Spec §7.
  *

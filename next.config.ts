@@ -45,6 +45,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
+  // The category demand hub moved inline onto /c. A config-level redirect is a
+  // guaranteed edge redirect — a server-component redirect() on a statically
+  // optimized page can render a 200 shell instead of redirecting.
+  async redirects() {
+    return [{ source: "/requests", destination: "/c", permanent: false }];
+  },
   // Larger image uploads land in Phase 2 (seller product photos). The 1 MB
   // default suffices for the forms shipped today.
   experimental: {
