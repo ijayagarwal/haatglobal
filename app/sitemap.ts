@@ -1,5 +1,6 @@
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { MetadataRoute } from "next";
+import { isLiveCategory } from "@/lib/categories/live";
 import { loadPublishedRegions } from "@/lib/crafts/query";
 import { MIN_REGION_PRODUCTS } from "@/lib/crafts/regions";
 import { db } from "@/lib/db/client";
@@ -113,12 +114,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: r.priority,
   }));
 
-  const categoryEntries: MetadataRoute.Sitemap = categoryRows.map((c) => ({
-    url: `${base}/c/${c.slug}`,
-    lastModified: c.updatedAt,
-    changeFrequency: "daily",
-    priority: PRIORITY.category,
-  }));
+  // Only live categories are browsable; the rest redirect to /c, so keep them
+  // out of the sitemap.
+  const categoryEntries: MetadataRoute.Sitemap = categoryRows
+    .filter((c) => isLiveCategory(c.slug))
+    .map((c) => ({
+      url: `${base}/c/${c.slug}`,
+      lastModified: c.updatedAt,
+      changeFrequency: "daily",
+      priority: PRIORITY.category,
+    }));
 
   const collectionEntries: MetadataRoute.Sitemap = collectionRows.map((c) => ({
     url: `${base}/collections/${c.slug}`,

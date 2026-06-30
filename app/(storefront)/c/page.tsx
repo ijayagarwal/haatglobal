@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { categoryHero } from "@/lib/buyer/category-images";
+import { onlyLiveCategories } from "@/lib/categories/live";
 import { db } from "@/lib/db/client";
 import { categories, products } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
@@ -10,7 +11,7 @@ import { siteInfo } from "@/lib/site-info";
 export const metadata: Metadata = {
   title: "Categories",
   description:
-    "Browse every craft category on haat — handwoven textiles, heritage home, spice, and more.",
+    "Browse haat's craft categories — handwoven textiles, apparel, jewellery, and leather & bags. Vote for what we stock next at /requests.",
   alternates: { canonical: `${siteInfo.url}/c` },
 };
 
@@ -24,7 +25,9 @@ export const metadata: Metadata = {
  * dense department-store grid.
  */
 export default async function CategoriesIndexPage() {
-  const rows = await db
+  // We're starting small: only the live categories appear in browse. The
+  // rest collect demand at /requests rather than showing empty shelves.
+  const allActive = await db
     .select({
       slug: categories.slug,
       nameEn: categories.nameEn,
@@ -34,6 +37,7 @@ export default async function CategoriesIndexPage() {
     .from(categories)
     .where(eq(categories.active, true))
     .orderBy(asc(categories.position));
+  const rows = onlyLiveCategories(allActive);
 
   // "More crafts" — the catch-all for custom-category listings. Only show
   // the tile when there's something behind it.

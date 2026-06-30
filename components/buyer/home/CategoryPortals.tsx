@@ -14,6 +14,9 @@ import { categories } from "@/lib/db/schema";
  * a tinted plate with a serif monogram keeps the slot designed, not blank.
  */
 
+// Three live categories featured on the home page. Keep these in sync with
+// LIVE_CATEGORY_SLUGS (lib/categories/live.ts) — the rest collect demand at
+// /requests rather than appearing in browse.
 const PORTALS = [
   {
     slug: "handwoven-textiles",
@@ -22,15 +25,15 @@ const PORTALS = [
     tint: "var(--color-indigo-l)",
   },
   {
-    slug: "heritage-home",
-    title: "Heritage Home",
-    note: "Blue pottery, brass, block-print.",
+    slug: "apparel",
+    title: "Apparel",
+    note: "Hand-stitched, naturally dyed.",
     tint: "var(--color-clay-l)",
   },
   {
-    slug: "spice-flavour",
-    title: "Spice & Flavour",
-    note: "Single-origin spice, slow-pressed oils.",
+    slug: "jewellery",
+    title: "Jewellery",
+    note: "Silver, gold, and the stones between.",
     tint: "var(--color-sage-l)",
   },
 ] as const;

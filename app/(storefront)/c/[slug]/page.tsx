@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CategoryFilters } from "@/components/buyer/category/CategoryFilters";
 import { CategoryHero } from "@/components/buyer/category/CategoryHero";
 import { ProductGrid } from "@/components/buyer/category/ProductGrid";
@@ -12,6 +12,7 @@ import {
   PAGE_SIZE,
   parseCategoryQuery,
 } from "@/lib/buyer/category-query";
+import { isLiveCategory } from "@/lib/categories/live";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -93,6 +94,9 @@ export default async function CategoryPage({
   const { slug } = await params;
   const cat = await loadCategory(slug);
   if (!cat) notFound();
+  // Not-yet-live category → send the buyer to the index (they can vote for it
+  // at /requests). The taxonomy row still exists; it's just not browsable.
+  if (!isLiveCategory(cat.slug)) redirect("/c");
 
   const raw = await searchParams;
   const query = parseCategoryQuery(raw);
