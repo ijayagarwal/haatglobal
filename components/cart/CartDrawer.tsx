@@ -34,17 +34,24 @@ import {
   SheetTitle,
 } from "@/components/ui/Sheet";
 import { type CartItem, useCart } from "@/lib/cart/store";
+import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
+import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 
-export function CartDrawer() {
+export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
   const drawerOpen = useCart((s) => s.drawerOpen);
   const closeDrawer = useCart((s) => s.closeDrawer);
   const items = useCart((s) => s.items);
 
-  // displayPriceInr is paise (snapshot of products.basePriceInr) — fromMinor
-  // keeps the mini-cart total honest (₹2,100, not ₹2,10,000).
-  const total = items.reduce((sum, i) => sum + (i.displayPriceInr ?? 0) * i.quantity, 0);
-  const totalFormatted = formatCurrency(total, "INR", { fromMinor: true });
+  // displayPriceInr is paise (snapshot of products.basePriceInr). Convert to
+  // the buyer's currency at the static FX snapshot — the same path ProductCard
+  // uses — so the mini-cart matches the prices shown across the storefront,
+  // not raw INR. fromMinor divides by 100.
+  const fx = staticFxSnapshot();
+  const totalInrMinor = items.reduce((sum, i) => sum + (i.displayPriceInr ?? 0) * i.quantity, 0);
+  const totalFormatted = formatCurrency(convertInrMinor(totalInrMinor, currency, fx), currency, {
+    fromMinor: true,
+  });
   const itemCount = items.reduce((n, i) => n + i.quantity, 0);
 
   return (
@@ -92,7 +99,11 @@ export function CartDrawer() {
                     <p className="text-body-sm text-stone mt-2">
                       {item.quantity} ×{" "}
                       {item.displayPriceInr !== undefined
-                        ? formatCurrency(item.displayPriceInr, "INR", { fromMinor: true })
+                        ? formatCurrency(
+                            convertInrMinor(item.displayPriceInr, currency, fx),
+                            currency,
+                            { fromMinor: true },
+                          )
                         : "—"}
                     </p>
                   </div>

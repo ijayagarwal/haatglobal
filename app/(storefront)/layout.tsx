@@ -69,7 +69,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
         {children}
       </div>
       <Footer />
-      <CartDrawer />
+      <CartDrawer currency={currency} />
       {!consent && <CookieConsentBanner />}
     </>
   );
