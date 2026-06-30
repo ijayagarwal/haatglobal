@@ -48,6 +48,8 @@ type CartState = {
   remove: (productId: string, variantId?: string) => void;
   setQuantity: (productId: string, quantity: number, variantId?: string) => void;
   clear: () => void;
+  /** Replace the entire line set — used by cross-device server sync. */
+  replaceAll: (items: CartItem[]) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
 };
@@ -91,6 +93,9 @@ export const useCart = create<CartState>()(
                 ),
         })),
       clear: () => set({ items: [], lastAddedAt: null, drawerOpen: false }),
+      // Server-sync entry point: adopt the merged cart without opening the
+      // drawer or pulsing the badge (it's a silent reconciliation, not an add).
+      replaceAll: (items) => set({ items }),
       openDrawer: () => set({ drawerOpen: true }),
       closeDrawer: () => set({ drawerOpen: false }),
     }),

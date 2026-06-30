@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import { BuyerKindPromptGate } from "@/components/buyer/BuyerKindPromptGate";
 import { CartDrawer } from "@/components/cart/CartDrawer";
+import { CartSync } from "@/components/cart/CartSync";
 import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { Footer } from "@/components/shared/Footer";
+import { getProfile } from "@/lib/auth/session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
 import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -23,10 +25,11 @@ import { organizationJsonLd, websiteJsonLd } from "@/lib/seo/json-ld";
  * prices against US).
  */
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
-  const [currency, country, cookieStore] = await Promise.all([
+  const [currency, country, cookieStore, profile] = await Promise.all([
     resolveCurrency(),
     resolveNavDestination(),
     cookies(),
+    getProfile(),
   ]);
   // Banner shows only when no consent decision is on file (P4.C078).
   const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
@@ -70,6 +73,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
       </div>
       <Footer />
       <CartDrawer currency={currency} />
+      <CartSync isAuthenticated={profile !== null} />
       {!consent && <CookieConsentBanner />}
     </>
   );
