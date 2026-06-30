@@ -15,8 +15,9 @@
  * Auth's own throttles cover the brute-force surface.
  */
 
-import type { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/auth/supabase-middleware";
+import { isLiveCategory } from "@/lib/categories/live";
 
 const COUNTRY_COOKIE = "haat_country";
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -32,6 +33,19 @@ function detectCountryFromHeaders(req: NextRequest): string | null {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  // 0) Not-yet-live category pages aren't browsable — bounce to /c (the demand
+  //    vote section). This has to live at the edge: a server-component
+  //    redirect() on `/c/[slug]` renders a 200 shell on this deployment instead
+  //    of issuing a real 307, so the page-level guard can't be trusted alone.
+  //    `/c` itself and the static `/c/more-crafts` route are left untouched.
+  const catMatch = request.nextUrl.pathname.match(/^\/c\/([^/]+)\/?$/);
+  if (catMatch) {
+    const slug = decodeURIComponent(catMatch[1]);
+    if (slug !== "more-crafts" && !isLiveCategory(slug)) {
+      return NextResponse.redirect(new URL("/c#vote", request.url));
+    }
+  }
+
   // 1) Session refresh — writes refreshed Supabase cookies onto the response.
   const response = await updateSession(request);
 
