@@ -94,9 +94,10 @@ export default async function CategoryPage({
   const { slug } = await params;
   const cat = await loadCategory(slug);
   if (!cat) notFound();
-  // Not-yet-live category → send the buyer to the demand hub, where they can
-  // upvote it. The taxonomy row still exists; it's just not browsable yet.
-  if (!isLiveCategory(cat.slug)) redirect("/requests");
+  // Not-yet-live category → drop the buyer onto the categories page at the
+  // vote section, where they can upvote it. The taxonomy row still exists;
+  // it's just not browsable yet.
+  if (!isLiveCategory(cat.slug)) redirect("/c#vote");
 
   const raw = await searchParams;
   const query = parseCategoryQuery(raw);

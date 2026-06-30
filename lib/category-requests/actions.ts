@@ -49,6 +49,7 @@ export async function upvoteCategory(slug: string, noteInput?: unknown): Promise
     });
 
   revalidatePath("/requests");
+  revalidatePath("/c");
   return { ok: true };
 }
 
@@ -68,5 +69,6 @@ export async function suggestCategory(textInput: unknown): Promise<VoteResult> {
   await db.insert(categoryRequests).values({ voterKey, categorySlug: null, note: parsed.data });
 
   revalidatePath("/requests");
+  revalidatePath("/c");
   return { ok: true };
 }

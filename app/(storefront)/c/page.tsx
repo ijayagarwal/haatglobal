@@ -2,8 +2,11 @@ import { and, asc, count, eq, isNotNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { CategoryVoteCard } from "@/components/requests/CategoryVoteCard";
+import { SuggestionForm } from "@/components/requests/SuggestionForm";
 import { categoryHero } from "@/lib/buyer/category-images";
 import { onlyLiveCategories } from "@/lib/categories/live";
+import { loadRequestableCategories } from "@/lib/category-requests/queries";
 import { db } from "@/lib/db/client";
 import { categories, products } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
@@ -11,7 +14,7 @@ import { siteInfo } from "@/lib/site-info";
 export const metadata: Metadata = {
   title: "Categories",
   description:
-    "Browse haat's craft categories — handwoven textiles, apparel, jewellery, and leather & bags. Vote for what we stock next at /requests.",
+    "Browse haat's craft categories — handwoven textiles, apparel, jewellery, and leather & bags — and vote for what we stock next, right on this page.",
   alternates: { canonical: `${siteInfo.url}/c` },
 };
 
@@ -46,6 +49,10 @@ export default async function CategoriesIndexPage() {
     .from(products)
     .where(and(eq(products.status, "published"), isNotNull(products.customCategory)));
   const hasMoreCrafts = (moreCrafts?.n ?? 0) > 0;
+
+  // Not-yet-live categories collect demand right here on the page — upvote +
+  // suggest, no extra hop.
+  const requestable = await loadRequestableCategories();
 
   const tints = [
     "var(--color-indigo-l)",
@@ -109,21 +116,6 @@ export default async function CategoriesIndexPage() {
               </li>
             );
           })}
-          <li>
-            <Link href="/requests" className="group block">
-              <div className="rounded-card border-mist bg-bone-d relative mb-4 flex aspect-[4/5] items-center justify-center overflow-hidden border border-dashed">
-                <span aria-hidden className="font-serif text-ink/20 text-[56px] leading-none">
-                  ?
-                </span>
-              </div>
-              <h2 className="font-serif text-h3 text-ink group-hover:text-madder transition-colors">
-                Want more?
-              </h2>
-              <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">
-                Vote for the crafts we stock next — spices, home, wellness, and more.
-              </p>
-            </Link>
-          </li>
           {hasMoreCrafts && (
             <li>
               <Link href="/c/more-crafts" className="group block">
@@ -142,6 +134,41 @@ export default async function CategoriesIndexPage() {
             </li>
           )}
         </ul>
+      )}
+
+      {requestable.length > 0 && (
+        <section id="vote" className="border-mist mt-20 border-t pt-12 md:mt-24">
+          <h2 className="font-serif text-h2 text-ink leading-tight">Help us decide what's next</h2>
+          <p className="text-body text-stone mt-3 max-w-prose leading-relaxed">
+            We're starting small. Upvote the crafts you'd like us to carry next — we expand based on
+            what you actually ask for.
+          </p>
+
+          <ul className="mt-8 flex flex-col gap-3">
+            {requestable.map((c) => (
+              <li key={c.slug}>
+                <CategoryVoteCard
+                  slug={c.slug}
+                  nameEn={c.nameEn}
+                  descriptionEn={c.descriptionEn}
+                  votes={c.votes}
+                  voted={c.voted}
+                />
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-12 max-w-2xl">
+            <h3 className="font-serif text-h3 text-ink leading-tight">
+              Looking for something not here?
+            </h3>
+            <p className="text-body text-stone mt-2 mb-5 leading-relaxed">
+              Name the craft, the region, or the exact piece you're after. Optional, but the more
+              specific the better.
+            </p>
+            <SuggestionForm />
+          </div>
+        </section>
       )}
     </main>
   );
