@@ -66,7 +66,7 @@ export default async function OrderReviewPage({
     .leftJoin(products, eq(products.id, orderItems.productId))
     .leftJoin(
       shipments,
-      and(eq(shipments.orderId, orders.id), eq(shipments.sellerId, orderItems.sellerId)),
+      and(eq(shipments.orderId, order.id), eq(shipments.sellerId, orderItems.sellerId)),
     )
     .where(eq(orderItems.orderId, order.id))
     .orderBy(asc(orderItems.id));
