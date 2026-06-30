@@ -29,8 +29,8 @@ export default function SellPage() {
       body: "Duty calculation, customs paperwork, carrier booking, currency conversion, returns. You pack. We ship, clear, and deliver.",
     },
     {
-      title: "Paid in INR, on schedule",
-      body: "Funds sit in escrow until the buyer confirms delivery. Payouts to your Indian bank: ten days for New sellers, seven for Verified, three for Trade. No surprise deductions.",
+      title: "Paid in INR, securely",
+      body: "Buyers pay upfront; the money sits safely in escrow until delivery, then settles to your Indian bank — ten days for New sellers, seven for Verified, three for Trade. A low, transparent commission and no surprise deductions, so you keep more of what you make.",
     },
     {
       title: "AI helps you list",

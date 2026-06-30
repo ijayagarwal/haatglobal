@@ -121,7 +121,8 @@ export function CheckoutSummary({
         </Button>
 
         <p className="text-caption text-stone mt-3 text-center">
-          Payment held in escrow until you confirm delivery.
+          Your money is safe — held by haat and released to the maker only after you confirm
+          delivery.
         </p>
       </div>
     </aside>

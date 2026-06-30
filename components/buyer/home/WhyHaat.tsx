@@ -1,9 +1,9 @@
-import { CheckCircle, MapPin, Tag } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, MapPin, ShieldCheck, Tag } from "@phosphor-icons/react/dist/ssr";
 
 /**
- * "Why haat?" — Design System v2 §09 B-01 section 7. Three quiet value props,
- * each a single line drawing in ink (Phosphor icons stand in). Trust shown,
- * not told.
+ * "Why haat?" — Design System v2 §09 B-01 section 7. Quiet value props, each
+ * a single line drawing in ink (Phosphor icons stand in). Trust shown, not
+ * told — including the buyer-protection promise (payment held until delivery).
  */
 
 const PILLARS = [
@@ -11,6 +11,11 @@ const PILLARS = [
     Icon: CheckCircle,
     title: "Every seller verified",
     body: "ID, business, and bank checks before a single listing goes live. GI Tag claims are stamped only when the official registry confirms them.",
+  },
+  {
+    Icon: ShieldCheck,
+    title: "Your money is safe",
+    body: "Your payment is held securely by haat and released to the maker only after you confirm the piece arrived. If it never does, you're covered — that's the promise.",
   },
   {
     Icon: Tag,
@@ -28,7 +33,7 @@ export function WhyHaat() {
   return (
     <section className="bg-bone-d border-mist border-y">
       <div className="mx-auto max-w-[1280px] px-6 py-20 md:px-8">
-        <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 lg:grid-cols-4">
           {PILLARS.map((p) => (
             <div key={p.title}>
               <p.Icon size={28} weight="light" className="text-ink mb-4" aria-hidden />
