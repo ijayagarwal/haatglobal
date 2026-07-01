@@ -100,6 +100,20 @@ export async function signUpBuyer(
     return { ok: false, message: "Could not create your account. Try again." };
   }
 
+  // Supabase's anti-enumeration behaviour: signing up with an email that is
+  // already registered returns a *placeholder* user (no error, empty
+  // `identities`) instead of revealing the address is taken. Writing a profile
+  // row for it would collide on the unique email and throw straight to the
+  // error boundary ("Something went sideways"). Short-circuit to the same
+  // neutral confirmation a genuine new signup gets — the real owner already has
+  // an account and can sign in or reset their password.
+  if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return {
+      ok: true,
+      message: "Check your email to confirm your account, then sign in.",
+    };
+  }
+
   await ensureProfile(data.user, { type: "buyer", name });
 
   // Persist the buyer sub-type (they chose it on the form, so stamp

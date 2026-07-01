@@ -151,7 +151,13 @@ export async function ensureProfile(
       email: authUser.email ?? null,
       name: defaults?.name ?? metaName ?? null,
     })
-    .onConflictDoNothing({ target: users.id })
+    // No target: skip on ANY unique conflict, not just the id PK. A row can
+    // already exist under this email with a different id (e.g. a re-signup that
+    // Supabase obfuscated with a fresh auth uid), and colliding on the unique
+    // email must never throw here — it would surface the generic error boundary
+    // to an otherwise-fine flow. "Do nothing" is the right call: `created`
+    // reports false and callers skip the one-time welcome email.
+    .onConflictDoNothing()
     .returning({ id: users.id });
 
   return { created: inserted.length > 0 };
