@@ -21,6 +21,9 @@ const initial: AuthActionState = { ok: false };
 export function SignupForm() {
   const [state, formAction, pending] = useActionState(signUpBuyer, initial);
   const [buyerKind, setBuyerKind] = useState<"individual" | "business">("individual");
+  // Controlled so we can prefill the sign-in link when the email already has
+  // an account.
+  const [email, setEmail] = useState("");
 
   if (state.ok && state.message) {
     return (
@@ -141,6 +144,8 @@ export function SignupForm() {
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
           <FieldError message={state.fieldErrors?.email} />
         </div>
@@ -164,11 +169,26 @@ export function SignupForm() {
           <span>Send me the haat journal and occasional product news.</span>
         </label>
 
-        {state.message && !state.ok && (
-          <p role="alert" className="text-caption text-brick">
-            {state.message}
-          </p>
-        )}
+        {state.message &&
+          !state.ok &&
+          (state.alreadyRegistered ? (
+            <div
+              role="alert"
+              className="border-mist bg-bone-d/40 text-body-sm flex flex-col gap-1 rounded-card border p-4"
+            >
+              <p className="text-ink">An account with this email already exists.</p>
+              <Link
+                href={`/login?email=${encodeURIComponent(email)}`}
+                className="text-ink font-medium underline underline-offset-4"
+              >
+                Sign in instead
+              </Link>
+            </div>
+          ) : (
+            <p role="alert" className="text-caption text-brick">
+              {state.message}
+            </p>
+          ))}
 
         <Button type="submit" fullWidth isLoading={pending}>
           Create account

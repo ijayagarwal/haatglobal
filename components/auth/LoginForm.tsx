@@ -18,7 +18,7 @@ import type { AuthActionState } from "@/lib/auth/schemas";
 
 const initial: AuthActionState = { ok: false };
 
-export function LoginForm({ next = "/" }: { next?: string }) {
+export function LoginForm({ next = "/", email }: { next?: string; email?: string }) {
   const [mode, setMode] = useState<"password" | "magic">("password");
   const [pwState, pwAction, pwPending] = useActionState(loginWithPassword, initial);
   const [mlState, mlAction, mlPending] = useActionState(loginWithMagicLink, initial);
@@ -49,6 +49,7 @@ export function LoginForm({ next = "/" }: { next?: string }) {
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
+              defaultValue={email}
             />
             <FieldError message={pwState.fieldErrors?.email} />
           </div>
@@ -99,6 +100,7 @@ export function LoginForm({ next = "/" }: { next?: string }) {
                   type="email"
                   autoComplete="email"
                   placeholder="you@example.com"
+                  defaultValue={email}
                 />
                 <FieldError message={mlState.fieldErrors?.email} />
               </div>

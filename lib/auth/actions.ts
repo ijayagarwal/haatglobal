@@ -35,6 +35,27 @@ function zodToFieldErrors(error: { issues: { path: PropertyKey[]; message: strin
 }
 
 /**
+ * Did this signUp attempt hit an already-registered email? Supabase reports it
+ * differently by "confirm email" setting:
+ *   • confirm OFF → an explicit `user_already_exists` error.
+ *   • confirm ON  → anti-enumeration placeholder: no error, a user with an
+ *                   empty `identities` array (the real row is untouched).
+ * Both mean the same thing to the buyer — an account already exists.
+ */
+function isAlreadyRegisteredSignup(
+  error: { code?: string; message?: string } | null,
+  user: { identities?: unknown[] | null } | null | undefined,
+): boolean {
+  if (error) {
+    return (
+      error.code === "user_already_exists" ||
+      /already\s+(registered|exists)/i.test(error.message ?? "")
+    );
+  }
+  return !!user && Array.isArray(user.identities) && user.identities.length === 0;
+}
+
+/**
  * Per-IP rate-limit guard for auth endpoints (Build Spec §16.1).
  * 5 attempts / 5 min; on exceed returns a brand-voice 429-style
  * AuthActionState. Caller fans this into the normal `_prev` slot.
@@ -93,25 +114,22 @@ export async function signUpBuyer(
     options: { data: { name }, emailRedirectTo: callbackUrl },
   });
 
+  // Existing-email signup → steer the buyer to sign in. Supabase surfaces this
+  // two ways depending on the "confirm email" setting, so catch both before we
+  // try to write a profile row (which would collide on the unique email and
+  // throw to the generic error boundary).
+  if (isAlreadyRegisteredSignup(error, data.user)) {
+    return {
+      ok: false,
+      alreadyRegistered: true,
+      message: "An account with this email already exists — just sign in.",
+    };
+  }
   if (error) {
     return { ok: false, message: error.message };
   }
   if (!data.user) {
     return { ok: false, message: "Could not create your account. Try again." };
-  }
-
-  // Supabase's anti-enumeration behaviour: signing up with an email that is
-  // already registered returns a *placeholder* user (no error, empty
-  // `identities`) instead of revealing the address is taken. Writing a profile
-  // row for it would collide on the unique email and throw straight to the
-  // error boundary ("Something went sideways"). Short-circuit to the same
-  // neutral confirmation a genuine new signup gets — the real owner already has
-  // an account and can sign in or reset their password.
-  if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-    return {
-      ok: true,
-      message: "Check your email to confirm your account, then sign in.",
-    };
   }
 
   await ensureProfile(data.user, { type: "buyer", name });

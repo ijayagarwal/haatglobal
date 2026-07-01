@@ -64,4 +64,7 @@ export type AuthActionState = {
   ok: boolean;
   message?: string;
   fieldErrors?: Record<string, string>;
+  /** Set when a signup attempt used an email that already has an account, so
+   *  the form can steer the buyer to sign in instead of showing a raw error. */
+  alreadyRegistered?: boolean;
 };
