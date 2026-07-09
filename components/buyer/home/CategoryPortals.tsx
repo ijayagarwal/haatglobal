@@ -6,17 +6,20 @@ import { db } from "@/lib/db/client";
 import { categories } from "@/lib/db/schema";
 
 /**
- * Three category portals — Design System v2 §09 B-01 section 2.
+ * Category portals — Design System v2 §09 B-01 section 2.
  *
- * "Made in India, made for the world." Each portal is a tall (4:5) editorial
- * image with a serif headline beneath. No price, no CTA — the image is the
- * link. The hero image comes from categories.heroImage when set; until then
- * a tinted plate with a serif monogram keeps the slot designed, not blank.
+ * "Made in India, made for the world." A compact 4-up row (2-up on mobile)
+ * of landscape image cards, one per live category — the whole section fits
+ * in a single screen so a first-time visitor sees the breadth of the
+ * catalogue without scrolling past a wall of photography. No price, no CTA
+ * — the image is the link. The hero image comes from categories.heroImage
+ * when set; until then a tinted plate with a serif monogram keeps the slot
+ * designed, not blank.
  */
 
-// Three live categories featured on the home page. Keep these in sync with
-// LIVE_CATEGORY_SLUGS (lib/categories/live.ts) — the rest collect demand at
-// /requests rather than appearing in browse.
+// Every live category gets a portal. Keep these in sync with
+// LIVE_CATEGORY_SLUGS (lib/categories/live.ts) — the rest collect demand
+// via the vote section on /c rather than appearing in browse.
 const PORTALS = [
   {
     slug: "handwoven-textiles",
@@ -36,6 +39,12 @@ const PORTALS = [
     note: "Silver, gold, and the stones between.",
     tint: "var(--color-sage-l)",
   },
+  {
+    slug: "leather-bags",
+    title: "Leather & Bags",
+    note: "Hand-tooled, built to age well.",
+    tint: "var(--color-amber-l)",
+  },
 ] as const;
 
 export async function CategoryPortals() {
@@ -51,19 +60,31 @@ export async function CategoryPortals() {
   const heroBySlug = new Map(rows.map((r) => [r.slug, r.heroImage]));
 
   return (
-    <section className="mx-auto max-w-[1280px] px-6 py-24 md:px-8">
-      <h2 className="font-serif text-h2 mb-2">Made in India, made for the world.</h2>
-      <p className="text-body text-stone mb-10 max-w-xl">
-        Start with a craft. Every piece is verifiably Indian, sent with shipping and duties already
-        in the price.
-      </p>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+    <section className="mx-auto max-w-[1280px] px-6 py-16 md:px-8 md:py-20">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-h2 mb-2 leading-tight">
+            Made in India, made for the world.
+          </h2>
+          <p className="text-body text-stone max-w-xl">
+            Start with a craft. Every piece is verifiably Indian, sent with shipping and duties
+            already in the price.
+          </p>
+        </div>
+        <Link
+          href="/c"
+          className="text-body-sm text-ink hidden underline-offset-4 hover:underline md:inline"
+        >
+          Browse all categories
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-4">
         {PORTALS.map((p) => {
           const hero = categoryHero(p.slug, heroBySlug.get(p.slug));
           return (
             <Link key={p.slug} href={`/c/${p.slug}`} className="group block">
               <div
-                className="rounded-card border-mist relative mb-4 aspect-[4/5] overflow-hidden border"
+                className="rounded-card border-mist relative mb-3 aspect-[4/3] overflow-hidden border"
                 style={hero ? undefined : { backgroundColor: p.tint }}
               >
                 {hero ? (
@@ -71,22 +92,22 @@ export async function CategoryPortals() {
                     src={hero}
                     alt={p.title}
                     fill
-                    sizes="(min-width: 768px) 33vw, 100vw"
+                    sizes="(min-width: 768px) 25vw, 50vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 ) : (
                   <span
                     aria-hidden
-                    className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[64px] leading-none"
+                    className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[44px] leading-none"
                   >
                     {p.title.charAt(0)}
                   </span>
                 )}
               </div>
-              <h3 className="font-serif text-h3 group-hover:text-madder transition-colors">
+              <h3 className="font-serif text-h4 group-hover:text-madder leading-snug transition-colors">
                 {p.title}
               </h3>
-              <p className="text-body-sm text-stone mt-1">{p.note}</p>
+              <p className="text-body-sm text-stone mt-0.5 line-clamp-1">{p.note}</p>
             </Link>
           );
         })}
