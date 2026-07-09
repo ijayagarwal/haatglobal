@@ -1,7 +1,9 @@
 "use client";
 
 /**
- * <QuickAddButton /> — one-click "add to bag" on a ProductCard.
+ * <QuickAddButton /> — one-tap add rendered as a plus icon overlaid on the
+ * ProductCard photo (bottom end corner, mirroring the wishlist heart at the
+ * top).
  *
  * The card can't know whether a product needs a variant choice, so the
  * server action is the gate:
@@ -17,7 +19,7 @@
  * variant-required product into the cart with no variant.
  */
 
-import { ShoppingBagOpen } from "@phosphor-icons/react";
+import { Plus } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "@/components/ui/Toaster";
@@ -44,7 +46,11 @@ export function QuickAddButton({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  function onClick() {
+  function onClick(e: React.MouseEvent) {
+    // The button floats inside the image tile next to the product Link —
+    // never let a tap bubble into a navigation.
+    e.preventDefault();
+    e.stopPropagation();
     startTransition(async () => {
       const result = await addToCart({ productId, quantity: 1 });
       if (!result.ok) {
@@ -84,10 +90,9 @@ export function QuickAddButton({
       onClick={onClick}
       disabled={isPending}
       aria-label={`Add "${title}" to your bag`}
-      className="border-mist text-ink hover:bg-ink hover:text-paper hover:border-ink mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-button border text-body-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder disabled:opacity-60"
+      className="bg-paper/85 text-ink hover:bg-ink hover:text-paper absolute end-2 bottom-2 inline-flex h-11 w-11 items-center justify-center rounded-pill backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder disabled:opacity-60"
     >
-      <ShoppingBagOpen size={17} weight="light" aria-hidden />
-      {isPending ? "Adding…" : "Add to bag"}
+      <Plus size={20} weight="bold" aria-hidden />
     </button>
   );
 }

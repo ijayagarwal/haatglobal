@@ -12,6 +12,7 @@ import {
   sellers,
   users,
 } from "@/lib/db/schema";
+import { resolveCurrency } from "@/lib/preferences/currency";
 import { itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -153,9 +154,10 @@ export default async function CollectionPage({ params }: { params: Params }) {
   if (!col) notFound();
 
   const profile = await getProfile();
-  const [rows, wishlistIds] = await Promise.all([
+  const [rows, wishlistIds, displayCurrency] = await Promise.all([
     isGi ? loadGiTreasureRows() : loadCuratedRows(col.id),
     getWishlistProductIds(profile?.id ?? null),
+    resolveCurrency(),
   ]);
 
   // Primary photos in one IN-query.
@@ -264,13 +266,14 @@ export default async function CollectionPage({ params }: { params: Params }) {
             Nothing in this collection is available right now. Check back soon.
           </p>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-6 lg:grid-cols-3">
             {items.map((item) => (
               <li key={item.id}>
                 <ProductCard
                   item={item}
                   initialSaved={wishlistIds.has(item.id)}
                   isAuthenticated={isAuthenticated}
+                  displayCurrency={displayCurrency}
                 />
               </li>
             ))}

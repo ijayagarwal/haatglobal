@@ -83,7 +83,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             />
           ) : (
             <>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-6 lg:grid-cols-3">
                 {page.items.map((item) => (
                   <li key={item.id}>
                     <ProductCard

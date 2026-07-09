@@ -474,6 +474,7 @@ export default async function PublicProductPage({
         }
         wishlistIds={wishlistIds}
         isAuthenticated={isAuthenticated}
+        displayCurrency={buyerCurrency}
       />
 
       <ReviewSection
@@ -490,6 +491,7 @@ export default async function PublicProductPage({
         caption="Picked by the same threads of craft, region, and material."
         wishlistIds={wishlistIds}
         isAuthenticated={isAuthenticated}
+        displayCurrency={buyerCurrency}
       />
 
       <MobileBuyBar

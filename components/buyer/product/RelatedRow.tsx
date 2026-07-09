@@ -1,4 +1,5 @@
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
+import type { Currency } from "@/lib/fx/types";
 
 /**
  * <RelatedRow /> — section header + 4-up ProductCard row for the product
@@ -23,12 +24,15 @@ export function RelatedRow({
   caption,
   wishlistIds,
   isAuthenticated,
+  displayCurrency = "INR",
 }: {
   items: ProductCardItem[];
   headline: string;
   caption?: string;
   wishlistIds: Set<string>;
   isAuthenticated: boolean;
+  /** Buyer's chosen currency — passed through to each ProductCard. */
+  displayCurrency?: Currency;
 }) {
   if (items.length === 0) return null;
   return (
@@ -37,13 +41,14 @@ export function RelatedRow({
         <h2 className="font-serif text-h2 text-ink leading-tight">{headline}</h2>
         {caption && <p className="text-body text-stone">{caption}</p>}
       </header>
-      <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-6 lg:grid-cols-4">
         {items.map((item) => (
           <li key={item.id}>
             <ProductCard
               item={item}
               initialSaved={wishlistIds.has(item.id)}
               isAuthenticated={isAuthenticated}
+              displayCurrency={displayCurrency}
             />
           </li>
         ))}

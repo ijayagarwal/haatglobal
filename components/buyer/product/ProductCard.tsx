@@ -12,18 +12,18 @@ import { formatCurrency } from "@/lib/i18n/format";
 /**
  * <ProductCard /> — editorial buyer-facing card for a published listing.
  *
- * Used by category grids and (later) artisan story "more from this seller"
- * rows. The shape is one focal photo (4:5), Fraunces title, seller line
- * underneath, INR price, GI Tag stamp inline when certified, and the small
- * tier badge + ERS pill on the trust line.
+ * One unified bordered card: the focal photo (4:5) and the info block sit
+ * inside the same paper surface, so the image, title, badges, and price
+ * read as a single object rather than fragments. Inside the info block:
+ * a trust-badge strip (tier + GI stamp) first, then seller line, Fraunces
+ * title, and the price pinned to the bottom edge.
  *
  * The card is the link. The buyer arrives at `/products/{slug}` from any
  * surface (search, category, recommendations) by clicking the photo or
  * title — there's no separate "View" CTA. The hover/focus state lifts the
- * title to madder per the Design System §07 cards spec.
- *
- * Price: rendered in INR at this stage. Phase 3.C036 wires the buyer's
- * currency + landed cost; `<PriceBlock />` then replaces this formatter.
+ * title to madder per the Design System §07 cards spec. Two overlays float
+ * on the photo: the wishlist heart (top end) and the quick-add plus
+ * (bottom end) — the card is shoppable without a detour.
  */
 
 export type ProductCardItem = {
@@ -76,9 +76,11 @@ export function ProductCard({
         )
       : null;
 
+  const showBadgeStrip = item.sellerTier !== "new" || (item.giTagCertified && item.giTagRegion);
+
   return (
-    <article className="group flex flex-col">
-      <div className="border-mist bg-paper rounded-card relative mb-4 aspect-[4/5] overflow-hidden border">
+    <article className="group border-mist bg-paper rounded-card flex h-full flex-col overflow-hidden border">
+      <div className="bg-bone-d relative aspect-[4/5] overflow-hidden">
         <Link href={href} className="relative block h-full w-full">
           {item.primaryPhoto ? (
             <Image
@@ -90,7 +92,7 @@ export function ProductCard({
               className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             />
           ) : (
-            <div className="bg-bone-d flex h-full w-full items-center justify-center">
+            <div className="flex h-full w-full items-center justify-center">
               <span className="text-stone text-caption">No photo</span>
             </div>
           )}
@@ -102,49 +104,54 @@ export function ProductCard({
           isAuthenticated={isAuthenticated}
           variant="overlay"
         />
+        {/* One-tap add as a plus over the photo. The heart (save) holds the
+            top corner; this completes the pair the card needs to be shoppable
+            without a detour. Variant-required products route there on tap. */}
+        <QuickAddButton
+          productId={item.id}
+          slug={item.slug}
+          title={item.titleEn}
+          photoUrl={item.primaryPhoto?.url ?? null}
+          priceInr={item.basePriceInr}
+        />
       </div>
 
-      <p className="text-caption text-stone mb-1.5 uppercase tracking-[1.5px]">
-        {item.sellerName}
-        {item.sellerLocation ? (
-          <span className="text-stone/70">
-            {" · "}
-            {item.sellerLocation}
-          </span>
-        ) : null}
-      </p>
+      <div className="flex flex-1 flex-col p-3 md:p-4">
+        {/* Trust strip — tier + GI stamp only. Export Readiness Score is a
+            seller-improvement metric and is intentionally not shown to
+            buyers. */}
+        {showBadgeStrip && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <TierBadge tier={item.sellerTier} size="sm" />
+            {item.giTagCertified && item.giTagRegion && (
+              <GITagStamp region={item.giTagRegion} size="sm" />
+            )}
+          </div>
+        )}
 
-      <h3 className="font-serif text-h4 text-ink leading-tight mb-2">
-        <Link
-          href={href}
-          className="group-hover:text-madder transition-colors underline-offset-4 focus-visible:underline"
-        >
-          {item.titleEn}
-        </Link>
-      </h3>
+        <p className="text-caption text-stone mb-1 uppercase tracking-[1.5px]">
+          {item.sellerName}
+          {item.sellerLocation ? (
+            <span className="text-stone/70">
+              {" · "}
+              {item.sellerLocation}
+            </span>
+          ) : null}
+        </p>
 
-      {/* Trust line — tier + GI stamp only. Export Readiness Score is a
-          seller-improvement metric and is intentionally not shown to
-          buyers. */}
-      <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-        <TierBadge tier={item.sellerTier} />
-        {item.giTagCertified && item.giTagRegion && (
-          <GITagStamp region={item.giTagRegion} size="sm" />
+        <h3 className="font-serif text-h4 text-ink leading-tight">
+          <Link
+            href={href}
+            className="group-hover:text-madder transition-colors underline-offset-4 focus-visible:underline"
+          >
+            {item.titleEn}
+          </Link>
+        </h3>
+
+        {price && (
+          <p className="font-serif text-h4 text-ink mt-auto pt-2 tracking-[-0.5px]">{price}</p>
         )}
       </div>
-
-      {price && <p className="font-serif text-h4 text-ink mt-3 tracking-[-0.5px]">{price}</p>}
-
-      {/* One-click add. The heart (save) already lives over the photo; this
-          completes the pair the card needs to be shoppable without a detour
-          to the product page. Variant-required products route there on tap. */}
-      <QuickAddButton
-        productId={item.id}
-        slug={item.slug}
-        title={item.titleEn}
-        photoUrl={item.primaryPhoto?.url ?? null}
-        priceInr={item.basePriceInr}
-      />
     </article>
   );
 }
