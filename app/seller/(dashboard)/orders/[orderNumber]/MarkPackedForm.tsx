@@ -1,12 +1,15 @@
 "use client";
 
 import { useActionState } from "react";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
 import { type MarkPackedState, markShipmentPacked } from "@/lib/seller/mark-packed";
+import { prettyCarrier, SELLER_CARRIERS } from "@/lib/seller/mark-packed-pure";
 
 /**
- * Client-only wrapper around the markShipmentPacked server action so
- * we can show inline error messaging (or "Already shipped" idempotent
- * confirmation) without a page reload.
+ * Pack + tracking entry. The seller books their own courier, then types
+ * the tracking ID (AWB) from the receipt here — that one step marks the
+ * bundle packed, saves the tracking, and emails the buyer.
  */
 export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
   const [state, formAction, pending] = useActionState<MarkPackedState | undefined, FormData>(
@@ -16,12 +19,47 @@ export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
+      <div>
+        <Label htmlFor={`carrier-${shipmentId}`} required>
+          Courier
+        </Label>
+        <select
+          id={`carrier-${shipmentId}`}
+          name="carrier"
+          required
+          defaultValue=""
+          className="border-mist bg-paper text-ink focus:border-ink h-12 w-full rounded-input border px-3 text-[15px] outline-none"
+        >
+          <option value="" disabled>
+            Pick your courier
+          </option>
+          {SELLER_CARRIERS.map((c) => (
+            <option key={c} value={c}>
+              {prettyCarrier(c)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <Label htmlFor={`tracking-${shipmentId}`} required>
+          Tracking ID
+        </Label>
+        <Input
+          id={`tracking-${shipmentId}`}
+          name="trackingNumber"
+          placeholder="From the courier receipt, e.g. 7798339175"
+          autoComplete="off"
+          required
+        />
+      </div>
+
       <button
         type="submit"
         disabled={pending}
         className="bg-ink text-paper hover:bg-ink/90 disabled:opacity-50 inline-flex items-center justify-center rounded px-4 py-2 font-medium transition-colors"
       >
-        {pending ? "Booking carrier…" : "Mark packed"}
+        {pending ? "Saving…" : "Save tracking & mark packed"}
       </button>
       {state?.message && (
         <p

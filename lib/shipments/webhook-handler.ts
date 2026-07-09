@@ -31,6 +31,7 @@ import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
 import { recomputeAndApplyTier } from "@/lib/seller/tier-apply";
 import {
+  asCanonicalStatus,
   type CanonicalShipmentStatus,
   normaliseCarrierStatus,
   shouldAdvanceStatus,
@@ -41,20 +42,31 @@ export type ApplyResult =
   | { ok: true; shipmentId: string; finalStatus: string; advanced: boolean }
   | { ok: false; reason: "not_found" | "internal_error"; message: string };
 
+type ShipmentRow = {
+  id: string;
+  orderId: string;
+  sellerId: string | null;
+  status: string;
+  events: ShipmentEvent[] | null;
+  deliveredAt: Date | null;
+};
+
+const SHIPMENT_COLUMNS = {
+  id: shipments.id,
+  orderId: shipments.orderId,
+  sellerId: shipments.sellerId,
+  status: shipments.status,
+  events: shipments.events,
+  deliveredAt: shipments.deliveredAt,
+};
+
 export async function applyTrackingEvents(input: {
   carrier: CarrierName;
   awb: string;
   events: TrackingEvent[];
 }): Promise<ApplyResult> {
   const [shipment] = await db
-    .select({
-      id: shipments.id,
-      orderId: shipments.orderId,
-      sellerId: shipments.sellerId,
-      status: shipments.status,
-      events: shipments.events,
-      deliveredAt: shipments.deliveredAt,
-    })
+    .select(SHIPMENT_COLUMNS)
     .from(shipments)
     .where(and(eq(shipments.awb, input.awb), eq(shipments.carrier, input.carrier)))
     .limit(1);
@@ -66,14 +78,52 @@ export async function applyTrackingEvents(input: {
     };
   }
 
-  const existingKeys = new Set((shipment.events ?? []).map((e) => `${e.at}|${e.status}`));
-
   // Pair every incoming event with its canonical status (or null).
-  const canonicals: Array<{ raw: TrackingEvent; canonical: CanonicalShipmentStatus | null }> =
-    input.events.map((e) => ({
-      raw: e,
-      canonical: normaliseCarrierStatus(input.carrier, e.status),
-    }));
+  const canonicals = input.events.map((e) => ({
+    raw: e,
+    canonical: normaliseCarrierStatus(input.carrier, e.status),
+  }));
+
+  return applyCanonicalEvents(shipment, canonicals, {
+    carrier: input.carrier,
+    awb: input.awb,
+  });
+}
+
+/**
+ * Same lifecycle as applyTrackingEvents, but keyed by shipment id with
+ * events already in canonical form. This is the seller-driven manual
+ * path (mark shipped / mark delivered): no carrier code translation, no
+ * awb lookup — the row is addressed directly, so a tracking-ID collision
+ * across carriers can never move the wrong shipment.
+ */
+export async function applyCanonicalEventsByShipmentId(
+  shipmentId: string,
+  events: TrackingEvent[],
+): Promise<ApplyResult> {
+  const [shipment] = await db
+    .select(SHIPMENT_COLUMNS)
+    .from(shipments)
+    .where(eq(shipments.id, shipmentId))
+    .limit(1);
+  if (!shipment) {
+    return { ok: false, reason: "not_found", message: `No shipment ${shipmentId}.` };
+  }
+
+  const canonicals = events.map((e) => ({
+    raw: e,
+    canonical: asCanonicalStatus(e.status),
+  }));
+
+  return applyCanonicalEvents(shipment, canonicals, { shipmentId });
+}
+
+async function applyCanonicalEvents(
+  shipment: ShipmentRow,
+  canonicals: Array<{ raw: TrackingEvent; canonical: CanonicalShipmentStatus | null }>,
+  logCtx: Record<string, string>,
+): Promise<ApplyResult> {
+  const existingKeys = new Set((shipment.events ?? []).map((e) => `${e.at}|${e.status}`));
 
   // Decide the most-progressed status the batch implies. The state-
   // machine in shouldAdvanceStatus enforces no-regression.
@@ -150,12 +200,11 @@ export async function applyTrackingEvents(input: {
     log.info(
       {
         shipmentId: shipment.id,
-        carrier: input.carrier,
-        awb: input.awb,
+        ...logCtx,
         finalStatus: nextStatus,
         appended: newEvents.length,
       },
-      "tracking webhook applied",
+      "tracking events applied",
     );
 
     return {
@@ -166,8 +215,8 @@ export async function applyTrackingEvents(input: {
     };
   } catch (err) {
     captureException(err, {
-      tags: { area: "webhook", provider: "logistics", carrier: input.carrier },
-      extra: { shipmentId: shipment.id, awb: input.awb },
+      tags: { area: "webhook", provider: "logistics" },
+      extra: { shipmentId: shipment.id, ...logCtx },
     });
     return {
       ok: false,

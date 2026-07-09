@@ -2,19 +2,19 @@
 
 /**
  * Seller-driven shipment advance — the manual counterpart to the carrier
- * tracking webhook, for the mock/test logistics mode where no real carrier
- * is posting status updates.
+ * tracking webhook, for carriers where no webhook integration is live yet
+ * (today: all of them — sellers book their own courier and enter tracking).
  *
  * The seller moves their own bundle forward: packed → shipped → delivered.
- * Each step feeds a synthetic tracking event into applyTrackingEvents, so
- * the EXACT same machinery runs as a real webhook would — shippedAt /
- * deliveredAt stamps, the 7-day escrow-release schedule, the OrderDelivered
- * email, tier recompute, and the parent-order status roll-forward. No
- * duplicated lifecycle logic.
+ * Each step feeds a canonical event into the same machinery a real webhook
+ * would run — shippedAt / deliveredAt stamps, the 7-day escrow-release
+ * schedule, the OrderDelivered email, tier recompute, and the parent-order
+ * status roll-forward. No duplicated lifecycle logic. Events are keyed by
+ * shipment id (not awb) so a tracking-ID collision can never move someone
+ * else's bundle.
  *
- * Gated to the mock carrier: real carriers advance via their own webhook,
- * which is authoritative — a seller can't hand-spoof a real shipment's
- * delivery (and thus its escrow clock).
+ * When a carrier webhook integration goes live, its shipments should stop
+ * showing these manual controls — the webhook is authoritative there.
  */
 
 import { and, eq } from "drizzle-orm";
@@ -22,9 +22,8 @@ import { revalidatePath } from "next/cache";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orders, sellers, shipments } from "@/lib/db/schema";
-import type { CarrierName } from "@/lib/integrations/logistics/types";
 import { captureException } from "@/lib/observability/capture";
-import { applyTrackingEvents } from "@/lib/shipments/webhook-handler";
+import { applyCanonicalEventsByShipmentId } from "@/lib/shipments/webhook-handler";
 
 export type AdvanceShipmentState = { ok: boolean; message?: string };
 
@@ -50,7 +49,6 @@ export async function advanceShipmentStatus(
       id: shipments.id,
       orderId: shipments.orderId,
       status: shipments.status,
-      carrier: shipments.carrier,
       awb: shipments.awb,
     })
     .from(shipments)
@@ -58,16 +56,8 @@ export async function advanceShipmentStatus(
     .limit(1);
   if (!shipment) return { ok: false, message: "That shipment isn't yours." };
 
-  if (shipment.carrier !== "mock") {
-    // Real carriers report their own status — manual advance would fight
-    // the authoritative webhook.
-    return {
-      ok: false,
-      message: "This carrier updates tracking automatically — no manual step needed.",
-    };
-  }
   if (!shipment.awb) {
-    return { ok: false, message: "Mark the bundle packed first." };
+    return { ok: false, message: "Enter the tracking ID and mark the bundle packed first." };
   }
 
   // Order the synthetic events so a packed→delivered jump still records the
@@ -82,11 +72,7 @@ export async function advanceShipmentStatus(
       : [{ at: new Date(now).toISOString(), status: "shipped" }];
 
   try {
-    const result = await applyTrackingEvents({
-      carrier: shipment.carrier as CarrierName,
-      awb: shipment.awb,
-      events,
-    });
+    const result = await applyCanonicalEventsByShipmentId(shipment.id, events);
     if (!result.ok) {
       return { ok: false, message: "Couldn't update the shipment — try again." };
     }

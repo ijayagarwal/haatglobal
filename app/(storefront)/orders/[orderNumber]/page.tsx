@@ -19,6 +19,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
 import { storyPublicUrl } from "@/lib/storage/story";
 
 type Params = Promise<{ orderNumber: string }>;
@@ -291,6 +292,14 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
                     shippedAt={group.shipment.shippedAt}
                     deliveredAt={group.shipment.deliveredAt}
                   />
+                  {/* Real tracking, once the seller has entered it. The
+                      legacy mock carrier's fabricated numbers stay hidden. */}
+                  {group.shipment.awb && group.shipment.carrier !== "mock" && (
+                    <p className="text-caption text-stone mt-4">
+                      {prettyCarrier(group.shipment.carrier)} tracking:{" "}
+                      <span className="text-ink font-mono">{group.shipment.awb}</span>
+                    </p>
+                  )}
                 </div>
               )}
 

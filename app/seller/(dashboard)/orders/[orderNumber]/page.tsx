@@ -337,8 +337,9 @@ function ShipmentActions({
     return (
       <div>
         <p className="text-body-sm text-stone mb-2">
-          Pack the items into one parcel, then mark it packed below. We'll book the carrier,
-          generate a printable label, and email the buyer that it's on the way — all in one step.
+          Pack the items into one parcel, book your courier, and enter the tracking ID from the
+          receipt below. We'll save it, generate your customs paperwork, and email the buyer that
+          it's on the way — all in one step.
         </p>
         <p className="text-caption text-stone mb-4">Aim to pack within 48 hours of the order.</p>
         <MarkPackedForm shipmentId={shipment.id} />
@@ -383,49 +384,41 @@ function ShipmentActions({
         Print label
       </a>
 
-      {/* Forward-movement controls. Real carriers advance via their own
-          tracking webhook (authoritative), so manual steps show ONLY for
-          the mock carrier — the test/early-launch path where nothing else
-          moves the order. */}
-      {shipment.carrier === "mock" ? (
-        shipment.status === "packed" ? (
-          <div className="border-mist border-t pt-3">
-            <p className="text-caption text-stone mb-1">
-              Handed the parcel to the courier? Mark it shipped so the buyer's tracking advances.
-            </p>
-            <AdvanceShipmentForm
-              shipmentId={shipment.id}
-              target="shipped"
-              label="Mark as shipped"
-              pendingLabel="Updating…"
-            />
-          </div>
-        ) : shipment.status === "shipped" ||
-          shipment.status === "in_transit" ||
-          shipment.status === "out_for_delivery" ? (
-          <div className="border-mist border-t pt-3">
-            <p className="text-caption text-stone mb-1">
-              Once the buyer has the parcel, mark it delivered. This starts the escrow-release
-              window and invites the buyer to review.
-            </p>
-            <AdvanceShipmentForm
-              shipmentId={shipment.id}
-              target="delivered"
-              label="Mark as delivered"
-              pendingLabel="Updating…"
-            />
-          </div>
-        ) : shipment.status === "delivered" ? (
-          <p className="text-body-sm text-sage border-mist border-t pt-3">
-            Delivered. Payout releases from escrow after the return window.
+      {/* Forward-movement controls. Until a carrier webhook integration is
+          live, the seller keeps the buyer's tracking honest by hand:
+          packed → shipped → delivered. */}
+      {shipment.status === "packed" ? (
+        <div className="border-mist border-t pt-3">
+          <p className="text-caption text-stone mb-1">
+            Handed the parcel to the courier? Mark it shipped so the buyer's tracking advances.
           </p>
-        ) : null
-      ) : (
-        <p className="text-caption text-stone">
-          Tape the label to the parcel and hand it to the carrier — tracking updates here
-          automatically as it moves.
+          <AdvanceShipmentForm
+            shipmentId={shipment.id}
+            target="shipped"
+            label="Mark as shipped"
+            pendingLabel="Updating…"
+          />
+        </div>
+      ) : shipment.status === "shipped" ||
+        shipment.status === "in_transit" ||
+        shipment.status === "out_for_delivery" ? (
+        <div className="border-mist border-t pt-3">
+          <p className="text-caption text-stone mb-1">
+            Once the buyer has the parcel, mark it delivered. This starts the escrow-release window
+            and invites the buyer to review.
+          </p>
+          <AdvanceShipmentForm
+            shipmentId={shipment.id}
+            target="delivered"
+            label="Mark as delivered"
+            pendingLabel="Updating…"
+          />
+        </div>
+      ) : shipment.status === "delivered" ? (
+        <p className="text-body-sm text-sage border-mist border-t pt-3">
+          Delivered. Payout releases from escrow after the return window.
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -161,10 +161,13 @@ function indiaPostStatus(raw: string): CanonicalShipmentStatus | null {
   }
 }
 
-function mockStatus(raw: string): CanonicalShipmentStatus | null {
-  // The mock carrier mirrors the canonical names verbatim — useful for
-  // local + CI smoke tests where we POST canonical strings directly.
-  const lower = raw.toLowerCase() as CanonicalShipmentStatus;
+/**
+ * Parse a string that is ALREADY a canonical status name (case-insensitive).
+ * Used by the mock-carrier webhook path and by seller-driven manual advances,
+ * where events are minted in canonical form rather than carrier codes.
+ */
+export function asCanonicalStatus(raw: string): CanonicalShipmentStatus | null {
+  const lower = raw.trim().toLowerCase() as CanonicalShipmentStatus;
   const known: CanonicalShipmentStatus[] = [
     "packed",
     "shipped",
@@ -175,6 +178,12 @@ function mockStatus(raw: string): CanonicalShipmentStatus | null {
     "cancelled",
   ];
   return known.includes(lower) ? lower : null;
+}
+
+function mockStatus(raw: string): CanonicalShipmentStatus | null {
+  // The mock carrier mirrors the canonical names verbatim — useful for
+  // local + CI smoke tests where we POST canonical strings directly.
+  return asCanonicalStatus(raw);
 }
 
 // ---------------------------------------------------------------------------
