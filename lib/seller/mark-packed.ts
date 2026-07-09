@@ -43,6 +43,13 @@ export type MarkPackedState = {
   message?: string;
 };
 
+/** Postgres unique_violation (23505), however the driver wraps it. */
+function isUniqueViolation(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: string; cause?: { code?: string } };
+  return e.code === "23505" || e.cause?.code === "23505";
+}
+
 export async function markShipmentPacked(
   shipmentId: string,
   _prev: MarkPackedState | undefined,
@@ -138,19 +145,32 @@ export async function markShipmentPacked(
 
   const now = new Date();
   const event: ShipmentEvent = { at: now.toISOString(), status: "packed" };
-  await db
-    .update(shipments)
-    .set({
-      status: "packed",
-      carrier: carrierRaw,
-      awb: tracking.awb,
-      // Our printable packing slip — the courier's own label ships with
-      // the courier's receipt, so this is the customs-friendly summary.
-      labelUrl: `/seller/shipping-label/${shipment.id}`,
-      packedAt: now,
-      events: [...(shipment.events ?? []), event],
-    })
-    .where(eq(shipments.id, shipment.id));
+  try {
+    await db
+      .update(shipments)
+      .set({
+        status: "packed",
+        carrier: carrierRaw,
+        awb: tracking.awb,
+        // Our printable packing slip — the courier's own label ships with
+        // the courier's receipt, so this is the customs-friendly summary.
+        labelUrl: `/seller/shipping-label/${shipment.id}`,
+        packedAt: now,
+        events: [...(shipment.events ?? []), event],
+      })
+      .where(eq(shipments.id, shipment.id));
+  } catch (err) {
+    // The partial unique index on (carrier, awb) is the race-proof version
+    // of the SELECT check above — two simultaneous submissions with the
+    // same pair land here instead of persisting a duplicate.
+    if (isUniqueViolation(err)) {
+      return {
+        ok: false,
+        message: "That tracking ID is already on another shipment — check the courier receipt.",
+      };
+    }
+    throw err;
+  }
 
   // Roll the parent order's high-level status forward.
   await db

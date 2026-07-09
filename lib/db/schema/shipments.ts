@@ -16,8 +16,18 @@
  * the seller marks-packed flow (P4.C043) calls bookShipment().
  */
 
-import { relations } from "drizzle-orm";
-import { bigint, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { primaryId, shipmentStatusEnum, timestamps } from "./_shared";
 import { orders } from "./orders";
 import { sellers } from "./sellers";
@@ -87,6 +97,11 @@ export const shipments = pgTable(
     // Composite for the seller-orders tab filter (P4.C041 / P4.C094) —
     // the per-tab count + row query both filter on (seller_id, status).
     index("shipments_seller_status_idx").on(t.sellerId, t.status),
+    // (carrier, awb) is the join key for inbound tracking webhooks — a
+    // duplicate pair would route status updates (incl. deliveredAt and the
+    // escrow clock) to an arbitrary bundle. The app-level check in
+    // mark-packed gives the friendly error; this is the race-proof backstop.
+    uniqueIndex("shipments_carrier_awb_uidx").on(t.carrier, t.awb).where(sql`${t.awb} IS NOT NULL`),
   ],
 );
 

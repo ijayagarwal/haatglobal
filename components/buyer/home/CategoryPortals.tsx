@@ -92,7 +92,7 @@ export async function CategoryPortals() {
                     src={hero}
                     alt={p.title}
                     fill
-                    sizes="(min-width: 768px) 25vw, 50vw"
+                    sizes="(min-width: 1024px) 25vw, 50vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 ) : (

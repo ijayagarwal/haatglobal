@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { type MarkPackedState, markShipmentPacked } from "@/lib/seller/mark-packed";
@@ -10,12 +10,18 @@ import { prettyCarrier, SELLER_CARRIERS } from "@/lib/seller/mark-packed-pure";
  * Pack + tracking entry. The seller books their own courier, then types
  * the tracking ID (AWB) from the receipt here — that one step marks the
  * bundle packed, saves the tracking, and emails the buyer.
+ *
+ * Both fields are controlled: React 19 auto-resets uncontrolled fields
+ * when a form action settles, which would wipe the seller's courier pick
+ * and typed AWB on every server-side rejection (format error, collision).
  */
 export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
   const [state, formAction, pending] = useActionState<MarkPackedState | undefined, FormData>(
     markShipmentPacked.bind(null, shipmentId),
     undefined,
   );
+  const [carrier, setCarrier] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -27,7 +33,8 @@ export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
           id={`carrier-${shipmentId}`}
           name="carrier"
           required
-          defaultValue=""
+          value={carrier}
+          onChange={(e) => setCarrier(e.target.value)}
           className="border-mist bg-paper text-ink focus:border-ink h-12 w-full rounded-input border px-3 text-[15px] outline-none"
         >
           <option value="" disabled>
@@ -51,6 +58,8 @@ export function MarkPackedForm({ shipmentId }: { shipmentId: string }) {
           placeholder="From the courier receipt, e.g. 7798339175"
           autoComplete="off"
           required
+          value={trackingNumber}
+          onChange={(e) => setTrackingNumber(e.target.value)}
         />
       </div>
 

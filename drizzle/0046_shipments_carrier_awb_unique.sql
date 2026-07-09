@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "shipments_carrier_awb_uidx" ON "shipments" USING btree ("carrier","awb") WHERE "shipments"."awb" IS NOT NULL;

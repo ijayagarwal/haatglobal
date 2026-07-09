@@ -54,7 +54,9 @@ export function CategoryVoteCard({
       onClick={vote}
       disabled={pending}
       aria-pressed={hasVoted}
-      aria-label={hasVoted ? `Voted for ${nameEn}` : `Upvote ${nameEn}`}
+      // No aria-label: the accessible name comes from the card's contents
+      // (name, description, count, action line) so screen readers hear the
+      // same information sighted users see.
       className={`group bg-paper rounded-card flex h-full w-full flex-col overflow-hidden border text-start transition-colors ${
         hasVoted ? "border-sage/60" : "border-mist hover:border-ink"
       } ${pending ? "opacity-60" : ""}`}
@@ -63,9 +65,9 @@ export function CategoryVoteCard({
         {heroUrl ? (
           <Image
             src={heroUrl}
-            alt={nameEn}
+            alt=""
             fill
-            sizes="(min-width: 1024px) 25vw, 50vw"
+            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
             className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
           />
         ) : (
@@ -83,6 +85,7 @@ export function CategoryVoteCard({
         >
           <CaretUp size={12} weight="bold" aria-hidden />
           {count}
+          <span className="sr-only">votes so far</span>
         </span>
       </div>
 

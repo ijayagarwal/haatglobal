@@ -54,8 +54,8 @@ export function SellerNewOrder({
       </Heading>
       <Text style={{ fontSize: "15px", lineHeight: "1.6", color: emailStyles.INK, margin: 0 }}>
         A buyer just ordered {itemText} from your shop — order {orderNumber}. Pack it within 48
-        hours to keep your on-time rate strong. When you mark it packed, we book the carrier,
-        generate the label, and email the buyer their tracking.
+        hours to keep your on-time rate strong. Book your courier, then enter the tracking ID on the
+        order page — we'll generate the customs paperwork and email the buyer their tracking.
       </Text>
 
       <Button

@@ -4,6 +4,7 @@ import { CategoryStepForm } from "@/components/seller/CategoryStepForm";
 import { ListingStepper } from "@/components/seller/ListingStepper";
 import { db } from "@/lib/db/client";
 import { categories, products } from "@/lib/db/schema";
+import { AI_LISTING_UNDER_MAINTENANCE } from "@/lib/seller/listing-maintenance";
 
 type Params = Promise<{ productId: string }>;
 
@@ -47,7 +48,9 @@ export default async function CategoryStepPage({ params }: { params: Params }) {
       <ListingStepper active="category" />
       <h1 className="font-serif text-h1 mb-2">Which corner of the haat?</h1>
       <p className="text-body text-stone mb-8">
-        The AI will guess based on your photos and description — confirm or change.
+        {AI_LISTING_UNDER_MAINTENANCE
+          ? "Pick the shelf buyers will find this on."
+          : "The AI will guess based on your photos and description — confirm or change."}
       </p>
 
       <CategoryStepForm

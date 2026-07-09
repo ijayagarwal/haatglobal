@@ -78,8 +78,8 @@ export default function SellerResourcesPage() {
         <ul className="text-body text-stone flex flex-col gap-3 leading-relaxed">
           <li>
             <span className="text-ink">Pack within 48 hours.</span> The dashboard shows a pack-by
-            countdown on every order. Mark packed; the platform books the carrier and generates the
-            label + customs paperwork.
+            countdown on every order. Book your courier, enter the tracking ID on the order page,
+            and the platform generates the customs paperwork and keeps the buyer posted.
           </li>
           <li>
             <span className="text-ink">Get paid in INR.</span> Funds sit in escrow until the buyer

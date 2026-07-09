@@ -53,8 +53,8 @@ export function SellerPackReminder({
         {greeting}
       </Heading>
       <Text style={{ fontSize: "15px", lineHeight: "1.6", color: emailStyles.INK, margin: 0 }}>
-        Order {orderNumber} has been sitting for {hoursOpen} hours. Once you mark it packed, we'll
-        book the carrier and email the buyer their tracking number.
+        Order {orderNumber} has been sitting for {hoursOpen} hours. Book your courier, then enter
+        the tracking ID on the order page — we'll email the buyer their tracking number.
       </Text>
 
       <Button
