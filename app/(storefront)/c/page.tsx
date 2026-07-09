@@ -140,17 +140,20 @@ export default async function CategoriesIndexPage() {
         <section id="vote" className="border-mist mt-20 border-t pt-12 md:mt-24">
           <h2 className="font-serif text-h2 text-ink leading-tight">Help us decide what's next</h2>
           <p className="text-body text-stone mt-3 max-w-prose leading-relaxed">
-            We're starting small. Upvote the crafts you'd like us to carry next — we expand based on
-            what you actually ask for.
+            We're starting small. Tap a craft to upvote it — we expand based on what you actually
+            ask for.
           </p>
 
-          <ul className="mt-8 flex flex-col gap-3">
+          {/* Photo cards, same visual DNA as the live tiles above — the
+              whole card is the vote. */}
+          <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-4">
             {requestable.map((c) => (
               <li key={c.slug}>
                 <CategoryVoteCard
                   slug={c.slug}
                   nameEn={c.nameEn}
                   descriptionEn={c.descriptionEn}
+                  heroUrl={categoryHero(c.slug, c.heroImage)}
                   votes={c.votes}
                   voted={c.voted}
                 />
@@ -158,7 +161,7 @@ export default async function CategoriesIndexPage() {
             ))}
           </ul>
 
-          <div className="mt-12 max-w-2xl">
+          <div className="border-mist bg-paper rounded-card mt-10 max-w-2xl border p-6 md:p-8">
             <h3 className="font-serif text-h3 text-ink leading-tight">
               Looking for something not here?
             </h3>

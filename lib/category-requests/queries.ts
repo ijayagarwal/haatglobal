@@ -15,6 +15,8 @@ export type RequestableCategory = {
   slug: string;
   nameEn: string;
   descriptionEn: string | null;
+  /** DB hero override — resolve via categoryHero(slug, heroImage) for display. */
+  heroImage: string | null;
   votes: number;
   /** Whether the current voter has already upvoted this one. */
   voted: boolean;
@@ -27,6 +29,7 @@ export async function loadRequestableCategories(): Promise<RequestableCategory[]
       slug: categories.slug,
       nameEn: categories.nameEn,
       descriptionEn: categories.descriptionEn,
+      heroImage: categories.heroImage,
     })
     .from(categories)
     .where(eq(categories.active, true))
@@ -56,6 +59,7 @@ export async function loadRequestableCategories(): Promise<RequestableCategory[]
       slug: c.slug,
       nameEn: c.nameEn,
       descriptionEn: c.descriptionEn,
+      heroImage: c.heroImage,
       votes: countBySlug.get(c.slug) ?? 0,
       voted: votedSet.has(c.slug),
     }))

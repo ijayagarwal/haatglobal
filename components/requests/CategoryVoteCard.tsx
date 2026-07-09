@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * <CategoryVoteCard /> — one-click upvote for a not-yet-live category on
- * /requests. Optimistic count bump; the server dedupes one vote per voter
- * (signed-in or anonymous-cookie).
+ * <CategoryVoteCard /> — a photo tile for a not-yet-live category, shown in
+ * the vote grid on /c. The whole card is the vote: tap anywhere to upvote.
+ * A count chip floats on the photo; the action line at the bottom flips to
+ * a sage "Requested" state once this voter is in. Optimistic count bump;
+ * the server dedupes one vote per voter (signed-in or anonymous cookie).
  */
 
 import { CaretUp, Check } from "@phosphor-icons/react";
+import Image from "next/image";
 import { useState, useTransition } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { upvoteCategory } from "@/lib/category-requests/actions";
@@ -15,12 +18,15 @@ export function CategoryVoteCard({
   slug,
   nameEn,
   descriptionEn,
+  heroUrl,
   votes,
   voted,
 }: {
   slug: string;
   nameEn: string;
   descriptionEn: string | null;
+  /** Resolved category photo (categoryHero) — falls back to a monogram plate. */
+  heroUrl: string | null;
   votes: number;
   voted: boolean;
 }) {
@@ -43,35 +49,68 @@ export function CategoryVoteCard({
   }
 
   return (
-    <div className="border-mist bg-paper rounded-card flex items-center gap-4 border p-4 md:p-5">
-      <button
-        type="button"
-        onClick={vote}
-        disabled={hasVoted || pending}
-        aria-pressed={hasVoted}
-        aria-label={hasVoted ? `Voted for ${nameEn}` : `Upvote ${nameEn}`}
-        className={`flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-card border py-2 transition-colors ${
-          hasVoted
-            ? "border-sage/50 bg-sage-l/30 text-sage cursor-default"
-            : "border-mist text-ink hover:border-ink hover:bg-bone-d"
-        } ${pending ? "opacity-60" : ""}`}
-      >
-        {hasVoted ? (
-          <Check size={18} weight="bold" aria-hidden />
+    <button
+      type="button"
+      onClick={vote}
+      disabled={pending}
+      aria-pressed={hasVoted}
+      aria-label={hasVoted ? `Voted for ${nameEn}` : `Upvote ${nameEn}`}
+      className={`group bg-paper rounded-card flex h-full w-full flex-col overflow-hidden border text-start transition-colors ${
+        hasVoted ? "border-sage/60" : "border-mist hover:border-ink"
+      } ${pending ? "opacity-60" : ""}`}
+    >
+      <div className="bg-bone-d relative aspect-[4/3] w-full overflow-hidden">
+        {heroUrl ? (
+          <Image
+            src={heroUrl}
+            alt={nameEn}
+            fill
+            sizes="(min-width: 1024px) 25vw, 50vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+          />
         ) : (
-          <CaretUp size={18} weight="bold" aria-hidden />
+          <span
+            aria-hidden
+            className="font-serif text-ink/15 absolute inset-0 flex items-center justify-center text-[48px] leading-none"
+          >
+            {nameEn.charAt(0).toUpperCase()}
+          </span>
         )}
-        <span className="font-mono text-body-sm tabular-nums">{count}</span>
-      </button>
+        <span
+          className={`absolute end-2 top-2 inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-caption font-medium tabular-nums backdrop-blur-sm ${
+            hasVoted ? "bg-sage text-paper" : "bg-paper/85 text-ink"
+          }`}
+        >
+          <CaretUp size={12} weight="bold" aria-hidden />
+          {count}
+        </span>
+      </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="flex flex-1 flex-col p-4">
         <p className="font-serif text-h4 text-ink leading-snug">{nameEn}</p>
         {descriptionEn && (
-          <p className="text-body-sm text-stone mt-0.5 line-clamp-2 leading-relaxed">
+          <p className="text-body-sm text-stone mt-1 line-clamp-2 leading-relaxed">
             {descriptionEn}
           </p>
         )}
+        <span
+          className={`text-body-sm mt-auto inline-flex items-center gap-1.5 pt-3 font-medium ${
+            hasVoted ? "text-sage" : "text-ink group-hover:text-madder transition-colors"
+          }`}
+        >
+          {hasVoted ? (
+            <>
+              <Check size={16} weight="bold" aria-hidden />
+              Requested — thank you
+            </>
+          ) : (
+            <>
+              <CaretUp size={16} weight="bold" aria-hidden />
+              {pending ? "Counting your vote…" : "Upvote this craft"}
+            </>
+          )}
+        </span>
       </div>
-    </div>
+    </button>
   );
 }
