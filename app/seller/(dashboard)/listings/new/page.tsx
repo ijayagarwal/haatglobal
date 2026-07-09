@@ -1,50 +1,72 @@
-import { PencilSimple, Sparkle, UploadSimple } from "@phosphor-icons/react/dist/ssr";
+import { PencilSimple, Sparkle, UploadSimple, Wrench } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
+import { MethodSubmitButton } from "@/components/seller/MethodSubmitButton";
 import { requireSeller } from "@/lib/auth/session";
 import {
   chooseDetailedListingMethod,
   chooseQuickListingMethod,
 } from "@/lib/seller/listing-actions";
+import { AI_LISTING_UNDER_MAINTENANCE } from "@/lib/seller/listing-maintenance";
 
 export const metadata = { title: "Add a product" };
 
 /**
  * Method choice — Spec §7.3.
  *
- * Two cards, Quick selected visually as the default. Each is its own
- * <form> so the chosen Server Action runs as a real navigation (which
- * is what we want — creating the draft + bouncing into the flow is a
- * single intentional step).
+ * Two cards; each live card is its own <form> so the chosen Server Action
+ * runs as a real navigation (creating the draft + bouncing into the flow is
+ * a single intentional step). While the AI Listing Creator is under
+ * maintenance (lib/seller/listing-maintenance.ts) its card renders as a
+ * static notice and the manual editor takes the recommended slot.
  */
 export default async function NewListingPage() {
   await requireSeller("/seller/listings/new");
+  const aiDown = AI_LISTING_UNDER_MAINTENANCE;
   return (
     <div className="max-w-3xl">
       <p className="text-label text-stone mb-2 uppercase tracking-[2px]">New product</p>
       <h1 className="font-serif text-h1 mb-3">How would you like to add it?</h1>
       <p className="text-body text-stone mb-10">
-        The AI Listing Creator turns a few photos and a sentence into an export-ready listing. It's
-        the fastest route. If you'd rather write everything yourself, the detailed editor is always
-        one click away.
+        {aiDown
+          ? "The manual editor gives you full control over every field — photos, copy, price, and shipping details. The AI Listing Creator returns soon."
+          : "The AI Listing Creator turns a few photos and a sentence into an export-ready listing. It's the fastest route. If you'd rather write everything yourself, the detailed editor is always one click away."}
       </p>
 
       <div className="grid gap-5 md:grid-cols-2">
         <MethodCard
-          recommended
-          icon={<Sparkle size={28} weight="light" />}
-          title="Quick — AI-assisted"
-          body="Upload photos, type a sentence, pick a category. Our AI writes the title, description, HS code, and price band. Review and publish."
-          actionLabel="Use the AI Listing Creator"
-          action={chooseQuickListingMethod}
-        />
-        <MethodCard
+          recommended={aiDown}
           icon={<PencilSimple size={28} weight="light" />}
           title="Detailed — manual"
           body="Fill every field yourself. Better when you have very specific copy in mind or want full control from the start."
           actionLabel="Open the manual editor"
           action={chooseDetailedListingMethod}
         />
+        {aiDown ? (
+          <div className="border-mist bg-bone-d/60 rounded-card flex flex-col gap-4 border border-dashed p-6">
+            <div className="flex items-center justify-between">
+              <span className="text-stone">
+                <Wrench size={28} weight="light" />
+              </span>
+              <span className="text-caption text-stone uppercase tracking-[1.5px]">
+                Under maintenance
+              </span>
+            </div>
+            <h2 className="font-serif text-h3 text-stone">Quick — AI-assisted</h2>
+            <p className="text-body-sm text-stone flex-1 leading-relaxed">
+              We're upgrading the AI Listing Creator to a new engine. It'll be back soon — we'll let
+              you know the moment it's ready. Until then, the manual editor has everything you need.
+            </p>
+          </div>
+        ) : (
+          <MethodCard
+            recommended
+            icon={<Sparkle size={28} weight="light" />}
+            title="Quick — AI-assisted"
+            body="Upload photos, type a sentence, pick a category. Our AI writes the title, description, HS code, and price band. Review and publish."
+            actionLabel="Use the AI Listing Creator"
+            action={chooseQuickListingMethod}
+          />
+        )}
       </div>
 
       {/* Bulk — power-user path for sellers bringing a whole catalogue. A
@@ -104,9 +126,7 @@ function MethodCard({
       </div>
       <h2 className="font-serif text-h3 text-ink">{title}</h2>
       <p className="text-body-sm text-stone leading-relaxed flex-1">{body}</p>
-      <Button type="submit" variant={recommended ? "primary-ink" : "secondary"} size="md">
-        {actionLabel}
-      </Button>
+      <MethodSubmitButton label={actionLabel} variant={recommended ? "primary-ink" : "secondary"} />
     </form>
   );
 }

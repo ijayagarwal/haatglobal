@@ -23,6 +23,7 @@ import {
   saveProductCategory,
   suggestProductCategory,
 } from "@/lib/seller/listing-actions";
+import { AI_LISTING_UNDER_MAINTENANCE } from "@/lib/seller/listing-maintenance";
 import { CUSTOM_CATEGORY_SLUG } from "@/lib/seller/listing-schemas";
 
 const initial: ListingActionState = { ok: false };
@@ -43,9 +44,13 @@ export function CategoryStepForm({
 }) {
   const [state, setState] = useState<ListingActionState>(initial);
   const [pending, startTransition] = useTransition();
-  const [suggesting, setSuggesting] = useState(initialSuggestion === null);
+  // While the AI is under maintenance, never fire the suggestion call — the
+  // seller just gets the plain picker with no banner.
+  const [suggesting, setSuggesting] = useState<boolean>(
+    initialSuggestion === null && !AI_LISTING_UNDER_MAINTENANCE,
+  );
   const [suggestion, setSuggestion] = useState<CategorySuggestionResult | null>(initialSuggestion);
-  const requested = useRef(initialSuggestion !== null);
+  const requested = useRef(initialSuggestion !== null || AI_LISTING_UNDER_MAINTENANCE);
   // "Other" reveals a free-text field. Default on when the draft already
   // has a custom name and no curated category.
   const [isOther, setIsOther] = useState(Boolean(defaultCustomCategory) && !defaultSlug);

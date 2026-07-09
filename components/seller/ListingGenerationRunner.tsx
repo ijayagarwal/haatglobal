@@ -8,6 +8,7 @@
  * just overwrites the previous draft.
  */
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { RangoliLoader } from "@/components/brand/RangoliLoader";
@@ -74,6 +75,14 @@ export function ListingGenerationRunner({
         <Button type="button" size="lg" onClick={trigger}>
           Try again
         </Button>
+        {/* Escape hatch — the AI is optional. Photos, notes, and category are
+            already saved on the draft, so the manual editor can finish it. */}
+        <Link
+          href={`${reviewHref}?flow=manual`}
+          className="text-body-sm text-ink underline underline-offset-4 hover:text-madder"
+        >
+          Or finish it yourself in the manual editor
+        </Link>
       </div>
     );
   }

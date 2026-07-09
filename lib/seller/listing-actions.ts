@@ -25,6 +25,7 @@ import { buildCategorySuggestionSchema } from "@/lib/ai/schemas/category-suggest
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { AI_LISTING_UNDER_MAINTENANCE } from "./listing-maintenance";
 import { CUSTOM_CATEGORY_SLUG, saveCategorySchema, saveDescriptionSchema } from "./listing-schemas";
 import { createDraftProduct } from "./product-actions";
 
@@ -57,6 +58,11 @@ async function loadOwnedProduct(productId: string) {
 export async function chooseQuickListingMethod(): Promise<void> {
   const result = await createDraftProduct();
   if (!result.ok) throw new Error(result.message);
+  // While the AI is down, a stale tab posting this action still gets a
+  // working flow — the manual editor — instead of a dead generate step.
+  if (AI_LISTING_UNDER_MAINTENANCE) {
+    redirect(`/seller/listings/new/quick/${result.productId}/review?flow=manual`);
+  }
   redirect(`/seller/listings/new/quick/${result.productId}/photos`);
 }
 
