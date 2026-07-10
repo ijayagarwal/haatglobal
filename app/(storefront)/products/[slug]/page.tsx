@@ -270,8 +270,10 @@ export default async function PublicProductPage({
 
   // The ONE list price — identical to what the product card showed. The
   // landed quote is now only the "estimate your delivered total" drawer;
-  // shipping/duty/tax get itemised on top at checkout.
-  const formattedListPrice = formatListPrice(product.basePriceInr ?? 0, buyerCurrency);
+  // shipping/duty/tax get itemised on top at checkout. Legacy rows with
+  // no price render an em dash, never a formatted zero.
+  const formattedListPrice =
+    product.basePriceInr !== null ? formatListPrice(product.basePriceInr, buyerCurrency) : "—";
   const shippingFrom = formatShippingFrom(buyerCurrency);
 
   const trail = [
@@ -421,6 +423,20 @@ export default async function PublicProductPage({
             />
           )}
 
+          {/* Desktop path to the description while the buy box is pinned.
+              Lives up here (not below the delivery card) so it's never
+              clipped on short laptop viewports when variants stretch the
+              column. */}
+          {product.descriptionEn && (
+            <a
+              href="#description"
+              className="text-body-sm text-ink mt-4 hidden items-center gap-1.5 underline-offset-4 hover:underline md:inline-flex"
+            >
+              Read about this piece
+              <CaretDown size={12} weight="bold" aria-hidden />
+            </a>
+          )}
+
           <div id="buy-actions" className="mt-8">
             <BuyActions
               snapshot={{
@@ -458,21 +474,12 @@ export default async function PublicProductPage({
 
           {/* Mobile keeps the description in reading order right here; on
               desktop it moves to the full-width section below the grid so
-              the sticky buy box stays shorter than the viewport. The
-              anchor link keeps it one click away while pinned. */}
+              the sticky buy box stays shorter than the viewport (the
+              anchor link next to the price is the desktop path). */}
           {product.descriptionEn && (
-            <>
-              <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line break-words md:hidden">
-                {product.descriptionEn}
-              </p>
-              <a
-                href="#description"
-                className="text-body-sm text-ink mt-6 hidden items-center gap-1.5 underline-offset-4 hover:underline md:inline-flex"
-              >
-                Read about this piece
-                <CaretDown size={12} weight="bold" aria-hidden />
-              </a>
-            </>
+            <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line break-words md:hidden">
+              {product.descriptionEn}
+            </p>
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -487,7 +494,9 @@ export default async function PublicProductPage({
       {product.descriptionEn && (
         <section
           id="description"
-          className="border-mist mt-16 hidden max-w-3xl border-t pt-10 md:block"
+          // scroll-mt clears the sticky 64px BuyerNav so the anchor jump
+          // lands with the heading visible, not tucked under the nav.
+          className="border-mist mt-16 hidden max-w-3xl scroll-mt-24 border-t pt-10 md:block"
         >
           <h2 className="text-label text-stone mb-4 uppercase tracking-[2px]">About this piece</h2>
           <p className="text-body text-ink leading-relaxed whitespace-pre-line break-words">

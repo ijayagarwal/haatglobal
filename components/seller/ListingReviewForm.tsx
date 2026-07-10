@@ -146,7 +146,8 @@ export function ListingReviewForm({
               {formatCurrency(priceInr, "INR", { hideDecimals: true })}
             </p>
             <p className="text-caption text-stone mt-1">
-              Buyers see shipping + duties already included on the storefront.
+              Buyers see this converted to their currency; shipping + duties are itemised at their
+              checkout.
             </p>
           </div>
         </div>

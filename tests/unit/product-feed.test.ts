@@ -30,9 +30,19 @@ describe("buildGoogleMerchantXml", () => {
     expect(xml).toContain("<g:availability>in_stock</g:availability>");
     expect(xml).toContain("<g:condition>new</g:condition>");
     expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
+  });
+
+  it("declares the real US shipping cost when provided — never a 0.00 teaser", () => {
+    const xml = buildGoogleMerchantXml([{ ...item, shippingUsMajor: 11.87 }]);
     expect(xml).toContain("<g:country>US</g:country>");
-    // shipping included in the price → 0 shipping
-    expect(xml).toContain("<g:price>0.00 USD</g:price>");
+    expect(xml).toContain("<g:price>11.87 USD</g:price>");
+    expect(xml).not.toContain("0.00 USD");
+  });
+
+  it("omits g:shipping entirely when no shipping cost is known", () => {
+    const xml = buildGoogleMerchantXml([item]);
+    expect(xml).not.toContain("<g:shipping>");
+    expect(xml).not.toContain("0.00 USD");
   });
 
   it("formats price to two decimals", () => {

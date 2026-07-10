@@ -41,15 +41,16 @@ export const HELP_ARTICLES: HelpArticle[] = [
   // ---- Buying ----
   {
     slug: "what-does-shipping-included-mean",
-    title: "What does 'shipping & duties included' mean?",
+    title: "How does haat pricing work?",
     category: "buying",
-    tags: ["pricing", "duties", "ddp", "customs"],
-    summary: "Every haat price is the final number — no extra duties or shipping at delivery.",
-    body: `Every price you see on haat already includes the shipping cost to your address and any import duties or taxes the destination country charges.
+    tags: ["pricing", "duties", "ddp", "customs", "shipping"],
+    summary:
+      "The price on the product is the item price. Shipping, duties, and taxes are itemised at checkout, so the total you approve is the total you pay.",
+    body: `The price you see while browsing is the item's price — it stays the same from the listing to the product page to your cart.
 
-The carrier delivers the package to your door. You do not need to pay anything extra to release it from customs.
+At checkout we add and itemise the rest: shipping (starting from ₹250), plus any import duties and taxes your destination charges. You see the full delivered total, line by line, before you pay — and that total is final.
 
-This is called DDP (Delivered Duty Paid) shipping. It is the only checkout option we offer because we believe surprise fees at delivery are the single worst thing about cross-border purchases.`,
+For supported destinations we ship DDP (Delivered Duty Paid): duties are collected in your checkout total and the carrier delivers to your door with nothing left to pay. Where we can't deliver duty-paid, the product page says so, and duties may be collected at delivery instead.`,
   },
   {
     slug: "how-do-i-track-my-order",
@@ -70,8 +71,8 @@ If a step looks stuck for more than 5 days, write to support — sometimes carri
     category: "buying",
     tags: ["countries", "international", "shipping"],
     summary:
-      "haat ships to 75+ countries. The destination picker on every product page tells you instantly.",
-    body: `Open any product page and pick your destination country from the dropdown next to the price. If we ship there, the price recalculates with the right landed cost. If we don't, the page says so clearly.
+      "haat ships to 75+ countries. The product page estimates your delivered total for your detected destination.",
+    body: `Every product page shows an "Estimate your delivered total" breakdown for your destination — item, shipping, duties, and taxes. If we can't serve your country yet, the page says so clearly.
 
 Most buyers in the US, UK, EU, UAE, Singapore, Canada, Australia, and Japan have full coverage. Some smaller markets (parts of West Africa, Central Asia) are restricted by carrier coverage. Reach out and we can usually arrange a quote.`,
   },

@@ -117,7 +117,7 @@ export function organizationJsonLd(): JsonLd {
     url: siteInfo.url,
     logo: `${siteInfo.url}/apple-icon`,
     description:
-      "A premium global marketplace for products made in India. Every seller verified, every price all-inclusive, every story honest.",
+      "A premium global marketplace for products made in India. Every seller verified, every price clear, every story honest.",
     sameAs,
     contactPoint: {
       "@type": "ContactPoint",

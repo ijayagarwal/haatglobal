@@ -28,8 +28,9 @@ export function WelcomeBuyer({ name, shopUrl = siteInfo.url }: WelcomeBuyerProps
         heritage homeware, spices, and craft, sent anywhere in the world.
       </Text>
       <Text style={{ fontSize: "16px", lineHeight: "1.65", color: emailStyles.INK }}>
-        One promise as you browse: the price you see is the price you pay. Shipping and duties are
-        already included. No surprises at your door.
+        One promise as you browse: prices are clear and honest. Shipping starts from ₹250, and your
+        full delivered total — shipping, duties, taxes — is itemised before you pay. No surprises at
+        your door.
       </Text>
       <Button
         href={shopUrl}

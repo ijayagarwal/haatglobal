@@ -37,6 +37,7 @@ import { type CartItem, useCart } from "@/lib/cart/store";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
+import { formatShippingFrom } from "@/lib/pricing/display-price";
 
 export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
   const drawerOpen = useCart((s) => s.drawerOpen);
@@ -68,8 +69,9 @@ export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
         <SheetBody>
           {items.length === 0 ? (
             <p className="text-body text-stone py-6 leading-relaxed">
-              Your cart is waiting to be filled. Wander the categories — shipping starts from ₹250,
-              and you'll see the full delivered total before you pay.
+              Your cart is waiting to be filled. Wander the categories — shipping starts from{" "}
+              {formatShippingFrom(currency)}, and you'll see the full delivered total before you
+              pay.
             </p>
           ) : (
             <ul className="flex flex-col gap-5">

@@ -2,6 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
+import { quoteMockRate } from "@/lib/integrations/logistics/mock";
 import { buildGoogleMerchantXml, type ProductFeedItem } from "@/lib/seo/product-feed";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -28,6 +29,7 @@ export async function GET() {
       titleEn: products.titleEn,
       descriptionEn: products.descriptionEn,
       basePriceInr: products.basePriceInr,
+      weightG: products.weightG,
       madeToOrder: products.madeToOrder,
       stockQty: products.stockQty,
       sellerBusinessName: sellers.businessName,
@@ -58,6 +60,24 @@ export async function GET() {
     const availability =
       !r.madeToOrder && r.stockQty !== null && r.stockQty <= 0 ? "out_of_stock" : "in_stock";
 
+    // Real per-item US shipping from the same rate table checkout uses —
+    // Merchant Center verifies advertised shipping against checkout, so a
+    // 0.00 teaser would be a misrepresentation violation. No weight on
+    // file → omit the attribute (account-level settings apply).
+    let shippingUsMajor: number | undefined;
+    if (r.weightG && r.weightG > 0) {
+      const rate = quoteMockRate({
+        fromCountry: "IN",
+        toCountry: "US",
+        weightG: r.weightG,
+        declaredValueInrMinor: r.basePriceInr,
+      });
+      if (rate.ok) {
+        shippingUsMajor =
+          convertInrMinor(rate.rate.amountInrMinor, "USD", staticFxSnapshot()) / 100;
+      }
+    }
+
     items.push({
       id: r.id,
       title: r.titleEn,
@@ -69,6 +89,7 @@ export async function GET() {
       brand: r.sellerBusinessName ?? siteInfo.brandName,
       availability,
       productType: r.categoryName ?? undefined,
+      shippingUsMajor,
     });
   }
 

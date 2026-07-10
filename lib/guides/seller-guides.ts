@@ -51,7 +51,7 @@ export const SELLER_GUIDES: Guide[] = [
       { kind: "h2", text: "Where haat fits" },
       {
         kind: "p",
-        text: "haat is a premium global marketplace for products made in India, built export-first. Every seller is verified, prices buyers see are all-inclusive (shipping and duties computed up front, no nasty surprise at customs), and payment is held in escrow until delivery. If your craft is your strength and customs paperwork is not, that's the trade it's designed for. [Become a seller](/sell) or read [how to export handmade products from India](/guides/how-to-export-handmade-products-from-india).",
+        text: "haat is a premium global marketplace for products made in India, built export-first. Every seller is verified, buyers see clear prices with shipping and duties itemised before payment (no nasty surprise at customs), and payment is held in escrow until delivery. If your craft is your strength and customs paperwork is not, that's the trade it's designed for. [Become a seller](/sell) or read [how to export handmade products from India](/guides/how-to-export-handmade-products-from-india).",
       },
       { kind: "h2", text: "How to choose" },
       {
@@ -185,7 +185,7 @@ export const SELLER_GUIDES: Guide[] = [
       { kind: "h2", text: "Price in the true cost of distance" },
       {
         kind: "p",
-        text: "International shipping and duties are real costs. Either build them into your price or sell somewhere that quotes buyers an all-inclusive landed price. A buyer who is surprised by a customs bill at their door rarely buys again.",
+        text: "International shipping and duties are real costs. Either build them into your price or sell somewhere that shows buyers the full delivered total before payment. A buyer who is surprised by a customs bill at their door rarely buys again.",
       },
       { kind: "h2", text: "Earn trust you haven't met in person" },
       {
@@ -199,7 +199,7 @@ export const SELLER_GUIDES: Guide[] = [
       { kind: "h2", text: "Let a platform carry what you can't yet" },
       {
         kind: "p",
-        text: "Verification, currency conversion, duty calculation, and escrow are hard to build alone and exactly what an export-first marketplace exists to provide. haat verifies every seller and shows buyers an all-inclusive price, which shortens the trust gap for a name they've never seen. [See how it works](/sell).",
+        text: "Verification, currency conversion, duty calculation, and escrow are hard to build alone and exactly what an export-first marketplace exists to provide. haat verifies every seller and shows buyers the full delivered total before they pay, which shortens the trust gap for a name they've never seen. [See how it works](/sell).",
       },
     ],
     faqs: [
@@ -469,7 +469,7 @@ export const SELLER_GUIDES: Guide[] = [
       },
       {
         q: "How do I avoid duty surprises for my buyer?",
-        a: "Sell on a DDP basis where duties are computed and collected up front. haat shows buyers an all-inclusive landed price for exactly this reason.",
+        a: "Sell on a DDP basis where duties are computed and collected up front. haat itemises duties in the buyer's checkout total for exactly this reason.",
       },
     ],
     cta: {
@@ -519,7 +519,7 @@ export const SELLER_GUIDES: Guide[] = [
       { kind: "h2", text: "Decide who absorbs shipping and duty" },
       {
         kind: "p",
-        text: "You can show a lower item price and add shipping/duty at checkout, or fold everything into one all-inclusive number. Overseas buyers strongly prefer the second — no surprises at the door. See [the shipping guide](/guides/international-shipping-guide-for-indian-sellers) for DDP.",
+        text: "What overseas buyers hate is a surprise at the door. haat shows your item price and itemises shipping and duty before the buyer pays, so the delivered total is agreed up front. See [the shipping guide](/guides/international-shipping-guide-for-indian-sellers) for DDP.",
       },
       {
         kind: "note",
@@ -538,7 +538,7 @@ export const SELLER_GUIDES: Guide[] = [
     ],
     cta: {
       heading: "Price once, sell everywhere",
-      body: "haat shows each buyer a localised, all-inclusive price — shipping and duties already in — so your margin is protected.",
+      body: "haat shows each buyer your price in their currency, with shipping and duties itemised on top at checkout — so your margin is protected.",
       href: "/sell",
       label: "Sell on haat",
     },

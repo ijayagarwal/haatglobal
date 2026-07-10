@@ -100,7 +100,7 @@ export function regionIntro(slug: string, stateName: string): RegionIntro {
   return (
     REGION_INTROS[slug] ?? {
       heading: `Handicrafts from ${stateName}`,
-      blurb: `Handmade pieces from verified makers in ${stateName}, India — each with an all-inclusive price to your door.`,
+      blurb: `Handmade pieces from verified makers in ${stateName}, India — priced clearly, shipped to your door.`,
     }
   );
 }

@@ -2,16 +2,17 @@
  * Google Merchant Center product feed (RSS 2.0 + the g: namespace).
  *
  * Pure string builder so it's testable without the DB. The route
- * (app/feeds/google-merchant.xml) loads published products, computes the
- * SAME landed cost the product page shows (so feed price == page price ==
- * checkout price — the thing Merchant Center checks), and hands the items
- * here to format.
+ * (app/feeds/google-merchant.xml) loads published products, uses the SAME
+ * list-price formula the product page shows (so feed price == page price —
+ * the thing Merchant Center checks), and hands the items here to format.
  *
  * Target market: US / USD. Google crawls from the US, so the product page
- * it renders is the US landed price in USD (currency now localises by
- * location) — which is exactly what each item carries. Shipping + duties
- * are already inside the price, so g:shipping is 0 (nothing extra at
- * delivery). Handmade pieces have no GTIN/MPN, so identifier_exists = no.
+ * it renders is the USD list price (currency localises by location) —
+ * which is exactly what each item carries. Shipping is itemised at
+ * checkout, so each item declares its real US shipping cost via
+ * g:shipping (never 0 — a free-shipping claim checkout contradicts is a
+ * misrepresentation violation). Handmade pieces have no GTIN/MPN, so
+ * identifier_exists = no.
  */
 
 import { siteInfo } from "@/lib/site-info";
@@ -33,6 +34,11 @@ export type ProductFeedItem = {
   availability: "in_stock" | "out_of_stock" | "preorder";
   /** Free-text category path (our category name). */
   productType?: string;
+  /**
+   * US shipping cost in MAJOR units. Omitted when the product has no
+   * weight on file — those items rely on account-level shipping settings.
+   */
+  shippingUsMajor?: number;
 };
 
 function escapeXml(value: string): string {
@@ -62,6 +68,13 @@ function itemXml(item: ProductFeedItem): string {
   const productType = item.productType
     ? `\n      <g:product_type>${escapeXml(truncate(item.productType, 750))}</g:product_type>`
     : "";
+  const shipping =
+    item.shippingUsMajor !== undefined
+      ? `\n      <g:shipping>
+        <g:country>US</g:country>
+        <g:price>${item.shippingUsMajor.toFixed(2)} ${item.currency}</g:price>
+      </g:shipping>`
+      : "";
   return `    <item>
       <g:id>${escapeXml(item.id)}</g:id>
       <g:title>${escapeXml(truncate(item.title, 150))}</g:title>
@@ -72,11 +85,7 @@ function itemXml(item: ProductFeedItem): string {
       <g:price>${price}</g:price>
       <g:condition>new</g:condition>
       <g:brand>${escapeXml(truncate(item.brand, 70))}</g:brand>
-      <g:identifier_exists>no</g:identifier_exists>
-      <g:shipping>
-        <g:country>US</g:country>
-        <g:price>0.00 ${item.currency}</g:price>
-      </g:shipping>${productType}
+      <g:identifier_exists>no</g:identifier_exists>${shipping}${productType}
     </item>`;
 }
 
@@ -87,7 +96,7 @@ export function buildGoogleMerchantXml(items: ProductFeedItem[]): string {
   <channel>
     <title>${escapeXml(siteInfo.brandName)} — products</title>
     <link>${siteInfo.url}</link>
-    <description>Made-in-India products from verified sellers, all-inclusive to your door.</description>
+    <description>Made-in-India products from verified sellers — clear prices, shipped to your door.</description>
 ${body}
   </channel>
 </rss>

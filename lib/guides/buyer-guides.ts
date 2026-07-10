@@ -33,13 +33,13 @@ export const BUYER_GUIDES: Guide[] = [
           "A named maker and a place — not just a brand name.",
           "Specific materials and method, and honest notes on natural variation.",
           "A verified Geographical Indication (GI) mark where the craft has one — see [what a GI tag means for buyers](/guides/what-does-gi-tag-mean-for-buyers).",
-          "A clear, all-inclusive price (shipping and duties shown up front), so the maker isn't being squeezed to hit a headline number.",
+          "A clear, honest price with shipping and duties itemised before you pay, so the maker isn't being squeezed to hit a headline number.",
         ],
       },
       { kind: "h2", text: "Buy where origin is verified" },
       {
         kind: "p",
-        text: "The surest route is a marketplace that verifies its sellers and the origin of what they sell. haat lists only verified makers in India, shows an all-inclusive landed price, and verifies GI claims against the official registry. [Browse by craft](/c) or explore [the curated collections](/collections).",
+        text: "The surest route is a marketplace that verifies its sellers and the origin of what they sell. haat lists only verified makers in India, shows clear prices with the full delivered total itemised before payment, and verifies GI claims against the official registry. [Browse by craft](/c) or explore [the curated collections](/collections).",
       },
     ],
     faqs: [
@@ -49,7 +49,7 @@ export const BUYER_GUIDES: Guide[] = [
       },
       {
         q: "Will I be charged extra at delivery?",
-        a: "On a duties-inclusive marketplace like haat, the price you see includes shipping and import duties, so there's nothing extra to pay when it arrives.",
+        a: "On haat your checkout total itemises shipping and import duties up front — for DDP destinations the parcel arrives with nothing extra to pay.",
       },
       {
         q: "Is buying direct better for the maker?",
@@ -58,7 +58,7 @@ export const BUYER_GUIDES: Guide[] = [
     ],
     cta: {
       heading: "Browse verified makers",
-      body: "Every piece on haat comes from a verified maker in India, at an all-inclusive price. Explore the catalogue.",
+      body: "Every piece on haat comes from a verified maker in India, priced clearly. Explore the catalogue.",
       href: "/c",
       label: "Browse haat",
     },
@@ -178,7 +178,7 @@ export const BUYER_GUIDES: Guide[] = [
     ],
     cta: {
       heading: "Find your textile",
-      body: "Explore handwoven pieces from verified weavers across India, priced all-inclusive to your door.",
+      body: "Explore handwoven pieces from verified weavers across India, priced clearly and shipped to your door.",
       href: "/c",
       label: "Browse textiles",
     },
@@ -293,7 +293,7 @@ export const BUYER_GUIDES: Guide[] = [
       { kind: "h2", text: "How to avoid surprises" },
       {
         kind: "p",
-        text: "Buy where the price is all-inclusive. haat computes the landed cost — shipping plus duties — for your destination and shows it up front, so nothing extra is owed when the parcel arrives.",
+        text: "Buy where the delivered total is shown before you pay. haat estimates the landed cost — shipping plus duties — on the product page and itemises it at checkout, so nothing extra is owed when the parcel arrives.",
       },
     ],
     faqs: [
@@ -303,12 +303,12 @@ export const BUYER_GUIDES: Guide[] = [
       },
       {
         q: "How do I know if a price includes duties?",
-        a: "Look for an explicit 'all-inclusive' or 'duties included' price, or a landed-cost breakdown at checkout. haat shows duties in the price for supported destinations.",
+        a: "Look for a landed-cost breakdown before payment. haat itemises shipping, duties, and taxes at checkout for supported destinations.",
       },
     ],
     cta: {
       heading: "One price, to your door",
-      body: "haat shows an all-inclusive landed price — shipping and duties included — for 75+ countries. No surprises.",
+      body: "haat itemises the full delivered total — shipping, duties, taxes — before you pay, for 75+ countries. No surprises.",
       href: "/c",
       label: "Browse haat",
     },
@@ -470,13 +470,13 @@ export const BUYER_GUIDES: Guide[] = [
       { kind: "h2", text: "Sending a gift abroad without surprises" },
       {
         kind: "p",
-        text: "Choose a seller who ships with duties included, so your recipient never gets a customs bill for a gift. haat's prices are all-inclusive to the door — read [how import duties work](/guides/understanding-import-duties-buying-from-india) for the why.",
+        text: "Choose a seller who ships duty-paid, so your recipient never gets a customs bill for a gift. On haat, duties for DDP destinations are collected in your checkout total — read [how import duties work](/guides/understanding-import-duties-buying-from-india) for the why.",
       },
     ],
     faqs: [
       {
         q: "Will my gift recipient have to pay anything on delivery?",
-        a: "Not if you buy on a duties-inclusive basis. haat shows an all-inclusive landed price, so the gift arrives with nothing left to pay.",
+        a: "Not for DDP destinations — haat collects duties in your checkout total, so the gift arrives with nothing left to pay.",
       },
       {
         q: "Can I include a personal note or gift packaging?",
@@ -485,7 +485,7 @@ export const BUYER_GUIDES: Guide[] = [
     ],
     cta: {
       heading: "Find a gift with a story",
-      body: "Browse handmade pieces from verified Indian makers, delivered all-inclusive to 75+ countries.",
+      body: "Browse handmade pieces from verified Indian makers, shipped to 75+ countries with the full cost shown before you pay.",
       href: "/collections",
       label: "Explore collections",
     },
