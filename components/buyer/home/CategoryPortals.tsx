@@ -4,6 +4,8 @@ import Link from "next/link";
 import { categoryHero } from "@/lib/buyer/category-images";
 import { db } from "@/lib/db/client";
 import { categories } from "@/lib/db/schema";
+import { resolveCurrency } from "@/lib/preferences/currency";
+import { formatShippingFrom } from "@/lib/pricing/display-price";
 
 /**
  * Category portals — Design System v2 §09 B-01 section 2.
@@ -48,16 +50,20 @@ const PORTALS = [
 ] as const;
 
 export async function CategoryPortals() {
-  const rows = await db
-    .select({ slug: categories.slug, heroImage: categories.heroImage })
-    .from(categories)
-    .where(
-      inArray(
-        categories.slug,
-        PORTALS.map((p) => p.slug),
+  const [rows, currency] = await Promise.all([
+    db
+      .select({ slug: categories.slug, heroImage: categories.heroImage })
+      .from(categories)
+      .where(
+        inArray(
+          categories.slug,
+          PORTALS.map((p) => p.slug),
+        ),
       ),
-    );
+    resolveCurrency(),
+  ]);
   const heroBySlug = new Map(rows.map((r) => [r.slug, r.heroImage]));
+  const shippingFrom = formatShippingFrom(currency);
 
   return (
     <section className="mx-auto max-w-[1280px] px-6 py-16 md:px-8 md:py-20">
@@ -67,8 +73,8 @@ export async function CategoryPortals() {
             Made in India, made for the world.
           </h2>
           <p className="text-body text-stone max-w-xl">
-            Start with a craft. Every piece is verifiably Indian, sent with shipping and duties
-            already in the price.
+            Start with a craft. Every piece is verifiably Indian — clear prices, shipping from{" "}
+            {shippingFrom}.
           </p>
         </div>
         <Link

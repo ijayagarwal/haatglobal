@@ -1,33 +1,34 @@
 import { PriceBlock } from "@/components/brand/PriceBlock";
-import { formatCurrency } from "@/lib/i18n/format";
 import type { LandedCostMiss } from "@/lib/pricing/landed-cost";
 
 /**
- * <PriceMiss /> — fallback when the landed-cost engine can't quote.
+ * <PriceMiss /> — fallback when the landed-cost engine can't estimate a
+ * delivered total (missing weight/HS code, unsupported corridor).
  *
- * Renders the seller's INR list price unchanged with the amber "Duties may
- * apply at delivery" pill. A small italic note carries the reason in plain
- * English so the buyer understands why this listing doesn't have the
- * landed-cost promise on it today (e.g. seller hasn't filled in weight,
- * destination isn't one of our DDP corridors).
+ * The list price still renders exactly as the card showed it, with the
+ * shipping-from line; only the delivered-total estimate is missing. A
+ * small italic note carries the reason in plain English so the buyer
+ * understands why this listing doesn't have the estimate today.
  *
- * Honest UX: we never hide a half-quote behind a fake total. The "no
- * surprises" promise either holds or visibly doesn't.
+ * Honest UX: we never hide a half-quote behind a fake total.
  */
 export function PriceMiss({
-  basePriceInrMinor,
+  formattedListPrice,
+  shippingFrom,
   miss,
 }: {
-  basePriceInrMinor: number | null;
+  /** List price, pre-formatted in the buyer's currency (matches the card). */
+  formattedListPrice: string;
+  /** The ₹250 shipping floor, pre-formatted in the buyer's currency. */
+  shippingFrom: string;
   miss: LandedCostMiss;
 }) {
-  const formatted =
-    basePriceInrMinor !== null
-      ? formatCurrency(basePriceInrMinor, "INR", { fromMinor: true, hideDecimals: true })
-      : "—";
   return (
     <div className="flex flex-col gap-2">
-      <PriceBlock formattedPrice={formatted} size="lg" inclusive={false} />
+      <PriceBlock formattedPrice={formattedListPrice} size="lg" pill="duties" />
+      <p className="text-body-sm text-stone max-w-md">
+        Shipping at haat starts from {shippingFrom}.
+      </p>
       <p className="text-caption text-stone max-w-md italic">{miss.message}</p>
     </div>
   );

@@ -67,8 +67,8 @@ export default function SellerResourcesPage() {
           </li>
           <li>
             <span className="text-ink">Pricing the piece.</span> List the maker's price in INR.
-            Buyers see the all-inclusive landed cost in their currency; the platform absorbs the FX
-            variance and the customs paperwork.
+            Buyers see your price in their currency, with shipping, duties, and taxes itemised at
+            checkout; the platform absorbs the FX variance and the customs paperwork.
           </li>
         </ul>
       </section>

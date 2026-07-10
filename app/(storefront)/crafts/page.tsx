@@ -7,7 +7,7 @@ import { siteInfo } from "@/lib/site-info";
 
 const TITLE = "Indian crafts by region";
 const DESCRIPTION =
-  "Browse handmade Indian crafts by the maker's home state — Rajasthan, Kashmir, Tamil Nadu, Gujarat, Bengal and more. Verified makers, all-inclusive prices to your door.";
+  "Browse handmade Indian crafts by the maker's home state — Rajasthan, Kashmir, Tamil Nadu, Gujarat, Bengal and more. Verified makers, clear prices, shipped to your door.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -56,7 +56,7 @@ export default async function CraftsIndexPage() {
         </h1>
         <p className="text-stone text-[18px] leading-relaxed">
           Every craft tradition belongs to a place. Browse by the maker's home state — each piece
-          from a verified maker, priced all-inclusive to your door.
+          from a verified maker, priced clearly, shipped to your door.
         </p>
       </header>
 

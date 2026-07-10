@@ -37,9 +37,10 @@ export default function AboutPage() {
           intermediaries, opaque pricing, surprise duties at delivery, no story behind the object.
         </p>
         <p>
-          {siteInfo.brandName} is the path, rebuilt: every seller verified, every price
-          all-inclusive, every story told honestly. The buyer pays one number. The weaver gets paid
-          in INR, on time, while we handle the export back-office.
+          {siteInfo.brandName} is the path, rebuilt: every seller verified, every price honest,
+          every story told honestly. The buyer sees the full delivered total — item, shipping,
+          duties — before paying. The weaver gets paid in INR, on time, while we handle the export
+          back-office.
         </p>
 
         <h2>What we won't do</h2>

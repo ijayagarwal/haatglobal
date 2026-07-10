@@ -29,9 +29,10 @@ import {
   sellers,
   users,
 } from "@/lib/db/schema";
-import { formatCurrency } from "@/lib/i18n/format";
+import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { formatListPrice, formatShippingFrom } from "@/lib/pricing/display-price";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
 import {
   loadPublishedReviews,
@@ -266,15 +267,11 @@ export default async function PublicProductPage({
       : storyPublicUrl(workshopPortraitPath)
     : null;
 
-  // Mobile bottom bar always shows *a* price — landed total when we have a
-  // good quote, fall back to the INR list price otherwise.
-  const formattedMobileBarPrice =
-    landed?.ok === true
-      ? formatCurrency(landed.quote.totalMinor, landed.quote.currency, { fromMinor: true })
-      : formatCurrency(product.basePriceInr ?? 0, "INR", {
-          fromMinor: true,
-          hideDecimals: true,
-        });
+  // The ONE list price — identical to what the product card showed. The
+  // landed quote is now only the "estimate your delivered total" drawer;
+  // shipping/duty/tax get itemised on top at checkout.
+  const formattedListPrice = formatListPrice(product.basePriceInr ?? 0, buyerCurrency);
+  const shippingFrom = formatShippingFrom(buyerCurrency);
 
   const trail = [
     { label: "Home", href: "/" },
@@ -293,9 +290,11 @@ export default async function PublicProductPage({
   // breadcrumb payload drives the trail Google may render
   // instead of the URL.
   const canonical = `${siteInfo.url}/products/${product.slug}`;
+  // The offer price must equal the price visible on the page — the list
+  // price in the resolved currency (what Google's crawler sees too).
   const priceMajor =
-    landed?.ok === true ? landed.quote.totalMinor / 100 : (product.basePriceInr ?? 0) / 100;
-  const priceCurrency = landed?.ok === true ? landed.quote.currency : "INR";
+    convertInrMinor(product.basePriceInr ?? 0, buyerCurrency, staticFxSnapshot()) / 100;
+  const priceCurrency = buyerCurrency;
   const productLd = productJsonLd({
     name: product.titleEn,
     description:
@@ -388,17 +387,22 @@ export default async function PublicProductPage({
           </div>
 
           {landed?.ok ? (
-            <PriceWithBreakdown quote={landed.quote} />
+            <PriceWithBreakdown
+              quote={landed.quote}
+              formattedListPrice={formattedListPrice}
+              shippingFrom={shippingFrom}
+            />
           ) : (
             <PriceMiss
-              basePriceInrMinor={product.basePriceInr}
+              formattedListPrice={formattedListPrice}
+              shippingFrom={shippingFrom}
               miss={
                 landed?.ok === false
                   ? landed.miss
                   : {
                       reason: "unsupported_destination",
                       message:
-                        "We can't quote landed cost for your country yet — duties + taxes may apply at delivery.",
+                        "We can't estimate duties + taxes for your country yet — they may apply at delivery.",
                     }
               }
             />
@@ -501,7 +505,7 @@ export default async function PublicProductPage({
         productSlug={product.slug ?? ""}
         basePriceInr={product.basePriceInr}
         primaryPhotoUrl={primaryPhotoUrl}
-        formattedPrice={formattedMobileBarPrice}
+        formattedPrice={formattedListPrice}
         hasVariants={variants.length > 0}
         soldOut={productSoldOut}
       />

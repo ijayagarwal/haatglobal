@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
-import { calculateLandedCost } from "@/lib/pricing/landed-cost";
+import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { buildGoogleMerchantXml, type ProductFeedItem } from "@/lib/seo/product-feed";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -10,10 +10,10 @@ import { productPhotoPublicUrl } from "@/lib/storage/products";
  * /feeds/google-merchant.xml — Google Merchant Center product feed (US/USD).
  *
  * Submit this URL in Merchant Center as a scheduled-fetch feed. Each item's
- * price is the SAME US landed cost the product page shows Google's US
- * crawler (currency localises by location), so feed == page == checkout and
- * Merchant Center's price check passes. Products without a clean landed
- * quote (missing weight/HS) or an image are skipped so the feed stays
+ * price is the SAME USD list price the product page shows Google's US
+ * crawler (currency localises by location; shipping/duties itemise at
+ * checkout), so feed == page and Merchant Center's price check passes.
+ * Products without a price or an image are skipped so the feed stays
  * approval-clean. Cached hourly.
  */
 export const revalidate = 3600;
@@ -27,6 +27,7 @@ export async function GET() {
       slug: products.slug,
       titleEn: products.titleEn,
       descriptionEn: products.descriptionEn,
+      basePriceInr: products.basePriceInr,
       madeToOrder: products.madeToOrder,
       stockQty: products.stockQty,
       sellerBusinessName: sellers.businessName,
@@ -50,20 +51,9 @@ export async function GET() {
     const imageLink = r.mediaUrl ?? (r.mediaPath ? productPhotoPublicUrl(r.mediaPath) : null);
     if (!imageLink) continue; // image_link is required
 
-    // Same engine the product page uses → feed price matches the page.
-    // Guarded so a single product's pricing hiccup can't 500 the whole feed.
-    let landed: Awaited<ReturnType<typeof calculateLandedCost>>;
-    try {
-      landed = await calculateLandedCost({
-        productId: r.id,
-        qty: 1,
-        buyerCountry: "US",
-        buyerCurrency: "USD",
-      });
-    } catch {
-      continue;
-    }
-    if (!landed.ok) continue; // skip pieces we can't quote a clean price for
+    // Same formula the product page + card use for a US visitor → feed
+    // price matches the page (formatListPrice's conversion, unformatted).
+    if (r.basePriceInr === null || r.basePriceInr <= 0) continue; // price is required
 
     const availability =
       !r.madeToOrder && r.stockQty !== null && r.stockQty <= 0 ? "out_of_stock" : "in_stock";
@@ -74,7 +64,7 @@ export async function GET() {
       description: r.descriptionEn ?? r.titleEn,
       link: `${siteInfo.url}/products/${r.slug}`,
       imageLink,
-      priceMajor: landed.quote.totalMinor / 100,
+      priceMajor: convertInrMinor(r.basePriceInr, "USD", staticFxSnapshot()) / 100,
       currency: "USD",
       brand: r.sellerBusinessName ?? siteInfo.brandName,
       availability,

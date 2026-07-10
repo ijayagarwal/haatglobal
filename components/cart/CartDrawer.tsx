@@ -68,8 +68,8 @@ export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
         <SheetBody>
           {items.length === 0 ? (
             <p className="text-body text-stone py-6 leading-relaxed">
-              Your cart is waiting to be filled. Wander the categories — every piece is sent with
-              shipping and duties already in the price.
+              Your cart is waiting to be filled. Wander the categories — shipping starts from ₹250,
+              and you'll see the full delivered total before you pay.
             </p>
           ) : (
             <ul className="flex flex-col gap-5">

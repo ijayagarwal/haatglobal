@@ -112,7 +112,7 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
             </p>
             <p className="text-body-sm text-stone mt-4 max-w-prose">
               A premium global marketplace for products made in India — every seller verified, every
-              price all-inclusive, every story honest.
+              price clear, every story honest.
             </p>
             {SOCIAL_LINKS.length > 0 && (
               <div className="mt-6 flex items-center gap-2">

@@ -71,9 +71,9 @@ export default function ReturnsPage() {
 
       <h2>Duty refunds</h2>
       <p>
-        Where duties were paid as part of an all-inclusive price, the duty portion is refunded with
-        the item refund. Where duties were collected by the destination carrier, recovery may take
-        longer — we walk you through it.
+        Where duties were collected as part of your order total at checkout, the duty portion is
+        refunded with the item refund. Where duties were collected by the destination carrier,
+        recovery may take longer — we walk you through it.
       </p>
 
       <h2>How to start</h2>

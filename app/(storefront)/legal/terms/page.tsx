@@ -46,9 +46,10 @@ export default function TermsPage() {
 
       <h2>What you can buy</h2>
       <p>
-        Every product on {siteInfo.brandName} is made in India by a verified seller. We display a
-        single all-inclusive price for international shipping destinations — landed cost, no
-        surprises at delivery. Where we can't deliver duty-paid, we say so on the product page.
+        Every product on {siteInfo.brandName} is made in India by a verified seller. Product prices
+        are shown in your currency; shipping, import duties, and taxes are itemised at checkout so
+        the total you pay is the total you see — no surprises at delivery. Where we can't deliver
+        duty-paid, we say so on the product page.
       </p>
 
       <h2>Payments &amp; escrow</h2>

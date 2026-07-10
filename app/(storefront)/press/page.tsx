@@ -44,9 +44,8 @@ export default function PressPage() {
         <h2 className="font-serif text-h2 text-ink mb-4 leading-tight">In one line</h2>
         <p className="text-body text-stone leading-relaxed">
           <span className="text-ink">{siteInfo.brandName}</span> is a premium global marketplace for
-          products made in India — every seller verified, every price all-inclusive, every story
-          told honestly. Sellers are paid in INR, on schedule, while we handle the export
-          back-office.
+          products made in India — every seller verified, every price clear, every story told
+          honestly. Sellers are paid in INR, on schedule, while we handle the export back-office.
         </p>
       </section>
 
@@ -56,9 +55,10 @@ export default function PressPage() {
           Today, a buyer in San Francisco who wants a Banarasi shawl and a weaver in Varanasi who
           spent twelve weeks making one are separated by intermediaries, opaque pricing, surprise
           duties at delivery, and no story behind the object. {siteInfo.brandName} is rebuilding
-          that path — KYC-verified sellers, GI Tag stamps from the official Indian registry, an
-          all-inclusive landed-cost price, an AI Listing Creator that drafts a publish-ready listing
-          in under a minute, and escrow-protected payouts in INR to the maker's Indian bank.
+          that path — KYC-verified sellers, GI Tag stamps from the official Indian registry, clear
+          prices with the full delivered total itemised before payment, an AI Listing Creator that
+          drafts a publish-ready listing in under a minute, and escrow-protected payouts in INR to
+          the maker's Indian bank.
         </p>
       </section>
 

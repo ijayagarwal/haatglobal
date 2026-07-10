@@ -5,9 +5,8 @@ import { TierBadge } from "@/components/brand/TierBadge";
 import { QuickAddButton } from "@/components/buyer/product/QuickAddButton";
 import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import type { Product } from "@/lib/db/schema";
-import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
-import { formatCurrency } from "@/lib/i18n/format";
+import { formatListPrice } from "@/lib/pricing/display-price";
 
 /**
  * <ProductCard /> — editorial buyer-facing card for a published listing.
@@ -65,16 +64,11 @@ export function ProductCard({
   displayCurrency?: Currency;
 }) {
   const href = `/products/${item.slug}`;
-  // basePriceInr is paise (minor units). Convert to the buyer's currency
-  // at the static FX snapshot, then format — fromMinor divides by 100.
+  // basePriceInr is paise (minor units). formatListPrice is THE shared
+  // list-price formula — the product page headline uses the same one, so
+  // the number never changes between browse and detail.
   const price =
-    item.basePriceInr !== null
-      ? formatCurrency(
-          convertInrMinor(item.basePriceInr, displayCurrency, staticFxSnapshot()),
-          displayCurrency,
-          { fromMinor: true },
-        )
-      : null;
+    item.basePriceInr !== null ? formatListPrice(item.basePriceInr, displayCurrency) : null;
 
   const showBadgeStrip = item.sellerTier !== "new" || (item.giTagCertified && item.giTagRegion);
 

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: "%s · haat",
   },
   description:
-    "A premium global marketplace for products made in India. Every seller verified, every price all-inclusive, every story honest.",
+    "A premium global marketplace for products made in India. Every seller verified, every price clear, every story honest.",
   applicationName: "haat",
   authors: [{ name: siteInfo.brandName }],
   creator: siteInfo.brandName,

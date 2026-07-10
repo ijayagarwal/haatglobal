@@ -19,8 +19,8 @@ const PILLARS = [
   },
   {
     Icon: Tag,
-    title: "One price, all included",
-    body: "The number you see is the number you pay. Shipping, duties, and taxes are baked in. No surprises at your door.",
+    title: "Clear, honest pricing",
+    body: "The price you browse is the price on the piece — everywhere. Shipping starts from ₹250, and the full delivered total is itemised before you pay. No surprises at your door.",
   },
   {
     Icon: MapPin,

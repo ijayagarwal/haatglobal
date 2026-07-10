@@ -250,7 +250,7 @@ export function ListingReviewForm({
             </FieldHint>
           ) : (
             <FieldHint>
-              You'll see this in INR; buyers see the all-inclusive price in their currency.
+              You'll see this in INR; buyers see this price converted to their currency.
             </FieldHint>
           )}
           <FieldError message={state.fieldErrors?.basePriceInr} />

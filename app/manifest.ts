@@ -29,7 +29,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "haat — India's marketplace, to the world.",
     short_name: "haat",
     description:
-      "A premium global marketplace for products made in India. Every seller verified, every price all-inclusive, every story honest.",
+      "A premium global marketplace for products made in India. Every seller verified, every price clear, every story honest.",
     id: "/",
     start_url: "/",
     scope: "/",
