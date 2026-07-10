@@ -1,3 +1,4 @@
+import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -345,7 +346,19 @@ export default async function PublicProductPage({
          * descriptions. With min-w-0 the column collapses to the track
          * width and the H1 / description / etc. wrap correctly inside it.
          */}
-        <div className="min-w-0 md:sticky md:top-6 md:self-start">
+        {/*
+         * md:top-20 (not the house md:top-6): BuyerNav is sticky, opaque,
+         * and 64px tall — top-6 would tuck the seller line + title under
+         * it while pinned. 80px clears the nav with breathing room.
+         *
+         * The description does NOT live in this column on desktop (it's
+         * md:hidden below): a sticky element taller than the viewport
+         * freezes and clips its overflow until the photo column runs out,
+         * which made the description unreachable while photos scrolled.
+         * Keeping the sticky unit to seller/title/price/buy/delivery keeps
+         * it shorter than the viewport, so it pins cleanly.
+         */}
+        <div className="min-w-0 md:sticky md:top-20 md:self-start">
           <p className="text-label text-stone mb-3 uppercase tracking-[2px]">
             {sellerStorySlug ? (
               <Link
@@ -443,10 +456,23 @@ export default async function PublicProductPage({
 
           <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
 
+          {/* Mobile keeps the description in reading order right here; on
+              desktop it moves to the full-width section below the grid so
+              the sticky buy box stays shorter than the viewport. The
+              anchor link keeps it one click away while pinned. */}
           {product.descriptionEn && (
-            <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line break-words">
-              {product.descriptionEn}
-            </p>
+            <>
+              <p className="text-body text-ink mt-8 leading-relaxed whitespace-pre-line break-words md:hidden">
+                {product.descriptionEn}
+              </p>
+              <a
+                href="#description"
+                className="text-body-sm text-ink mt-6 hidden items-center gap-1.5 underline-offset-4 hover:underline md:inline-flex"
+              >
+                Read about this piece
+                <CaretDown size={12} weight="bold" aria-hidden />
+              </a>
+            </>
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -454,6 +480,21 @@ export default async function PublicProductPage({
           </div>
         </div>
       </div>
+
+      {/* Full description — desktop slot. While the buy box is pinned, the
+          buyer reaches this by the anchor above or by scrolling past the
+          photos; either way it's never clipped inside a frozen column. */}
+      {product.descriptionEn && (
+        <section
+          id="description"
+          className="border-mist mt-16 hidden max-w-3xl border-t pt-10 md:block"
+        >
+          <h2 className="text-label text-stone mb-4 uppercase tracking-[2px]">About this piece</h2>
+          <p className="text-body text-ink leading-relaxed whitespace-pre-line break-words">
+            {product.descriptionEn}
+          </p>
+        </section>
+      )}
 
       <ArtisanCard
         input={{
