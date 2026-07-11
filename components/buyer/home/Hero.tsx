@@ -176,7 +176,9 @@ function StaticHero() {
         </p>
         <div className="mt-7 md:mt-8">
           <Button asChild size="lg">
-            <Link href="/c/handwoven-textiles">Browse the haat</Link>
+            {/* The whole catalogue, not one category — "Browse the haat"
+                promised the market, but landed on handwoven textiles. */}
+            <Link href="/c">Browse the haat</Link>
           </Button>
         </div>
       </div>
