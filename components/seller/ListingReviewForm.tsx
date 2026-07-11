@@ -23,6 +23,7 @@ import { FieldError, FieldHint } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
+import { subcategoriesFor, subcategoryRequiresSize } from "@/lib/categories/subcategories";
 import { formatCurrency } from "@/lib/i18n/format";
 import {
   type ListingEditState,
@@ -45,6 +46,8 @@ export type ListingReviewDefaults = {
   /** RUPEES (major units) — the page converts from the paise the DB stores. */
   basePriceInr: number;
   categorySlug?: string;
+  /** The shelf inside the category (lib/categories/subcategories.ts). */
+  subcategorySlug?: string | null;
   /** Seller-named category (used when the curated picker has no fit). */
   customCategory?: string | null;
   /** GI claim state: a region on file (pending or verified). */
@@ -98,6 +101,8 @@ export function ListingReviewForm({
   const [category, setCategory] = useState<string>(
     defaults.categorySlug ?? (defaults.customCategory ? CUSTOM_CATEGORY_SLUG : ""),
   );
+  const [subcategory, setSubcategory] = useState<string>(defaults.subcategorySlug ?? "");
+  const shelves = subcategoriesFor(category === CUSTOM_CATEGORY_SLUG ? null : category);
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
   const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
 
@@ -203,7 +208,11 @@ export function ListingReviewForm({
               id="categorySlug"
               name="categorySlug"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                // A shelf belongs to one category — changing category resets it.
+                setSubcategory("");
+              }}
               className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
             >
               <option value="" disabled>
@@ -234,6 +243,40 @@ export function ListingReviewForm({
                   India's crafts run wide. Tell buyers exactly what this is — we'll group it under
                   More crafts.
                 </FieldHint>
+              </div>
+            )}
+            {shelves.length > 0 && (
+              <div className="mt-3">
+                <Label htmlFor="subcategorySlug" required>
+                  Shelf
+                </Label>
+                <select
+                  id="subcategorySlug"
+                  name="subcategorySlug"
+                  value={subcategory}
+                  onChange={(e) => setSubcategory(e.target.value)}
+                  className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
+                >
+                  <option value="" disabled>
+                    Pick where this sits…
+                  </option>
+                  {shelves.map((s) => (
+                    <option key={s.slug} value={s.slug}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError message={state.fieldErrors?.subcategorySlug} />
+                {subcategoryRequiresSize(category, subcategory) ? (
+                  <FieldHint>
+                    Clothing needs sizes — add at least one size variant (S, M, L…) in the variants
+                    section before publishing.
+                  </FieldHint>
+                ) : (
+                  <FieldHint>
+                    Buyers filter by shelf, and Google Shopping requires it — pick the closest fit.
+                  </FieldHint>
+                )}
               </div>
             )}
           </div>

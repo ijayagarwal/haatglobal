@@ -10,6 +10,7 @@ describe("parseCategoryQuery", () => {
       priceMaxInr: null,
       tiers: [],
       shipTo: null,
+      sub: null,
       sort: "recent",
       page: 1,
     });
@@ -112,12 +113,18 @@ describe("buildCategoryHref", () => {
       priceMaxInr: 8000,
       tiers: ["verified" as const],
       shipTo: "US" as const,
+      sub: "sarees",
       sort: "price-asc" as const,
       page: 2,
     };
-    const href = buildCategoryHref("spice-flavour", start);
+    const href = buildCategoryHref("handwoven-textiles", start);
     const search = href.split("?")[1] ?? "";
     const raw = Object.fromEntries(new URLSearchParams(search).entries());
     expect(parseCategoryQuery(raw)).toEqual(start);
+  });
+
+  it("drops a malformed sub slug", () => {
+    expect(parseCategoryQuery({ sub: "Not A Slug!" }).sub).toBeNull();
+    expect(parseCategoryQuery({ sub: "mens-fashion" }).sub).toBe("mens-fashion");
   });
 });

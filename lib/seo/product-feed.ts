@@ -39,6 +39,15 @@ export type ProductFeedItem = {
    * weight on file — those items rely on account-level shipping settings.
    */
   shippingUsMajor?: number;
+  /** Official Google taxonomy path (from lib/categories/subcategories.ts). */
+  googleProductCategory?: string;
+  /** Groups size-variant offers of one product (Google apparel requirement). */
+  itemGroupId?: string;
+  /** Variant size for apparel offers (e.g. "M"). */
+  size?: string;
+  /** Apparel demographic attributes. */
+  gender?: "male" | "female" | "unisex";
+  ageGroup?: "adult" | "kids";
 };
 
 function escapeXml(value: string): string {
@@ -75,6 +84,8 @@ function itemXml(item: ProductFeedItem): string {
         <g:price>${item.shippingUsMajor.toFixed(2)} ${item.currency}</g:price>
       </g:shipping>`
       : "";
+  const opt = (tag: string, value: string | undefined) =>
+    value ? `\n      <g:${tag}>${escapeXml(value)}</g:${tag}>` : "";
   return `    <item>
       <g:id>${escapeXml(item.id)}</g:id>
       <g:title>${escapeXml(truncate(item.title, 150))}</g:title>
@@ -85,7 +96,13 @@ function itemXml(item: ProductFeedItem): string {
       <g:price>${price}</g:price>
       <g:condition>new</g:condition>
       <g:brand>${escapeXml(truncate(item.brand, 70))}</g:brand>
-      <g:identifier_exists>no</g:identifier_exists>${shipping}${productType}
+      <g:identifier_exists>no</g:identifier_exists>${shipping}${productType}${opt(
+        "google_product_category",
+        item.googleProductCategory,
+      )}${opt("item_group_id", item.itemGroupId)}${opt("size", item.size)}${opt(
+        "gender",
+        item.gender,
+      )}${opt("age_group", item.ageGroup)}
     </item>`;
 }
 

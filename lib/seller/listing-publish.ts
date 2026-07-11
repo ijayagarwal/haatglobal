@@ -24,6 +24,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
+import {
+  findSubcategory,
+  subcategoriesFor,
+  subcategoryRequiresSize,
+} from "@/lib/categories/subcategories";
 import { db } from "@/lib/db/client";
 import { products, productVariants, sellers } from "@/lib/db/schema";
 import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
@@ -94,6 +99,7 @@ function readEdits(formData: FormData) {
     basePriceInr: str("basePriceInr"),
     categorySlug: str("categorySlug"),
     customCategory: str("customCategory"),
+    subcategorySlug: str("subcategorySlug"),
     // Checkboxes only appear in the payload when ticked — presence is the
     // boolean.
     giClaimed: formData.get("giClaimed") != null,
@@ -132,13 +138,19 @@ async function resolveCategoryId(slug: string | undefined): Promise<string | und
   return cat ? cat.id : null;
 }
 
-type CategoryPatch = { categoryId?: string | null; customCategory?: string | null };
+type CategoryPatch = {
+  categoryId?: string | null;
+  customCategory?: string | null;
+  subcategorySlug?: string | null;
+};
 
 /**
  * Resolve the category picker into the columns to write.
- *   • nothing submitted  → leave both untouched.
- *   • custom sentinel     → free-text label + cleared categoryId.
- *   • a real slug         → resolved id + cleared customCategory.
+ *   • nothing submitted  → leave all untouched.
+ *   • custom sentinel     → free-text label + cleared categoryId + no shelf.
+ *   • a real slug         → resolved id + cleared customCategory, plus the
+ *                           subcategory shelf when submitted (validated to
+ *                           belong to that category).
  * A slug that resolves to nothing is a field error the caller surfaces.
  */
 async function categoryColumns(
@@ -147,13 +159,34 @@ async function categoryColumns(
   const slug = parsed.categorySlug;
   if (!slug) return { ok: true, patch: {} };
   if (slug === CUSTOM_CATEGORY_SLUG) {
-    return { ok: true, patch: { categoryId: null, customCategory: parsed.customCategory ?? null } };
+    return {
+      ok: true,
+      patch: {
+        categoryId: null,
+        customCategory: parsed.customCategory ?? null,
+        subcategorySlug: null,
+      },
+    };
   }
   const id = await resolveCategoryId(slug);
   if (!id) {
     return { ok: false, field: "categorySlug", message: "Pick a category from the list." };
   }
-  return { ok: true, patch: { categoryId: id, customCategory: null } };
+  if (parsed.subcategorySlug && !findSubcategory(slug, parsed.subcategorySlug)) {
+    return {
+      ok: false,
+      field: "subcategorySlug",
+      message: "Pick a shelf that belongs to the chosen category.",
+    };
+  }
+  return {
+    ok: true,
+    patch: {
+      categoryId: id,
+      customCategory: null,
+      subcategorySlug: parsed.subcategorySlug ?? null,
+    },
+  };
 }
 
 /**
@@ -332,21 +365,55 @@ export async function publishListing(
   const cat = await categoryColumns(parsed.data);
   if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
 
+  // Subcategory gate — when the chosen category defines shelves, a published
+  // listing must sit on one (buyer filters + the Google feed's
+  // google_product_category both key off it).
+  const chosenCategory = parsed.data.categorySlug;
+  const isCuratedCategory = Boolean(chosenCategory) && chosenCategory !== CUSTOM_CATEGORY_SLUG;
+  if (
+    isCuratedCategory &&
+    subcategoriesFor(chosenCategory).length > 0 &&
+    !parsed.data.subcategorySlug
+  ) {
+    return {
+      ok: false,
+      fieldErrors: {
+        subcategorySlug: "Pick where this sits — buyers browse by shelf, and Google requires it.",
+      },
+    };
+  }
+
   // Inventory gate — a published listing must be buyable: made to order,
   // ready stock of at least 1, OR variants (which carry their own stock).
   const inventory = inventoryColumns(parsed.data);
-  const variantCount = await db
-    .select({ id: productVariants.id })
+  const variantRows = await db
+    .select({ id: productVariants.id, attributes: productVariants.attributes })
     .from(productVariants)
-    .where(eq(productVariants.productId, owned.productId))
-    .limit(1);
-  if (variantCount.length === 0 && !inventory.madeToOrder && (inventory.stockQty ?? 0) < 1) {
+    .where(eq(productVariants.productId, owned.productId));
+  if (variantRows.length === 0 && !inventory.madeToOrder && (inventory.stockQty ?? 0) < 1) {
     return {
       ok: false,
       fieldErrors: {
         stockQty: "Enter how many are ready to ship — or mark the piece made to order.",
       },
     };
+  }
+
+  // Size gate — apparel-type shelves (Men's / Women's / Kids fashion) can't
+  // publish without size variants: Google Merchant requires a size on every
+  // apparel offer, and a buyer can't order a dress without picking one.
+  if (isCuratedCategory && subcategoryRequiresSize(chosenCategory, parsed.data.subcategorySlug)) {
+    const hasSizeVariant = variantRows.some((v) => {
+      const size = v.attributes?.size ?? v.attributes?.Size;
+      return typeof size === "string" && size.trim().length > 0;
+    });
+    if (!hasSizeVariant) {
+      return {
+        ok: false,
+        message:
+          "Clothing needs sizes before it can go live. Add at least one size variant (S, M, L…) in the variants section below, then publish.",
+      };
+    }
   }
 
   await db

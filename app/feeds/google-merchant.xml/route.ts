@@ -1,6 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
+import { findSubcategory } from "@/lib/categories/subcategories";
 import { db } from "@/lib/db/client";
-import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { categories, productMedia, products, productVariants, sellers } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { quoteMockRate } from "@/lib/integrations/logistics/mock";
 import { buildGoogleMerchantXml, type ProductFeedItem } from "@/lib/seo/product-feed";
@@ -14,6 +15,13 @@ import { productPhotoPublicUrl } from "@/lib/storage/products";
  * price is the SAME USD list price the product page shows Google's US
  * crawler (currency localises by location; shipping/duties itemise at
  * checkout), so feed == page and Merchant Center's price check passes.
+ *
+ * Apparel compliance: products on a size-required shelf (subcategories.ts)
+ * emit ONE OFFER PER SIZE VARIANT with item_group_id + g:size + g:gender +
+ * g:age_group — Google requires size on every apparel offer. Other products
+ * emit a single offer, with google_product_category from the shelf config
+ * where an honest node exists.
+ *
  * Products without a price or an image are skipped so the feed stays
  * approval-clean. Cached hourly.
  */
@@ -32,8 +40,10 @@ export async function GET() {
       weightG: products.weightG,
       madeToOrder: products.madeToOrder,
       stockQty: products.stockQty,
+      subcategorySlug: products.subcategorySlug,
       sellerBusinessName: sellers.businessName,
       categoryName: categories.nameEn,
+      categorySlug: categories.slug,
       mediaUrl: productMedia.url,
       mediaPath: productMedia.storagePath,
     })
@@ -47,14 +57,34 @@ export async function GET() {
     .where(and(eq(products.status, "published"), isNotNull(products.slug)))
     .limit(MAX_ITEMS);
 
+  // Variants for the whole feed in one query — needed to expand apparel
+  // products into one offer per size.
+  const variantRows = await db
+    .select({
+      id: productVariants.id,
+      productId: productVariants.productId,
+      attributes: productVariants.attributes,
+      priceDeltaInr: productVariants.priceDeltaInr,
+      available: productVariants.available,
+      stock: productVariants.stock,
+    })
+    .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .where(and(eq(products.status, "published"), isNotNull(products.slug)));
+  const variantsByProduct = new Map<string, typeof variantRows>();
+  for (const v of variantRows) {
+    const list = variantsByProduct.get(v.productId) ?? [];
+    list.push(v);
+    variantsByProduct.set(v.productId, list);
+  }
+
+  const usd = (inrMinor: number) => convertInrMinor(inrMinor, "USD", staticFxSnapshot()) / 100;
+
   const items: ProductFeedItem[] = [];
   for (const r of rows) {
     if (!r.slug) continue;
     const imageLink = r.mediaUrl ?? (r.mediaPath ? productPhotoPublicUrl(r.mediaPath) : null);
     if (!imageLink) continue; // image_link is required
-
-    // Same formula the product page + card use for a US visitor → feed
-    // price matches the page (formatListPrice's conversion, unformatted).
     if (r.basePriceInr === null || r.basePriceInr <= 0) continue; // price is required
 
     const availability =
@@ -73,24 +103,53 @@ export async function GET() {
         declaredValueInrMinor: r.basePriceInr,
       });
       if (rate.ok) {
-        shippingUsMajor =
-          convertInrMinor(rate.rate.amountInrMinor, "USD", staticFxSnapshot()) / 100;
+        shippingUsMajor = usd(rate.rate.amountInrMinor);
       }
     }
 
-    items.push({
+    const shelf = findSubcategory(r.categorySlug, r.subcategorySlug);
+    const base: ProductFeedItem = {
       id: r.id,
       title: r.titleEn,
       description: r.descriptionEn ?? r.titleEn,
       link: `${siteInfo.url}/products/${r.slug}`,
       imageLink,
-      priceMajor: convertInrMinor(r.basePriceInr, "USD", staticFxSnapshot()) / 100,
+      priceMajor: usd(r.basePriceInr),
       currency: "USD",
       brand: r.sellerBusinessName ?? siteInfo.brandName,
       availability,
       productType: r.categoryName ?? undefined,
       shippingUsMajor,
-    });
+      googleProductCategory: shelf?.googleCategory,
+      gender: shelf?.gender,
+      ageGroup: shelf?.gender ? (shelf.ageGroup ?? "adult") : undefined,
+    };
+
+    // Apparel shelves: expand to one offer per size variant. Google rejects
+    // apparel offers without a size, so a legacy product with no size
+    // variants still emits its base offer (it will warn, not block others).
+    const sizeVariants = shelf?.requiresSize
+      ? (variantsByProduct.get(r.id) ?? []).filter((v) => {
+          const size = v.attributes?.size ?? v.attributes?.Size;
+          return typeof size === "string" && size.trim().length > 0;
+        })
+      : [];
+
+    if (sizeVariants.length > 0) {
+      for (const v of sizeVariants) {
+        const size = (v.attributes?.size ?? v.attributes?.Size ?? "").trim();
+        items.push({
+          ...base,
+          id: `${r.id}-${v.id}`,
+          itemGroupId: r.id,
+          size,
+          priceMajor: usd(r.basePriceInr + (v.priceDeltaInr ?? 0)),
+          availability: v.available && v.stock > 0 ? "in_stock" : "out_of_stock",
+        });
+      }
+    } else {
+      items.push(base);
+    }
   }
 
   return new Response(buildGoogleMerchantXml(items), {

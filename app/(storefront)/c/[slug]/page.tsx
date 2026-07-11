@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CategoryFilters } from "@/components/buyer/category/CategoryFilters";
 import { CategoryHero } from "@/components/buyer/category/CategoryHero";
@@ -13,6 +14,7 @@ import {
   parseCategoryQuery,
 } from "@/lib/buyer/category-query";
 import { isLiveCategory } from "@/lib/categories/live";
+import { findSubcategory, subcategoriesFor } from "@/lib/categories/subcategories";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -40,10 +42,10 @@ export const dynamic = "force-dynamic";
  * import the DB stack. The page builds a Drizzle query from the parsed
  * filters and hands the rows off to <ProductGrid />.
  *
- * Sub-categories, origin region, and material filters are intentionally
- * not exposed at MVP — we don't yet have the data shape for them. The
- * filters we ship (price, GI, tier, ship-to) are the ones the spec calls
- * out *and* we can answer truthfully from the seeded catalogue today.
+ * Subcategory shelves (lib/categories/subcategories.ts) render as chips
+ * above the grid (`?sub=`); origin region and material filters remain
+ * deferred. The other filters (price, GI, tier, ship-to) are the ones the
+ * spec calls out *and* we can answer truthfully from the catalogue today.
  */
 
 async function loadCategory(slug: string) {
@@ -106,9 +108,17 @@ export default async function CategoryPage({
   const raw = await searchParams;
   const query = parseCategoryQuery(raw);
 
+  // Shelf chips — the category's subcategories, with `sub` validated
+  // against them (a stale/foreign slug is treated as "All").
+  const shelves = subcategoriesFor(cat.slug);
+  const activeShelf = findSubcategory(cat.slug, query.sub)?.slug ?? null;
+
   // ---- Build the products query from the parsed filters. ----------
   const conditions = [eq(products.categoryId, cat.id), eq(products.status, "published")];
 
+  if (activeShelf) {
+    conditions.push(eq(products.subcategorySlug, activeShelf));
+  }
   if (query.giOnly) {
     conditions.push(eq(products.giTagCertified, true));
   }
@@ -260,28 +270,62 @@ export default async function CategoryPage({
           />
         </aside>
 
-        <ProductGrid
-          items={gridItems}
-          nextPageHref={nextPageHref}
-          wishlistIds={wishlistIds}
-          isAuthenticated={profile !== null}
-          displayCurrency={displayCurrency}
-          empty={
-            gridItems.length === 0
-              ? hasActiveQueryFilters(query)
-                ? {
-                    headline: "Nothing matches those filters.",
-                    body: "Loosen one or two, or clear them all to see what's in this category.",
-                    clearAllHref,
-                  }
-                : {
-                    headline: "This category is being prepared.",
-                    body: "The first wave of verified sellers in this category is onboarding now. Their pieces start landing soon — follow the journal so you're the first to see.",
-                    clearAllHref,
-                  }
-              : null
-          }
-        />
+        <div className="min-w-0">
+          {/* Shelf chips — the subcategories inside this category. Plain
+              links so state stays in the URL like every other filter. */}
+          {shelves.length > 0 && (
+            <nav aria-label="Shelves" className="mb-6 flex flex-wrap gap-2">
+              <Link
+                href={buildCategoryHref(cat.slug, { ...query, sub: null, page: 1 })}
+                aria-current={activeShelf === null ? "page" : undefined}
+                className={`rounded-pill border px-3.5 py-1.5 text-body-sm transition-colors ${
+                  activeShelf === null
+                    ? "border-ink bg-ink text-paper"
+                    : "border-mist text-stone hover:border-ink hover:text-ink"
+                }`}
+              >
+                All
+              </Link>
+              {shelves.map((s) => (
+                <Link
+                  key={s.slug}
+                  href={buildCategoryHref(cat.slug, { ...query, sub: s.slug, page: 1 })}
+                  aria-current={activeShelf === s.slug ? "page" : undefined}
+                  className={`rounded-pill border px-3.5 py-1.5 text-body-sm transition-colors ${
+                    activeShelf === s.slug
+                      ? "border-ink bg-ink text-paper"
+                      : "border-mist text-stone hover:border-ink hover:text-ink"
+                  }`}
+                >
+                  {s.label}
+                </Link>
+              ))}
+            </nav>
+          )}
+
+          <ProductGrid
+            items={gridItems}
+            nextPageHref={nextPageHref}
+            wishlistIds={wishlistIds}
+            isAuthenticated={profile !== null}
+            displayCurrency={displayCurrency}
+            empty={
+              gridItems.length === 0
+                ? hasActiveQueryFilters(query) || activeShelf !== null
+                  ? {
+                      headline: "Nothing matches those filters.",
+                      body: "Loosen one or two, or clear them all to see what's in this category.",
+                      clearAllHref,
+                    }
+                  : {
+                      headline: "This category is being prepared.",
+                      body: "The first wave of verified sellers in this category is onboarding now. Their pieces start landing soon — follow the journal so you're the first to see.",
+                      clearAllHref,
+                    }
+                : null
+            }
+          />
+        </div>
       </div>
     </article>
   );

@@ -43,6 +43,12 @@ export const products = pgTable(
       .notNull()
       .references(() => sellers.id, { onDelete: "cascade" }),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    // The shelf inside the category (lib/categories/subcategories.ts —
+    // e.g. apparel → mens-fashion). Static-config slugs, not a table, so
+    // the taxonomy ships with code. Required at publish when the category
+    // defines shelves; drives buyer filter chips + the Google feed's
+    // google_product_category / gender / size attributes.
+    subcategorySlug: text("subcategory_slug"),
 
     status: productStatusEnum("status").notNull().default("draft"),
     slug: text("slug").unique(),

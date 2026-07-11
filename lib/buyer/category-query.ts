@@ -38,6 +38,8 @@ export type CategoryQuery = {
   priceMaxInr: number | null;
   tiers: SellerTier[];
   shipTo: ShipToCountry | null;
+  /** Subcategory shelf slug (validated against the category by the page). */
+  sub: string | null;
   sort: CategorySort;
   page: number;
 };
@@ -48,6 +50,7 @@ const EMPTY_QUERY: CategoryQuery = {
   priceMaxInr: null,
   tiers: [],
   shipTo: null,
+  sub: null,
   sort: "recent",
   page: 1,
 };
@@ -94,12 +97,18 @@ export function parseCategoryQuery(
     ? (shipToRaw as ShipToCountry)
     : null;
 
+  // Shelf slug — free-form here (lowercase slug shape only); the page
+  // validates it against the category's actual shelves.
+  const subRaw = first("sub")?.trim().toLowerCase() ?? "";
+  const sub = /^[a-z0-9-]{2,64}$/.test(subRaw) ? subRaw : null;
+
   return {
     giOnly: first("gi") === "1",
     priceMinInr: clampPrice(first("pmin")),
     priceMaxInr: clampPrice(first("pmax")),
     tiers,
     shipTo,
+    sub,
     sort,
     page: clampPage(first("page")),
   };
@@ -128,6 +137,7 @@ export function buildCategoryHref(slug: string, input: Partial<CategoryQuery>): 
   if (q.priceMaxInr !== null) params.set("pmax", String(q.priceMaxInr));
   if (q.tiers.length > 0) params.set("tier", q.tiers.join(","));
   if (q.shipTo) params.set("shipTo", q.shipTo);
+  if (q.sub) params.set("sub", q.sub);
   if (q.sort !== "recent") params.set("sort", q.sort);
   if (q.page > 1) params.set("page", String(q.page));
   const qs = params.toString();

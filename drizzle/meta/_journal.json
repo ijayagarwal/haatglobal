@@ -330,6 +330,13 @@
       "when": 1783607971746,
       "tag": "0046_shipments_carrier_awb_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1783782108719,
+      "tag": "0047_product_subcategory",
+      "breakpoints": true
     }
   ]
 }
