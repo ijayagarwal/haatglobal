@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * <SuggestionForm /> — free-text "what else do you want?" box on /requests.
- * Optional, for crafts not even in the taxonomy. Goes to the admin demand
+ * <SuggestionForm /> — free-text "what do you want, and how can we be
+ * better?" box on /c. Captures both product requests (crafts not even in
+ * the taxonomy) and improvement feedback. Goes to the admin demand
  * dashboard.
  */
 
@@ -19,7 +20,7 @@ export function SuggestionForm() {
   function submit() {
     const trimmed = text.trim();
     if (trimmed.length < 2) {
-      toast.error("Tell us what you're looking for.");
+      toast.error("Tell us what you'd like to see.");
       return;
     }
     startTransition(async () => {
@@ -57,12 +58,13 @@ export function SuggestionForm() {
         onChange={(e) => setText(e.target.value)}
         rows={3}
         maxLength={500}
-        placeholder="e.g. Kashmiri saffron, hand-thrown stoneware, Channapatna toys…"
+        aria-label="What would you like to see, or what could we do better?"
+        placeholder="e.g. “Carry Pashmina shawls”, “add larger sizes”, or “checkout felt slow”…"
         className="border-mist bg-paper focus:border-ink text-body w-full rounded-card border px-3 py-2.5 outline-none"
       />
       <div>
         <Button onClick={submit} isLoading={pending} variant="primary-ink" size="md">
-          Send suggestion
+          Send it to us
         </Button>
       </div>
     </div>
