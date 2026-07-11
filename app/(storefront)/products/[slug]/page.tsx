@@ -338,7 +338,27 @@ export default async function PublicProductPage({
       <Breadcrumbs items={trail} />
 
       <div className="grid gap-6 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] md:gap-12">
-        <ProductGallery photos={photos} productTitle={product.titleEn} />
+        {/* Left column: gallery + (desktop) the description right under it —
+            it fills the space beside the pinned buy box instead of leaving a
+            dead gap and pushing the description below the whole grid. */}
+        <div className="min-w-0">
+          <ProductGallery photos={photos} productTitle={product.titleEn} />
+          {product.descriptionEn && (
+            <section
+              id="description"
+              // scroll-mt clears the sticky 64px BuyerNav so the anchor jump
+              // lands with the heading visible, not tucked under the nav.
+              className="border-mist mt-10 hidden scroll-mt-24 border-t pt-8 md:block"
+            >
+              <h2 className="text-label text-stone mb-4 uppercase tracking-[2px]">
+                About this piece
+              </h2>
+              <p className="text-body text-ink leading-relaxed whitespace-pre-line break-words">
+                {product.descriptionEn}
+              </p>
+            </section>
+          )}
+        </div>
 
         {/*
          * Purchase column — sticky on desktop, stacked on mobile.
@@ -487,23 +507,6 @@ export default async function PublicProductPage({
           </div>
         </div>
       </div>
-
-      {/* Full description — desktop slot. While the buy box is pinned, the
-          buyer reaches this by the anchor above or by scrolling past the
-          photos; either way it's never clipped inside a frozen column. */}
-      {product.descriptionEn && (
-        <section
-          id="description"
-          // scroll-mt clears the sticky 64px BuyerNav so the anchor jump
-          // lands with the heading visible, not tucked under the nav.
-          className="border-mist mt-16 hidden max-w-3xl scroll-mt-24 border-t pt-10 md:block"
-        >
-          <h2 className="text-label text-stone mb-4 uppercase tracking-[2px]">About this piece</h2>
-          <p className="text-body text-ink leading-relaxed whitespace-pre-line break-words">
-            {product.descriptionEn}
-          </p>
-        </section>
-      )}
 
       <ArtisanCard
         input={{
