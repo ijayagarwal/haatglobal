@@ -20,7 +20,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { Button } from "@/components/ui/Button";
-import { Dialog, DialogContent } from "@/components/ui/Dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 
 const DISMISS_KEY = "haat_signup_prompt_until"; // localStorage: ms timestamp to suppress until
@@ -83,7 +83,7 @@ export function SignupPromptModal() {
       <DialogContent aria-describedby={undefined} className="max-w-md">
         <div className="flex flex-col">
           <Wordmark variant="full" size={30} />
-          <h2 className="font-serif text-h3 text-ink mt-5">Make haat yours.</h2>
+          <DialogTitle className="mt-5">Make haat yours.</DialogTitle>
           <p className="text-body-sm text-stone mt-2 leading-relaxed">
             Create a free account to keep what you love and follow every order — it takes a moment.
           </p>
