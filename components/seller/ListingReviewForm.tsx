@@ -17,7 +17,7 @@
  * targets the right action — that's the React 19 / Next 16 pattern.
  */
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { FieldError, FieldHint } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
@@ -101,17 +101,26 @@ export function ListingReviewForm({
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
   const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
 
-  function onSubmitSave(formData: FormData) {
-    startTransition(async () => {
-      setState(await saveListingEdits(initial, formData));
-    });
-  }
+  // Which button was pressed. A ref (not state) so the value is correct
+  // synchronously inside the submit handler in the same click.
+  const intentRef = useRef<"save" | "publish">("save");
 
-  function onSubmitPublish(formData: FormData) {
+  // CRITICAL: we submit via onSubmit + preventDefault rather than the
+  // `<button formAction={fn}>` pattern. React 19 auto-resets a form after an
+  // action returns, which snapped every uncontrolled field (hs code, weight,
+  // dimensions, stock, …) back to its default — so a single validation error
+  // wiped everything the seller had typed. onSubmit + preventDefault keeps
+  // the DOM untouched, so a failed save preserves the whole form.
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
     startTransition(async () => {
-      const next = await publishListing(initial, formData);
-      // publishListing redirects on success — only failures land here.
-      setState(next);
+      if (intentRef.current === "publish") {
+        // publishListing redirects on success — only failures land here.
+        setState(await publishListing(initial, formData));
+      } else {
+        setState(await saveListingEdits(initial, formData));
+      }
     });
   }
 
@@ -153,7 +162,7 @@ export function ListingReviewForm({
         </div>
       </aside>
 
-      <form className="flex flex-col gap-5" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="productId" value={defaults.productId} />
 
         <div>
@@ -512,7 +521,14 @@ export function ListingReviewForm({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <Button type="submit" variant="secondary" isLoading={pending} formAction={onSubmitSave}>
+          <Button
+            type="submit"
+            variant="secondary"
+            isLoading={pending}
+            onClick={() => {
+              intentRef.current = "save";
+            }}
+          >
             Save changes
           </Button>
           <Button
@@ -520,7 +536,9 @@ export function ListingReviewForm({
             size="lg"
             isLoading={pending}
             disabled={restricted}
-            formAction={onSubmitPublish}
+            onClick={() => {
+              intentRef.current = "publish";
+            }}
           >
             {restricted ? "Awaiting review" : "Publish listing"}
           </Button>

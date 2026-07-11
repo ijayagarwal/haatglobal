@@ -19,13 +19,16 @@
  *   • safety — a max-duration timeout finishes a stuck bar (e.g. a click
  *     that resolves without a route change).
  *
- * Programmatic navigations (router.push from buttons) already carry their
- * own pending state via the button's loading spinner, so click-driven
- * coverage is enough here.
+ * Server-action form submits (e.g. the seller's "Open the manual editor",
+ * which creates a draft then redirects) aren't anchor clicks, so they
+ * opt in explicitly by dispatching the `haat:navstart` event via
+ * signalNavStart() (lib/nav/progress.ts) — the bar then finishes on the
+ * redirect's route change like any other navigation.
  */
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { NAV_START_EVENT } from "@/lib/nav/progress";
 
 const TRICKLE: Array<[pct: number, delayMs: number]> = [
   [8, 0],
@@ -105,9 +108,15 @@ function RouteProgressInner() {
         // Malformed href — ignore.
       }
     }
+    // Server-action navigations opt in explicitly (they aren't anchor clicks).
+    function onNavStart() {
+      start();
+    }
     document.addEventListener("click", onClick, { capture: true });
+    window.addEventListener(NAV_START_EVENT, onNavStart);
     return () => {
       document.removeEventListener("click", onClick, { capture: true });
+      window.removeEventListener(NAV_START_EVENT, onNavStart);
       clearTimers();
     };
   }, []);
@@ -115,9 +124,9 @@ function RouteProgressInner() {
   if (!active) return null;
 
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-[2px]">
+    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-[3px]">
       <div
-        className="bg-madder h-full origin-left rounded-e-full transition-[width,opacity] duration-200 ease-out"
+        className="bg-madder h-full origin-left rounded-e-full shadow-[0_0_8px_rgba(139,74,60,0.55)] transition-[width,opacity] duration-200 ease-out"
         style={{ width: `${progress}%`, opacity: fading ? 0 : 1 }}
       />
     </div>
