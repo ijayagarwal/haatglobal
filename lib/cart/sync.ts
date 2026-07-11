@@ -137,3 +137,16 @@ export async function replaceServerCart(items: unknown): Promise<void> {
   const cartId = await ensureCartId(profile.id);
   await persistCart(cartId, sanitize(items));
 }
+
+/**
+ * Read the server cart WITHOUT merging or writing — the server is the source
+ * of truth once a buyer is signed in and the initial merge has run. The
+ * client calls this when a tab regains focus so a cart edited on another
+ * device (add AND remove) reflects here. Anonymous → null (keep local).
+ */
+export async function pullServerCart(): Promise<CartItem[] | null> {
+  const profile = await getProfile();
+  if (!profile) return null;
+  const cartId = await ensureCartId(profile.id);
+  return loadServerCartLines(cartId);
+}
