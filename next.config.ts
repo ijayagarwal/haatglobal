@@ -59,30 +59,23 @@ const nextConfig: NextConfig = {
     },
   },
   /**
-   * next/image remote sources (P3.C091).
+   * next/image — custom loader (lib/image/loader.ts).
    *
-   *   • {project}.supabase.co — public storage buckets (products, story,
-   *     kyc) that the buyer surface reads from.
-   *   • picsum.photos — placeholder hero photos used by the seed scripts
-   *     until real product photography is shot.
+   * We do NOT use Vercel's optimizer: its quota is exhausted on this plan,
+   * so every /_next/image request 402s and breaks real seller photos. The
+   * custom loader routes Supabase-hosted images through Supabase's own
+   * transformer (free of Vercel) and serves local/static assets as-is.
    *
-   * AVIF first, WebP second — modern browsers get the smaller format
-   * automatically; older clients fall back to the upload-original. Next
-   * caches the converted variants on first hit; cold-start is one
-   * conversion per (src × width).
+   * remotePatterns is retained for documentation of the hosts we read from;
+   * the custom loader bypasses that validation. `formats`/`qualities` are
+   * ignored under a custom loader (the loader controls the output URL).
    */
   images: {
-    formats: ["image/avif", "image/webp"],
+    loader: "custom",
+    loaderFile: "./lib/image/loader.ts",
     remotePatterns: [
-      { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
-      // Supabase custom domain — same storage, routed through auth.haatglobal.com.
-      // Storage URLs generated after NEXT_PUBLIC_SUPABASE_URL flipped will use
-      // this hostname; without it next/image rejects them at render time.
-      {
-        protocol: "https",
-        hostname: "auth.haatglobal.com",
-        pathname: "/storage/v1/object/public/**",
-      },
+      { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/**" },
+      { protocol: "https", hostname: "auth.haatglobal.com", pathname: "/storage/v1/**" },
       { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
     ],
   },
