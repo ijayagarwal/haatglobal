@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
+import { subcategoriesFor } from "@/lib/categories/subcategories";
 import { type BulkCreateResult, bulkCreateListings } from "@/lib/seller/bulk-actions";
 import { csvToRecords } from "@/lib/seller/bulk-csv";
 import {
@@ -176,19 +177,40 @@ export function BulkListingUploader({
 
         <details className="mt-5">
           <summary className="text-body-sm text-ink cursor-pointer select-none">
-            Valid category slugs ({categories.length})
+            Valid categories, shelves &amp; sizes
           </summary>
           <p className="text-caption text-stone mt-2 mb-3">
-            Put one of these in <code className="font-mono">category_slug</code>. Not listed? Leave
-            it blank and name your craft in <code className="font-mono">custom_category</code>.
+            Put one of these in <code className="font-mono">category_slug</code>, and its shelf in{" "}
+            <code className="font-mono">subcategory_slug</code>. Not listed? Leave both blank and
+            name your craft in <code className="font-mono">custom_category</code>.
           </p>
-          <ul className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">
-            {categories.map((c) => (
-              <li key={c.slug} className="text-caption text-stone">
-                <code className="text-ink font-mono">{c.slug}</code> — {c.nameEn}
-              </li>
-            ))}
+          <ul className="flex flex-col gap-2">
+            {categories.map((c) => {
+              const shelves = subcategoriesFor(c.slug);
+              return (
+                <li key={c.slug} className="text-caption text-stone">
+                  <code className="text-ink font-mono">{c.slug}</code> — {c.nameEn}
+                  {shelves.length > 0 && (
+                    <span className="block ps-4">
+                      shelves:{" "}
+                      {shelves.map((s, i) => (
+                        <span key={s.slug}>
+                          {i > 0 && ", "}
+                          <code className="text-ink font-mono">{s.slug}</code>
+                          {s.requiresSize ? "*" : ""}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+          <p className="text-caption text-stone mt-3">
+            * clothing shelves need <code className="font-mono">sizes</code> (e.g.{" "}
+            <code className="font-mono">S,M,L,XL</code>) — each size becomes a variant, and{" "}
+            <code className="font-mono">stock_qty</code> counts <em>per size</em>.
+          </p>
         </details>
       </section>
 

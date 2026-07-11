@@ -13,12 +13,18 @@
  */
 
 import { z } from "zod";
+import {
+  findSubcategory,
+  subcategoriesFor,
+  subcategoryRequiresSize,
+} from "@/lib/categories/subcategories";
 
 /** CSV columns, in template order. Header matching is case-insensitive. */
 export const BULK_COLUMNS = [
   "title",
   "description",
   "category_slug",
+  "subcategory_slug",
   "custom_category",
   "price_inr",
   "hs_code",
@@ -28,6 +34,7 @@ export const BULK_COLUMNS = [
   "height_cm",
   "availability",
   "stock_qty",
+  "sizes",
   "gi_region",
 ] as const;
 
@@ -106,6 +113,15 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
         .max(1_000_000, "stock_qty looks too large.")
         .optional(),
       giRegion: z.string().trim().max(80, "Keep the GI name under 80 characters.").optional(),
+      subcategorySlug: z.string().trim().max(64).optional(),
+      // Comma-separated size list for clothing rows, e.g. "S,M,L,XL".
+      // Parsed + deduped; each size becomes a variant on import.
+      sizes: z
+        .string()
+        .trim()
+        .max(200, "Keep the sizes list short (e.g. S,M,L,XL).")
+        .optional()
+        .transform((v) => parseSizesCell(v)),
     })
     .superRefine((data, ctx) => {
       // Category: a known slug, or a free-text custom name. One is required.
@@ -130,6 +146,50 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
           code: z.ZodIssueCode.custom,
           path: ["stockQty"],
           message: "Set stock_qty (1 or more), or set availability to made_to_order.",
+        });
+      }
+      // Subcategory shelf — required when the category defines shelves;
+      // must belong to the category when given.
+      if (data.categorySlug && validSlugs.has(data.categorySlug)) {
+        const shelves = subcategoriesFor(data.categorySlug);
+        if (shelves.length > 0 && !data.subcategorySlug) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["subcategorySlug"],
+            message: `Set subcategory_slug for ${data.categorySlug} — one of: ${shelves.map((x) => x.slug).join(", ")}.`,
+          });
+        }
+        if (data.subcategorySlug && !findSubcategory(data.categorySlug, data.subcategorySlug)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["subcategorySlug"],
+            message: `"${data.subcategorySlug}" isn't a shelf of ${data.categorySlug}. Use one of: ${shelves.map((x) => x.slug).join(", ")}.`,
+          });
+        }
+        // Apparel shelves: sizes are mandatory (Google requires a size on
+        // every clothing offer, and buyers can't order a dress without one).
+        if (subcategoryRequiresSize(data.categorySlug, data.subcategorySlug)) {
+          if (data.sizes.length === 0) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["sizes"],
+              message: 'Clothing rows need sizes — e.g. "S,M,L,XL". Each size becomes a variant.',
+            });
+          }
+          if (data.availability === "made_to_order") {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["availability"],
+              message:
+                "Clothing rows use ready stock with per-size quantity — made_to_order isn't supported for sized items in bulk.",
+            });
+          }
+        }
+      } else if (data.subcategorySlug) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["subcategorySlug"],
+          message: "subcategory_slug needs a valid category_slug on the same row.",
         });
       }
     });
@@ -162,7 +222,30 @@ export function recordToRowInput(rec: Record<string, string>) {
     availability: opt("availability"),
     stockQty: opt("stock_qty"),
     giRegion: opt("gi_region"),
+    subcategorySlug: opt("subcategory_slug"),
+    sizes: opt("sizes"),
   };
+}
+
+/**
+ * Parse a sizes cell ("S,M,L" / "S | M | L" / "38;40;42") into a clean,
+ * deduped list. Case is preserved ("M" stays "M"); max 12 sizes, each up to
+ * 12 characters.
+ */
+export function parseSizesCell(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;|/]/)) {
+    const size = part.trim();
+    if (size.length === 0 || size.length > 12) continue;
+    const key = size.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(size);
+    if (out.length >= 12) break;
+  }
+  return out;
 }
 
 export type BulkRowResult = {
@@ -206,28 +289,50 @@ function csvCell(value: string): string {
 }
 
 /**
- * Downloadable template: the header row plus one worked example so the
- * format is obvious. The example uses custom_category (always valid,
- * taxonomy-independent); the UI tells sellers to replace or delete it.
+ * Downloadable template: the header row plus two worked examples matching
+ * the live catalogue — a sized clothing row (subcategory + sizes) and a
+ * jewellery row (subcategory, no sizes). The UI tells sellers to replace
+ * or delete them before importing.
  */
 export function bulkTemplateCsv(): string {
   const header = (BULK_COLUMNS as readonly string[]).join(",");
-  const example = [
-    "Hand-block printed cotton table runner, 180cm",
-    "Hand-block printed in Bagru, Rajasthan using natural dyes on pure cotton. Each runner is finished with a hand-rolled hem and sized for a six-seater table.",
-    "", // category_slug — left blank in favour of custom_category below
-    "Table linen",
-    "1499",
-    "6302",
-    "300",
-    "180",
-    "45",
-    "1",
+  const clothing = [
+    "Hand-embroidered cotton kurta with mirror work",
+    "Hand-embroidered in Kutch, Gujarat on breathable handloom cotton. Mirror-work yoke, side pockets, and natural-dye finish — an everyday kurta that dresses up.",
+    "apparel",
+    "womens-fashion",
+    "",
+    "2499",
+    "6206",
+    "350",
+    "70",
+    "50",
+    "2",
     "stock",
-    "25",
+    "10", // stock per size — 10 each of the sizes listed below
+    "S,M,L,XL",
     "",
   ]
     .map(csvCell)
     .join(",");
-  return `${header}\r\n${example}\r\n`;
+  const jewellery = [
+    "Silver jhumka earrings with fresh-water pearls",
+    "Handcrafted 92.5 silver jhumkas from Jaipur, finished with fresh-water pearl drops. Oxidised detailing, butterfly backs, and a gift pouch included.",
+    "jewellery",
+    "earrings",
+    "",
+    "1899",
+    "7113",
+    "60",
+    "8",
+    "6",
+    "3",
+    "stock",
+    "25",
+    "",
+    "",
+  ]
+    .map(csvCell)
+    .join(",");
+  return `${header}\r\n${clothing}\r\n${jewellery}\r\n`;
 }

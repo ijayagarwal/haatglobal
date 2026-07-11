@@ -16,7 +16,7 @@
 import { eq } from "drizzle-orm";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { categories, type NewProduct, products, sellers } from "@/lib/db/schema";
+import { categories, type NewProduct, products, productVariants, sellers } from "@/lib/db/schema";
 import { track } from "@/lib/observability/analytics";
 import { MAX_BULK_ROWS, validateBulkRecords } from "./bulk-listing";
 
@@ -57,6 +57,9 @@ export async function bulkCreateListings(
   const validated = validateBulkRecords(records, validSlugs);
 
   const toInsert: NewProduct[] = [];
+  // Sizes per insert index — variants are created after the products insert
+  // returns ids (RETURNING preserves VALUES order on Postgres).
+  const sizesPerInsert: Array<Array<{ s: string; qty: number }>> = [];
   const failed: Array<{ rowNumber: number; title: string; errors: string[] }> = [];
 
   for (const row of validated) {
@@ -71,6 +74,7 @@ export async function bulkCreateListings(
     const d = row.data;
     const useSlug = d.categorySlug ? (slugToId.get(d.categorySlug) ?? null) : null;
     const madeToOrder = d.availability === "made_to_order";
+    const hasSizes = d.sizes.length > 0;
     toInsert.push({
       sellerId: seller.id,
       status: "draft",
@@ -86,15 +90,33 @@ export async function bulkCreateListings(
       basePriceInr: d.priceInr * 100,
       categoryId: useSlug,
       customCategory: useSlug ? null : (d.customCategory ?? null),
+      subcategorySlug: useSlug ? (d.subcategorySlug ?? null) : null,
       madeToOrder,
-      stockQty: madeToOrder ? null : (d.stockQty ?? null),
+      // Sized rows carry stock per variant, not on the product row.
+      stockQty: madeToOrder || hasSizes ? null : (d.stockQty ?? null),
       // A claimed GI region; the brass stamp still waits on admin verification.
       giTagRegion: d.giRegion ?? null,
     });
+    sizesPerInsert.push(hasSizes ? d.sizes.map((s) => ({ s, qty: d.stockQty ?? 0 })) : []);
   }
 
   if (toInsert.length > 0) {
-    await db.insert(products).values(toInsert);
+    const created = await db.insert(products).values(toInsert).returning({ id: products.id });
+    // One variant per size — stock_qty in the sheet is PER SIZE (documented
+    // in the template + uploader), matching how sellers count inventory.
+    const variantRows = created.flatMap((p, i) =>
+      sizesPerInsert[i].map((entry, position) => ({
+        productId: p.id,
+        label: `Size: ${entry.s}`,
+        attributes: { size: entry.s },
+        stock: entry.qty,
+        available: true,
+        position,
+      })),
+    );
+    if (variantRows.length > 0) {
+      await db.insert(productVariants).values(variantRows);
+    }
   }
 
   track({

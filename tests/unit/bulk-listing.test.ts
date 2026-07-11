@@ -108,13 +108,92 @@ describe("missingRequiredHeaders", () => {
   });
 });
 
+describe("subcategory shelves + sizes", () => {
+  // The live taxonomy — apparel defines shelves, incl. size-required ones.
+  const LIVE = new Set(["apparel", "jewellery", "textiles"]);
+
+  it("requires a shelf when the category defines shelves", () => {
+    const [r] = validateBulkRecords(
+      [row({ category_slug: "apparel", subcategory_slug: "" })],
+      LIVE,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "subcategorySlug")).toBe(true);
+  });
+
+  it("rejects a shelf that belongs to a different category", () => {
+    const [r] = validateBulkRecords(
+      [row({ category_slug: "jewellery", subcategory_slug: "mens-fashion" })],
+      LIVE,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "subcategorySlug")).toBe(true);
+  });
+
+  it("clothing shelves demand sizes; each size becomes data", () => {
+    const missing = validateBulkRecords(
+      [row({ category_slug: "apparel", subcategory_slug: "womens-fashion", sizes: "" })],
+      LIVE,
+    )[0];
+    expect(missing.ok).toBe(false);
+    expect(missing.errors.some((e) => e.field === "sizes")).toBe(true);
+
+    const good = validateBulkRecords(
+      [row({ category_slug: "apparel", subcategory_slug: "womens-fashion", sizes: "S, M, L, S" })],
+      LIVE,
+    )[0];
+    expect(good.ok).toBe(true);
+    expect(good.data?.sizes).toEqual(["S", "M", "L"]); // deduped
+  });
+
+  it("rejects made_to_order for sized clothing rows", () => {
+    const [r] = validateBulkRecords(
+      [
+        row({
+          category_slug: "apparel",
+          subcategory_slug: "mens-fashion",
+          sizes: "M,L",
+          availability: "made_to_order",
+          stock_qty: "",
+        }),
+      ],
+      LIVE,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "availability")).toBe(true);
+  });
+
+  it("accepts a jewellery shelf without sizes", () => {
+    const [r] = validateBulkRecords(
+      [row({ category_slug: "jewellery", subcategory_slug: "earrings" })],
+      LIVE,
+    );
+    expect(r.ok).toBe(true);
+    expect(r.data?.subcategorySlug).toBe("earrings");
+    expect(r.data?.sizes).toEqual([]);
+  });
+
+  it("a shelf without a valid category is an error", () => {
+    const [r] = validateBulkRecords(
+      [row({ category_slug: "", custom_category: "Brassware", subcategory_slug: "earrings" })],
+      LIVE,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "subcategorySlug")).toBe(true);
+  });
+});
+
 describe("bulkTemplateCsv", () => {
-  it("round-trips through the parser into one valid example row", () => {
+  it("round-trips through the parser into two valid example rows", () => {
     const { headers, records } = csvToRecords(bulkTemplateCsv());
     expect(headers).toContain("title");
-    expect(records).toHaveLength(1);
-    // The example uses custom_category, so it validates against any taxonomy.
-    const [r] = validateBulkRecords(records, new Set());
-    expect(r.ok).toBe(true);
+    expect(headers).toContain("subcategory_slug");
+    expect(headers).toContain("sizes");
+    expect(records).toHaveLength(2);
+    // Examples use the live taxonomy slugs (apparel + jewellery).
+    const rows = validateBulkRecords(records, new Set(["apparel", "jewellery"]));
+    expect(rows.every((r) => r.ok)).toBe(true);
+    expect(rows[0].data?.sizes).toEqual(["S", "M", "L", "XL"]);
+    expect(rows[1].data?.subcategorySlug).toBe("earrings");
   });
 });
