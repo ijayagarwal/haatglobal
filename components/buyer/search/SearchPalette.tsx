@@ -32,13 +32,16 @@ import { buildSearchHref } from "@/lib/buyer/search-query";
 const STORAGE_KEY = "haat-recent-searches";
 const MAX_RECENT = 5;
 
+// Keep these pointed at what the live catalogue actually stocks (the two
+// worlds: fabric & textiles, jewellery & gems) — a suggestion that returns
+// zero results reads as "search is broken".
 const SUGGESTED: Array<{ q: string; label: string }> = [
-  { q: "banarasi silk", label: "Banarasi silk" },
-  { q: "blue pottery", label: "Jaipur blue pottery" },
-  { q: "malabar pepper", label: "Malabar pepper" },
-  { q: "kashmiri pashmina", label: "Kashmiri pashmina" },
-  { q: "ayurveda", label: "Ayurveda" },
-  { q: "darjeeling tea", label: "Darjeeling tea" },
+  { q: "silk saree", label: "Silk sarees" },
+  { q: "kurta", label: "Kurtas" },
+  { q: "dupatta", label: "Dupattas" },
+  { q: "necklace", label: "Necklaces" },
+  { q: "gemstone", label: "Loose gemstones" },
+  { q: "leather bag", label: "Leather bags" },
 ];
 
 export function SearchPalette({

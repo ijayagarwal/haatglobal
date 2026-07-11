@@ -37,6 +37,7 @@ import { getEmbeddingProvider } from "@/lib/ai/embeddings/index";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { rankByLexicalScore } from "./search-lexical";
 import type { SearchQuery } from "./search-query";
 
 export type SearchPage = {
@@ -72,6 +73,7 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
       id: products.id,
       slug: products.slug,
       titleEn: products.titleEn,
+      descriptionEn: products.descriptionEn,
       basePriceInr: products.basePriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
@@ -101,8 +103,22 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
 
   const totalCandidates = filtered.length;
 
+  // Lexical relevance first — the mock embedder's order is semantically
+  // meaningless, so keyword hits (title double-weighted) decide rank; the
+  // embedding/ERS order survives as the tiebreak. No-op when nothing
+  // matches lexically or the query is empty.
+  const ranked = query.q
+    ? rankByLexicalScore(filtered, query.q, (r) => ({
+        title: r.titleEn,
+        description: r.descriptionEn,
+        region: r.giTagRegion,
+        sellerName: r.sellerName ?? r.sellerBusinessName,
+        location: [r.sellerCity, r.sellerState].filter(Boolean).join(" "),
+      }))
+    : filtered;
+
   // Re-sort if the buyer asked for something other than relevance / recent.
-  const sorted = applySort(filtered, query);
+  const sorted = applySort(ranked, query);
 
   // Paginate.
   const start = query.q ? (query.page - 1) * pageSize : 0;
