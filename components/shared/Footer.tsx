@@ -13,7 +13,12 @@
  * t() helper lands in P1.C047. They are marked with a comment for grep.
  */
 
-import { InstagramLogo, LinkedinLogo } from "@phosphor-icons/react/dist/ssr";
+import {
+  CreditCard,
+  InstagramLogo,
+  LinkedinLogo,
+  PaypalLogo,
+} from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -102,9 +107,11 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
   const currency = await resolveCurrency();
   return (
     <footer className={`bg-bone-d border-mist mt-24 border-t ${className ?? ""}`} {...rest}>
-      <div className="mx-auto max-w-[1280px] px-6 py-16 md:px-16 md:py-24">
+      {/* Tightened rhythm: the old py-24 / py-12 stack made the footer read
+          as mostly empty space. Same content, less air. */}
+      <div className="mx-auto max-w-[1280px] px-6 py-12 md:px-8 md:py-14">
         {/* Top band — wordmark + newsletter */}
-        <div className="border-mist grid grid-cols-1 gap-12 border-b pb-12 md:grid-cols-[1fr_minmax(0,_420px)] md:gap-24">
+        <div className="border-mist grid grid-cols-1 gap-10 border-b pb-10 md:grid-cols-[1fr_minmax(0,_420px)] md:gap-16">
           <div>
             <Wordmark variant="full" size={56} />
             <p className="text-body text-stone mt-6 max-w-prose font-serif italic">
@@ -135,7 +142,7 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
         </div>
 
         {/* Link grid */}
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 py-12 md:grid-cols-6">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-8 py-10 md:grid-cols-5">
           {linkGroups.map((group) => (
             <div key={group.heading}>
               <h3 className="text-label text-ink mb-4 font-semibold uppercase tracking-[2px]">
@@ -157,28 +164,40 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
           ))}
         </nav>
 
-        {/* Support line — quiet row above copyright. A reachable email +
-         * the in-app ticket path so any query has an obvious home. */}
-        <div className="border-mist text-caption text-stone border-t pt-8 pb-4">
-          For any queries, email us at{" "}
-          <a
-            href="mailto:support@ganges.world"
-            className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
-          >
-            support@ganges.world
-          </a>{" "}
-          or{" "}
-          <Link
-            href="/help/contact"
-            className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
-          >
-            raise a support ticket
-          </Link>
-          .
+        {/* Support + payments — one quiet row each, above the base band. */}
+        <div className="border-mist flex flex-col gap-3 border-t pt-6">
+          <div className="text-caption text-stone">
+            For any queries, email us at{" "}
+            <a
+              href="mailto:support@ganges.world"
+              className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
+            >
+              support@ganges.world
+            </a>{" "}
+            or{" "}
+            <Link
+              href="/help/contact"
+              className="text-stone hover:text-ink underline underline-offset-4 transition-colors"
+            >
+              raise a support ticket
+            </Link>
+            .
+          </div>
+          <div className="text-caption text-stone flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="uppercase tracking-[1.5px]">We accept</span>
+            <span className="text-body-sm inline-flex items-center gap-1.5">
+              <PaypalLogo size={18} weight="regular" aria-hidden />
+              PayPal
+            </span>
+            <span className="text-body-sm inline-flex items-center gap-1.5">
+              <CreditCard size={18} weight="regular" aria-hidden />
+              Visa · Mastercard · American Express
+            </span>
+          </div>
         </div>
 
         {/* Base band — pickers + copyright */}
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+        <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <p className="text-caption text-stone">
             © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
           </p>
