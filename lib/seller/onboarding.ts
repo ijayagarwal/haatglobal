@@ -34,3 +34,17 @@ export async function getSellerByUserId(userId: string): Promise<Seller | null> 
   const rows = await db.select().from(sellers).where(eq(sellers.userId, userId)).limit(1);
   return rows[0] ?? null;
 }
+
+/**
+ * Is this seller past onboarding and belongs on the dashboard, not in the
+ * signup funnel? True once they finished onboarding OR an admin has
+ * approved them. The admin-approval clause is the fix for a real bug: an
+ * approved seller whose `onboarding_completed_at` was never stamped (they
+ * closed the tab before the celebration page ran finalisation) was being
+ * bounced back into the funnel every time they tapped "Start your shop".
+ */
+export function isSellerOnboarded(
+  seller: Pick<Seller, "onboardingCompletedAt" | "adminApprovedAt">,
+): boolean {
+  return Boolean(seller.onboardingCompletedAt || seller.adminApprovedAt);
+}

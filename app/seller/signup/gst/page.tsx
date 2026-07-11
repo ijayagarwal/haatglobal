@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { GstForm } from "@/components/seller/GstForm";
 import { IecForm } from "@/components/seller/IecForm";
 import { Button } from "@/components/ui/Button";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellers } from "@/lib/db/schema";
-import { ensureSellerSetup } from "@/lib/seller/onboarding";
+import { ensureSellerSetup, isSellerOnboarded } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "GST & IEC (optional)" };
 
@@ -26,6 +27,7 @@ export default async function GstStepPage() {
   await ensureSellerSetup(profile.id);
 
   const [seller] = await db.select().from(sellers).where(eq(sellers.userId, profile.id)).limit(1);
+  if (seller && isSellerOnboarded(seller)) redirect("/seller");
 
   const hasNeither = !seller?.gstVerified && !seller?.iecVerified;
 

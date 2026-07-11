@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BankForm } from "@/components/seller/BankForm";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { bankAccounts, sellers, users } from "@/lib/db/schema";
-import { ensureSellerSetup } from "@/lib/seller/onboarding";
+import { ensureSellerSetup, isSellerOnboarded } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Bank account" };
 
@@ -22,6 +23,7 @@ export default async function BankStepPage() {
   await ensureSellerSetup(profile.id);
 
   const [seller] = await db.select().from(sellers).where(eq(sellers.userId, profile.id)).limit(1);
+  if (seller && isSellerOnboarded(seller)) redirect("/seller");
 
   const existing = seller?.bankAccountId
     ? (

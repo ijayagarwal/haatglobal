@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { IdentityVerifiedCard } from "@/components/seller/IdentityVerifiedCard";
 import { PanForm } from "@/components/seller/PanForm";
 import { Button } from "@/components/ui/Button";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellers, users } from "@/lib/db/schema";
-import { ensureSellerSetup } from "@/lib/seller/onboarding";
+import { ensureSellerSetup, isSellerOnboarded } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Verify your identity" };
 
@@ -19,6 +20,7 @@ export default async function IdentityStepPage() {
     db.select({ name: users.name }).from(users).where(eq(users.id, profile.id)).limit(1),
   ]);
   const current = seller[0];
+  if (current && isSellerOnboarded(current)) redirect("/seller");
   const alreadyVerified = current?.aadhaarVerified || current?.panVerified;
 
   if (alreadyVerified) {

@@ -40,9 +40,16 @@ const SELL_LABEL = "Sell on haat";
 export function BuyerNav({
   currency = "USD",
   country = "US",
+  sellHref = SELL_HREF,
+  sellLabel = SELL_LABEL,
 }: {
   currency?: string;
   country?: string;
+  /** Where the Sell CTA points — the dashboard for a signed-in seller,
+   *  the marketing page otherwise. Resolved server-side in the layout so a
+   *  seller skips the signup-funnel redirect hop. */
+  sellHref?: string;
+  sellLabel?: string;
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -113,10 +120,10 @@ export function BuyerNav({
               cart / account icons. Hidden on mobile to keep the nav
               row compact; the mobile menu carries it as a list item. */}
           <Link
-            href={SELL_HREF}
+            href={sellHref}
             className="border-ink/80 text-ink hover:bg-ink hover:text-paper me-2 hidden h-9 items-center rounded-pill border px-4 text-body-sm font-medium transition-colors md:inline-flex"
           >
-            {SELL_LABEL}
+            {sellLabel}
           </Link>
           <button
             type="button"
@@ -165,11 +172,11 @@ export function BuyerNav({
             ))}
             <li className="border-mist mt-2 border-t pt-3">
               <Link
-                href={SELL_HREF}
+                href={sellHref}
                 className="border-ink/80 text-ink hover:bg-ink hover:text-paper inline-flex h-11 items-center rounded-pill border px-5 text-body-sm font-medium transition-colors"
                 onClick={() => setMenuOpen(false)}
               >
-                {SELL_LABEL}
+                {sellLabel}
               </Link>
             </li>
           </ul>

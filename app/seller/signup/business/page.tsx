@@ -1,10 +1,11 @@
 import { asc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { SellerBusinessForm } from "@/components/seller/SellerBusinessForm";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, sellers } from "@/lib/db/schema";
 import { saveBusinessBasics } from "@/lib/seller/actions";
-import { ensureSellerSetup } from "@/lib/seller/onboarding";
+import { ensureSellerSetup, isSellerOnboarded } from "@/lib/seller/onboarding";
 
 export const metadata = { title: "Business basics" };
 
@@ -24,6 +25,10 @@ export default async function BusinessStepPage() {
   ]);
 
   const current = seller[0];
+  // An onboarded seller (completed or admin-approved) belongs on the
+  // dashboard, never back in this form — reached here only by a stale
+  // bookmark / direct link, since the entry redirect already handles it.
+  if (current && isSellerOnboarded(current)) redirect("/seller");
 
   return (
     <SellerBusinessForm

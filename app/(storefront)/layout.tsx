@@ -33,6 +33,13 @@ export default async function StorefrontLayout({ children }: { children: React.R
   ]);
   // Banner shows only when no consent decision is on file (P4.C078).
   const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
+  // A signed-in seller's "Sell on haat" CTA jumps straight to their
+  // dashboard — skipping the /sell → /seller/signup/account → /seller
+  // redirect hop that made the trip take a few seconds. profile is already
+  // resolved above (for CartSync), so this is free.
+  const isSeller = profile?.type === "seller";
+  const sellHref = isSeller ? "/seller" : "/sell";
+  const sellLabel = isSeller ? "Seller dashboard" : "Sell on haat";
   return (
     <>
       {/*
@@ -66,7 +73,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd()) }}
       />
-      <BuyerNav currency={currency} country={country} />
+      <BuyerNav currency={currency} country={country} sellHref={sellHref} sellLabel={sellLabel} />
       <BuyerKindPromptGate />
       <div id="main-content" className="flex-1">
         {children}
