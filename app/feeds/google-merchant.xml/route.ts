@@ -23,9 +23,15 @@ import { productPhotoPublicUrl } from "@/lib/storage/products";
  * where an honest node exists.
  *
  * Products without a price or an image are skipped so the feed stays
- * approval-clean. Cached hourly.
+ * approval-clean.
+ *
+ * force-dynamic: with `revalidate` this route was PRERENDERED AT BUILD
+ * TIME, so any pending DB migration (a column the query selects that prod
+ * doesn't have yet) failed the whole deploy. Rendering per-request
+ * decouples builds from schema state; the s-maxage header below keeps the
+ * CDN serving a cached copy between Google's fetches.
  */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const MAX_ITEMS = 5000;
 
@@ -155,7 +161,10 @@ export async function GET() {
   return new Response(buildGoogleMerchantXml(items), {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, max-age=1800",
+      // s-maxage: Vercel's CDN caches the dynamic response for 30 min and
+      // serves stale for an hour while revalidating — same effective cost
+      // as the old build-time ISR without coupling builds to the DB schema.
+      "Cache-Control": "public, max-age=0, s-maxage=1800, stale-while-revalidate=3600",
     },
   });
 }
