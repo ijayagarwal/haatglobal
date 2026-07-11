@@ -18,12 +18,12 @@ import type { AuthActionState } from "@/lib/auth/schemas";
 
 const initial: AuthActionState = { ok: false };
 
-export function SignupForm() {
+export function SignupForm({ initialEmail = "" }: { initialEmail?: string }) {
   const [state, formAction, pending] = useActionState(signUpBuyer, initial);
   const [buyerKind, setBuyerKind] = useState<"individual" | "business">("individual");
   // Controlled so we can prefill the sign-in link when the email already has
-  // an account.
-  const [email, setEmail] = useState("");
+  // an account, and to carry an email captured by the signup prompt modal.
+  const [email, setEmail] = useState(initialEmail);
 
   if (state.ok && state.message) {
     return (

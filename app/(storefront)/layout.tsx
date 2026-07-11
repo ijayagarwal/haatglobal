@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { SignupPromptModal } from "@/components/auth/SignupPromptModal";
 import { BuyerKindPromptGate } from "@/components/buyer/BuyerKindPromptGate";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { CartSync } from "@/components/cart/CartSync";
@@ -81,6 +82,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
       <Footer />
       <CartDrawer currency={currency} />
       <CartSync isAuthenticated={profile !== null} />
+      {/* Anonymous visitors only — a one-time nudge to create an account. */}
+      {profile === null && <SignupPromptModal />}
       {!consent && <CookieConsentBanner />}
     </>
   );
