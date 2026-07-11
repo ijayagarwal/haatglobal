@@ -75,12 +75,15 @@ export default async function StoriesIndexPage() {
           </div>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+        // Compact cards — 4:3 photos, 2-up on mobile / 4-up on desktop, so a
+        // single screen shows several makers WITH their names and excerpts
+        // (the old full-width 4:5 portraits pushed all text off-screen).
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:gap-x-6 lg:grid-cols-4">
           {rows.map((s) => {
             const location =
               s.city && s.state ? `${s.city}, ${s.state}` : (s.city ?? s.state ?? "India");
             const excerpt = s.bio
-              ? `${s.bio.slice(0, 180).trim()}${s.bio.length > 180 ? "…" : ""}`
+              ? `${s.bio.slice(0, 140).trim()}${s.bio.length > 140 ? "…" : ""}`
               : null;
             // Workshop portrait: seed data carried full http(s) URLs; real
             // uploads store a canonical "story/..." path that must be
@@ -94,20 +97,20 @@ export default async function StoriesIndexPage() {
             return (
               <li key={s.slug}>
                 <Link href={`/sellers/${s.slug}`} className="group block">
-                  <div className="rounded-card border-mist bg-bone-d relative mb-4 aspect-[4/5] overflow-hidden border">
+                  <div className="rounded-card border-mist bg-bone-d relative mb-3 aspect-[4/3] overflow-hidden border">
                     {portrait ? (
                       <Image
                         src={portrait}
                         alt={`${s.businessName ?? "Workshop"} workshop`}
                         fill
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        sizes="(min-width: 1024px) 25vw, 50vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center">
                         <span
                           aria-hidden
-                          className="font-serif text-stone/55 text-[64px] leading-none"
+                          className="font-serif text-stone/55 text-[40px] leading-none"
                         >
                           {(s.businessName ?? "H").charAt(0).toUpperCase()}
                         </span>
@@ -117,14 +120,14 @@ export default async function StoriesIndexPage() {
                       </div>
                     )}
                   </div>
-                  <p className="text-label text-stone mb-1 uppercase tracking-[1.5px]">
+                  <p className="text-caption text-stone mb-1 uppercase tracking-[1.5px]">
                     {s.craft ?? "Maker"} · {location}
                   </p>
-                  <h2 className="font-serif text-h3 text-ink group-hover:text-madder leading-tight transition-colors">
+                  <h2 className="font-serif text-h4 text-ink group-hover:text-madder leading-snug transition-colors">
                     {s.businessName}
                   </h2>
                   {excerpt && (
-                    <p className="text-body-sm text-stone mt-2 line-clamp-3 leading-relaxed">
+                    <p className="text-body-sm text-stone mt-1 line-clamp-2 leading-relaxed">
                       {excerpt}
                     </p>
                   )}
