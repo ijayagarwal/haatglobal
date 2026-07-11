@@ -109,20 +109,20 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
     <footer className={`bg-bone-d border-mist mt-24 border-t ${className ?? ""}`} {...rest}>
       {/* Tightened rhythm: the old py-24 / py-12 stack made the footer read
           as mostly empty space. Same content, less air. */}
-      <div className="mx-auto max-w-[1280px] px-6 py-12 md:px-8 md:py-14">
+      <div className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-12">
         {/* Top band — wordmark + newsletter */}
-        <div className="border-mist grid grid-cols-1 gap-10 border-b pb-10 md:grid-cols-[1fr_minmax(0,_420px)] md:gap-16">
+        <div className="border-mist grid grid-cols-1 gap-8 border-b pb-8 md:grid-cols-[1fr_minmax(0,_420px)] md:gap-16">
           <div>
-            <Wordmark variant="full" size={56} />
-            <p className="text-body text-stone mt-6 max-w-prose font-serif italic">
+            <Wordmark variant="full" size={44} />
+            <p className="text-body text-stone mt-4 max-w-prose font-serif italic">
               India's marketplace, to the world.
             </p>
-            <p className="text-body-sm text-stone mt-4 max-w-prose">
+            <p className="text-body-sm text-stone mt-3 max-w-prose">
               A premium global marketplace for products made in India — every seller verified, every
               price clear, every story honest.
             </p>
             {SOCIAL_LINKS.length > 0 && (
-              <div className="mt-6 flex items-center gap-2">
+              <div className="mt-4 flex items-center gap-2">
                 {SOCIAL_LINKS.map(({ href, label, Icon }) => (
                   <a
                     key={href}
@@ -142,7 +142,7 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
         </div>
 
         {/* Link grid */}
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-8 py-10 md:grid-cols-5">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-7 py-8 md:grid-cols-5">
           {linkGroups.map((group) => (
             <div key={group.heading}>
               <h3 className="text-label text-ink mb-4 font-semibold uppercase tracking-[2px]">
@@ -164,8 +164,8 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
           ))}
         </nav>
 
-        {/* Support + payments — one quiet row each, above the base band. */}
-        <div className="border-mist flex flex-col gap-3 border-t pt-6">
+        {/* Support + pickers — one quiet row above the base band. */}
+        <div className="border-mist flex flex-col gap-3 border-t pt-5 md:flex-row md:items-center md:justify-between">
           <div className="text-caption text-stone">
             For any queries, email us at{" "}
             <a
@@ -183,27 +183,37 @@ export async function Footer({ className, ...rest }: ComponentPropsWithoutRef<"f
             </Link>
             .
           </div>
-          <div className="text-caption text-stone flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="uppercase tracking-[1.5px]">We accept</span>
-            <span className="text-body-sm inline-flex items-center gap-1.5">
-              <PaypalLogo size={18} weight="regular" aria-hidden />
-              PayPal
-            </span>
-            <span className="text-body-sm inline-flex items-center gap-1.5">
-              <CreditCard size={18} weight="regular" aria-hidden />
-              Visa · Mastercard · American Express
-            </span>
-          </div>
-        </div>
-
-        {/* Base band — pickers + copyright */}
-        <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <p className="text-caption text-stone">
-            © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
-          </p>
           <div className="flex items-center gap-4">
             <CurrencyPicker current={currency} />
             <LanguagePicker />
+          </div>
+        </div>
+
+        {/* Base band — copyright (start) + accepted payments (end). The
+            badges are paper chips on the bone-d footer so they stand out
+            without shouting. */}
+        <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <p className="text-caption text-stone">
+            © {new Date().getFullYear()} haat · {t("footer.madeInIndia")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-caption text-stone me-1 uppercase tracking-[1.5px]">
+              We accept
+            </span>
+            <span className="border-mist bg-paper text-ink inline-flex h-8 items-center gap-1.5 rounded-input border px-3 text-caption font-semibold">
+              <PaypalLogo size={16} weight="bold" aria-hidden />
+              PayPal
+            </span>
+            <span className="border-mist bg-paper text-ink inline-flex h-8 items-center rounded-input border px-3 text-caption font-semibold tracking-[0.5px]">
+              VISA
+            </span>
+            <span className="border-mist bg-paper text-ink inline-flex h-8 items-center rounded-input border px-3 text-caption font-semibold">
+              Mastercard
+            </span>
+            <span className="border-mist bg-paper text-ink inline-flex h-8 items-center gap-1.5 rounded-input border px-3 text-caption font-semibold">
+              <CreditCard size={16} weight="bold" aria-hidden />
+              Amex
+            </span>
           </div>
         </div>
       </div>
