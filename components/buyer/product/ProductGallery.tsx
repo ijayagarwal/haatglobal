@@ -8,23 +8,24 @@ import { ProductLightbox } from "@/components/buyer/product/ProductLightbox";
 /**
  * <ProductGallery /> — Design System v2 §09 B-02 gallery.
  *
- * Desktop (md+): vertical stack of 4:5 figures in the 58% left column;
- * the buyer scrolls the page and the gallery flows past the sticky
- * purchase column on the right.
+ * Desktop (md+): a thumbnail rail beside ONE large main image (not a
+ * vertical stack of every photo — that turned the page into an endless
+ * scroll). Hovering, clicking, or focusing a thumbnail swaps the main
+ * image; the buy column stays pinned to the right and the description
+ * follows below. Clicking the main image opens the full-screen lightbox.
  *
  * Mobile (<md): horizontal scroll-snap carousel — each image takes the
  * full viewport, snapping to centre as the buyer swipes. A small "Tap
  * to view" hint badge sits on the first photo so the buyer knows the
  * surface is interactive; row-level dot indicators below the carousel
- * track progress across all photos at once (the per-figure "N / M"
- * counter only showed the current slot, which was confusing).
+ * track progress across all photos at once.
  *
  * Tap on any photo (mobile or desktop) opens <ProductLightbox /> at
- * that index. The lightbox is a full-screen Radix Dialog with its own
- * swipe-row + counter + dots — that's where buyers go to inspect.
+ * that index — a full-screen Radix Dialog with its own swipe-row +
+ * counter + dots, where buyers go to inspect.
  *
- * Both layouts render the same image list; the wrong-breakpoint
- * variant is hidden by CSS so it's free to ship.
+ * Both layouts render the same image list; the wrong-breakpoint variant
+ * is hidden by CSS so it's free to ship.
  *
  * Empty state is a tinted block with "No photo" — happens when a draft
  * is somehow published without media. The page renders honestly either
@@ -45,6 +46,10 @@ export function ProductGallery({
 }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  // Which photo fills the desktop main frame. Clamped defensively in case
+  // the photo list ever shrinks under a stale index.
+  const [selected, setSelected] = useState(0);
+  const active = Math.min(selected, photos.length - 1);
 
   function openLightbox(i: number) {
     setLightboxIndex(i);
@@ -59,29 +64,60 @@ export function ProductGallery({
     );
   }
 
+  const main = photos[active];
+
   return (
     <>
-      {/* Desktop — vertical stack */}
-      <div className="hidden flex-col gap-3 md:flex">
-        {photos.map((p, i) => (
-          <button
-            // biome-ignore lint/suspicious/noArrayIndexKey: photo URLs may repeat across rows during draft churn — index disambiguates safely for a tiny list
-            key={`d-${p.url}-${i}`}
-            type="button"
-            onClick={() => openLightbox(i)}
-            aria-label={`View ${productTitle} — photo ${i + 1} of ${photos.length}`}
-            className="group border-mist bg-paper relative aspect-[4/5] overflow-hidden rounded-card border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder"
+      {/* Desktop — thumbnail rail + one main image */}
+      <div className="hidden gap-3 md:flex">
+        {photos.length > 1 && (
+          <div
+            className="flex w-16 shrink-0 flex-col gap-2 lg:w-20"
+            role="tablist"
+            aria-label={`${productTitle} — choose a photo`}
           >
-            <Image
-              src={p.url}
-              alt={p.alt || `${productTitle} — photo ${i + 1}`}
-              fill
-              sizes="(min-width: 1280px) 720px, 58vw"
-              priority={i === 0}
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.01]"
-            />
-          </button>
-        ))}
+            {photos.map((p, i) => (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: photo URLs may repeat during draft churn — index disambiguates a tiny list
+                key={`t-${p.url}-${i}`}
+                type="button"
+                role="tab"
+                aria-selected={i === active}
+                aria-label={`Show photo ${i + 1} of ${photos.length}`}
+                onClick={() => setSelected(i)}
+                onMouseEnter={() => setSelected(i)}
+                onFocus={() => setSelected(i)}
+                className={`relative aspect-[4/5] overflow-hidden rounded-xs border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder ${
+                  i === active ? "border-ink" : "border-mist hover:border-stone"
+                }`}
+              >
+                <Image src={p.url} alt="" fill sizes="80px" className="object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => openLightbox(active)}
+          aria-label={`View ${productTitle} — photo ${active + 1} of ${photos.length}, full screen`}
+          className="group border-mist bg-paper relative aspect-[4/5] min-w-0 flex-1 overflow-hidden rounded-card border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder"
+        >
+          <Image
+            src={main.url}
+            alt={main.alt || `${productTitle} — photo ${active + 1}`}
+            fill
+            sizes="(min-width: 1280px) 620px, 52vw"
+            priority
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.01]"
+          />
+          <span
+            aria-hidden
+            className="bg-ink/70 text-paper text-caption absolute bottom-3 end-3 inline-flex items-center gap-1 rounded-pill px-2.5 py-1 opacity-0 transition-opacity group-hover:opacity-100"
+          >
+            <ArrowsOutSimple size={12} weight="bold" />
+            Click to view full
+          </span>
+        </button>
       </div>
 
       {/*
