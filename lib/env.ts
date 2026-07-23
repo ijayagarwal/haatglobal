@@ -19,6 +19,12 @@ import { z } from "zod";
 // ---------------------------------------------------------------------------
 
 const providerEnum = z.enum(["mock", "real"]);
+// Which LLM backend the AI provider abstraction (lib/ai) uses. Default
+// stays "anthropic" so existing deployments are unchanged; set to "openai"
+// to route every AI call (listing creator, category normalisation, RFQ
+// match, review + help moderation) through the OpenAI SDK instead. The
+// two are drop-in interchangeable behind lib/ai/provider.ts.
+const aiProviderEnum = z.enum(["anthropic", "openai"]);
 // "multi" enables buyer-choice checkout across the configured live
 // providers (Razorpay + PayPal). The single-provider values keep the
 // one-method behaviour. See getEnabledPaymentMethods() in
@@ -49,8 +55,26 @@ const serverSchema = z
     DATABASE_URL: z.string().url("DATABASE_URL must be a valid Postgres URL"),
     DIRECT_URL: z.string().url("DIRECT_URL must be a valid Postgres URL").optional(),
 
+    // AI backend switch. Leave UNSET to auto-detect: OpenAI when
+    // OPENAI_API_KEY is present, else Anthropic. Set explicitly to force one
+    // (superRefine below then requires that backend's key). This means you
+    // can flip a live deployment to OpenAI just by adding OPENAI_API_KEY —
+    // no code change, no downtime, and it falls back to the Anthropic key
+    // until the OpenAI key lands. Resolved by resolveAiProvider() in lib/ai.
+    AI_PROVIDER: aiProviderEnum.optional(),
+
     // Claude
-    ANTHROPIC_API_KEY: z.string().min(1, "ANTHROPIC_API_KEY is required"),
+    ANTHROPIC_API_KEY: z.string().optional(),
+
+    // OpenAI (AI_PROVIDER=openai). The model ids are overridable per tier so
+    // you can dial cost/quality without a code change — quality drives the
+    // first-pass listing creator, balanced the high-volume generation +
+    // search re-rank, fast the classification / moderation scans. Defaults
+    // are vision-capable and support structured (json_schema) outputs.
+    OPENAI_API_KEY: z.string().optional(),
+    OPENAI_MODEL_QUALITY: z.string().default("gpt-4o"),
+    OPENAI_MODEL_BALANCED: z.string().default("gpt-4o"),
+    OPENAI_MODEL_FAST: z.string().default("gpt-4o-mini"),
 
     // Optional-in-dev
     RESEND_API_KEY: z.string().optional(),
@@ -201,6 +225,30 @@ const serverSchema = z
     REDIS_URL: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    // AI backend key must match the chosen (or auto-detected) provider.
+    if (data.AI_PROVIDER === "anthropic" && !data.ANTHROPIC_API_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ANTHROPIC_API_KEY"],
+        message: "ANTHROPIC_API_KEY is required when AI_PROVIDER=anthropic",
+      });
+    }
+    if (data.AI_PROVIDER === "openai" && !data.OPENAI_API_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OPENAI_API_KEY"],
+        message: "OPENAI_API_KEY is required when AI_PROVIDER=openai",
+      });
+    }
+    // Unset → auto-detect needs at least one key to resolve to.
+    if (!data.AI_PROVIDER && !data.OPENAI_API_KEY && !data.ANTHROPIC_API_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ANTHROPIC_API_KEY"],
+        message:
+          "Set OPENAI_API_KEY or ANTHROPIC_API_KEY (or pin AI_PROVIDER) — the AI layer needs one backend.",
+      });
+    }
     const RAZORPAY_KEYS = [
       "RAZORPAY_KEY_ID",
       "RAZORPAY_KEY_SECRET",
