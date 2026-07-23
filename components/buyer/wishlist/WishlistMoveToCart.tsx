@@ -55,6 +55,11 @@ export function WishlistMoveToCart({
         router.push(`/products/${productSlug}`);
         return;
       }
+      if (result.reason === "bulk_only") {
+        toast.info(`"${productTitle}" sells in bulk — request a quote on its page.`);
+        router.push(`/products/${productSlug}`);
+        return;
+      }
       toast.error(messageForReason(result.reason, productTitle));
     });
   }
@@ -73,7 +78,7 @@ export function WishlistMoveToCart({
 }
 
 function messageForReason(
-  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant",
+  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant" | "bulk_only",
   title: string,
 ): string {
   switch (reason) {
@@ -85,5 +90,7 @@ function messageForReason(
       return `"${title}" just sold out.`;
     case "needs_variant":
       return `Pick a variant for "${title}" on its page.`;
+    case "bulk_only":
+      return `"${title}" sells in bulk only — request a quote.`;
   }
 }

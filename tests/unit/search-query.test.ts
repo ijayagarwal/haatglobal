@@ -10,6 +10,7 @@ describe("parseSearchQuery", () => {
       priceMaxInr: null,
       tiers: [],
       shipTo: null,
+      orderMode: null,
       sort: "recent",
       page: 1,
     });
@@ -48,6 +49,13 @@ describe("parseSearchQuery", () => {
     expect(parseSearchQuery({ pmin: "500", pmax: "abc" }).priceMaxInr).toBeNull();
     expect(parseSearchQuery({ pmax: "999999999999" }).priceMaxInr).toBe(100_000_000);
   });
+
+  it("parses the order-mode filter against its allow-list", () => {
+    expect(parseSearchQuery({ order: "bulk" }).orderMode).toBe("bulk");
+    expect(parseSearchQuery({ order: "simple" }).orderMode).toBe("simple");
+    expect(parseSearchQuery({ order: "nonsense" }).orderMode).toBeNull();
+    expect(parseSearchQuery({}).orderMode).toBeNull();
+  });
 });
 
 describe("buildSearchHref", () => {
@@ -74,6 +82,7 @@ describe("buildSearchHref", () => {
       priceMaxInr: 30000,
       tiers: ["verified" as const],
       shipTo: "US" as const,
+      orderMode: "simple" as const,
       sort: "ers" as const,
       page: 2,
     };

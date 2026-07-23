@@ -37,6 +37,9 @@ export type ProductCardItem = {
   sellerName: string;
   sellerLocation: string | null;
   primaryPhoto: { url: string; alt: string } | null;
+  // Wholesale-only listing — no single-order add-to-cart; the card shows a
+  // "Bulk only" chip and routes to the RFQ flow instead of quick-add.
+  bulkOnly?: boolean;
 };
 
 export function ProductCard({
@@ -101,16 +104,23 @@ export function ProductCard({
           isAuthenticated={isAuthenticated}
           variant="overlay"
         />
-        {/* One-tap add as a plus over the photo. The heart (save) holds the
-            top corner; this completes the pair the card needs to be shoppable
-            without a detour. Variant-required products route there on tap. */}
-        <QuickAddButton
-          productId={item.id}
-          slug={item.slug}
-          title={item.titleEn}
-          photoUrl={item.primaryPhoto?.url ?? null}
-          priceInr={item.basePriceInr}
-        />
+        {/* Wholesale-only listings never quick-add — a card tap goes to the
+            product page's RFQ flow. Retail listings keep the one-tap plus:
+            the heart (save) holds the top corner, this completes the pair
+            the card needs to be shoppable without a detour. */}
+        {item.bulkOnly ? (
+          <span className="bg-ink/85 text-paper text-caption absolute start-2 bottom-2 rounded-pill px-2.5 py-1 uppercase tracking-[1.5px] backdrop-blur-sm">
+            Bulk only
+          </span>
+        ) : (
+          <QuickAddButton
+            productId={item.id}
+            slug={item.slug}
+            title={item.titleEn}
+            photoUrl={item.primaryPhoto?.url ?? null}
+            priceInr={item.basePriceInr}
+          />
+        )}
       </div>
 
       <div className="flex flex-1 flex-col p-3 md:p-4">

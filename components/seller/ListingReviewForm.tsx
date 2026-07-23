@@ -61,6 +61,8 @@ export type ListingReviewDefaults = {
   /** Bulk-RFQ opt-in + minimum quantity. */
   rfqEnabled?: boolean;
   rfqMinQty?: number | null;
+  /** Wholesale-only — no single-item checkout. */
+  bulkOnly?: boolean;
   /** Product-level stock; null = not set yet. */
   stockQty?: number | null;
   madeToOrder?: boolean;
@@ -108,6 +110,7 @@ export function ListingReviewForm({
   const shelves = subcategoriesFor(category === CUSTOM_CATEGORY_SLUG ? null : category);
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
   const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
+  const [bulkOnly, setBulkOnly] = useState<boolean>(Boolean(defaults.bulkOnly));
 
   // Which button was pressed. A ref (not state) so the value is correct
   // synchronously inside the submit handler in the same click.
@@ -518,6 +521,25 @@ export function ListingReviewForm({
               <FieldError message={state.fieldErrors?.rfqMinQty} />
             </div>
           )}
+          <label className="text-body text-ink mt-4 flex cursor-pointer items-start gap-2.5 border-t border-mist pt-4">
+            <input
+              type="checkbox"
+              name="bulkOnly"
+              checked={bulkOnly}
+              onChange={(e) => {
+                setBulkOnly(e.target.checked);
+                if (e.target.checked) setRfqEnabled(true);
+              }}
+              className="accent-ink mt-1"
+            />
+            <span>
+              Sell in bulk only — no single orders
+              <span className="text-body-sm text-stone block">
+                Buyers can't add this to a cart; they can only request a bulk quote. Choose this if
+                you take wholesale orders and not retail.
+              </span>
+            </span>
+          </label>
         </fieldset>
 
         <div className="grid grid-cols-2 gap-4">

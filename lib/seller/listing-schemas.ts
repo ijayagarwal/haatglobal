@@ -122,6 +122,9 @@ export const saveListingEditsSchema = z
       .min(1, "Minimum must be at least 1.")
       .max(10_000_000)
       .optional(),
+    // Wholesale-only — the piece sells only via bulk RFQ, never single. Implies
+    // rfqEnabled (enforced in the publish action's rfqColumns).
+    bulkOnly: z.boolean().default(false),
     // Availability — every listing is either ready stock (with a quantity)
     // or made to order. Products with variants track stock per-variant and
     // the editor hides this section for them; the publish action is the
@@ -149,7 +152,7 @@ export const saveListingEditsSchema = z
         message: "Name the GI — e.g. Kashmir Pashmina, Banarasi.",
       });
     }
-    if (data.rfqEnabled && !data.rfqMinQty) {
+    if ((data.rfqEnabled || data.bulkOnly) && !data.rfqMinQty) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["rfqMinQty"],

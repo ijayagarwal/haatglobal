@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "bulk_only" boolean DEFAULT false NOT NULL;

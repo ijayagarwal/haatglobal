@@ -30,6 +30,13 @@ export type SellerTier = (typeof SELLER_TIERS)[number];
 export const SHIP_TO_COUNTRIES = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
 export type ShipToCountry = (typeof SHIP_TO_COUNTRIES)[number];
 
+// How the buyer wants to order. Some sellers list wholesale-only (bulkOnly);
+// some buyers only want retail. `bulk` = listings that take a bulk quote
+// (rfqEnabled); `simple` = listings you can buy as a single order (not
+// bulkOnly). null = show everything.
+export const ORDER_MODES = ["bulk", "simple"] as const;
+export type OrderMode = (typeof ORDER_MODES)[number];
+
 export const PAGE_SIZE = 24;
 
 export type CategoryQuery = {
@@ -40,6 +47,8 @@ export type CategoryQuery = {
   shipTo: ShipToCountry | null;
   /** Subcategory shelf slug (validated against the category by the page). */
   sub: string | null;
+  /** Bulk vs single-order filter (`order=bulk|simple`). */
+  orderMode: OrderMode | null;
   sort: CategorySort;
   page: number;
 };
@@ -51,6 +60,7 @@ const EMPTY_QUERY: CategoryQuery = {
   tiers: [],
   shipTo: null,
   sub: null,
+  orderMode: null,
   sort: "recent",
   page: 1,
 };
@@ -102,6 +112,11 @@ export function parseCategoryQuery(
   const subRaw = first("sub")?.trim().toLowerCase() ?? "";
   const sub = /^[a-z0-9-]{2,64}$/.test(subRaw) ? subRaw : null;
 
+  const orderRaw = first("order");
+  const orderMode: OrderMode | null = (ORDER_MODES as readonly string[]).includes(orderRaw ?? "")
+    ? (orderRaw as OrderMode)
+    : null;
+
   return {
     giOnly: first("gi") === "1",
     priceMinInr: clampPrice(first("pmin")),
@@ -109,6 +124,7 @@ export function parseCategoryQuery(
     tiers,
     shipTo,
     sub,
+    orderMode,
     sort,
     page: clampPage(first("page")),
   };
@@ -138,6 +154,7 @@ export function buildCategoryHref(slug: string, input: Partial<CategoryQuery>): 
   if (q.tiers.length > 0) params.set("tier", q.tiers.join(","));
   if (q.shipTo) params.set("shipTo", q.shipTo);
   if (q.sub) params.set("sub", q.sub);
+  if (q.orderMode) params.set("order", q.orderMode);
   if (q.sort !== "recent") params.set("sort", q.sort);
   if (q.page > 1) params.set("page", String(q.page));
   const qs = params.toString();

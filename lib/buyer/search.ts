@@ -52,6 +52,11 @@ const CANDIDATE_LIMIT = 100;
 export async function runSearch(query: SearchQuery, pageSize: number): Promise<SearchPage> {
   const conditions = [eq(products.status, "published")];
   if (query.giOnly) conditions.push(eq(products.giTagCertified, true));
+  if (query.orderMode === "bulk") {
+    conditions.push(eq(products.rfqEnabled, true));
+  } else if (query.orderMode === "simple") {
+    conditions.push(eq(products.bulkOnly, false));
+  }
   if (query.priceMinInr !== null) {
     conditions.push(gte(products.basePriceInr, query.priceMinInr * 100));
   }
@@ -79,6 +84,7 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
       giTagRegion: products.giTagRegion,
       exportReadinessScore: products.exportReadinessScore,
       shipToCountryCodes: products.shipToCountryCodes,
+      bulkOnly: products.bulkOnly,
       publishedAt: products.publishedAt,
       sellerTier: sellers.tier,
       sellerName: users.name,
@@ -166,6 +172,7 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
         ? `${r.sellerCity}, ${r.sellerState}`
         : (r.sellerCity ?? r.sellerState ?? null),
     primaryPhoto: primaryByProduct.get(r.id) ?? null,
+    bulkOnly: r.bulkOnly,
   }));
 
   return { items, totalCandidates, hasMore, appliedClaudeRerank: false };

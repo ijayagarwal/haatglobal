@@ -122,6 +122,13 @@ export default async function CategoryPage({
   if (query.giOnly) {
     conditions.push(eq(products.giTagCertified, true));
   }
+  // Bulk vs single-order. `bulk` → listings that take a wholesale quote;
+  // `simple` → listings a buyer can order as a single unit (not bulk-only).
+  if (query.orderMode === "bulk") {
+    conditions.push(eq(products.rfqEnabled, true));
+  } else if (query.orderMode === "simple") {
+    conditions.push(eq(products.bulkOnly, false));
+  }
   if (query.priceMinInr !== null) {
     // basePriceInr in DB is paise (INR × 100).
     conditions.push(gte(products.basePriceInr, query.priceMinInr * 100));
@@ -161,6 +168,7 @@ export default async function CategoryPage({
       giTagRegion: products.giTagRegion,
       exportReadinessScore: products.exportReadinessScore,
       shipToCountryCodes: products.shipToCountryCodes,
+      bulkOnly: products.bulkOnly,
       sellerTier: sellers.tier,
       sellerName: users.name,
       sellerBusinessName: sellers.businessName,
@@ -224,6 +232,7 @@ export default async function CategoryPage({
         ? `${r.sellerCity}, ${r.sellerState}`
         : (r.sellerCity ?? r.sellerState ?? null),
     primaryPhoto: primaryByProduct.get(r.id) ?? null,
+    bulkOnly: r.bulkOnly,
   }));
 
   const nextPageHref = hasMore
@@ -337,6 +346,7 @@ function hasActiveQueryFilters(q: CategoryQuery): boolean {
     q.priceMinInr !== null ||
     q.priceMaxInr !== null ||
     q.tiers.length > 0 ||
-    q.shipTo !== null
+    q.shipTo !== null ||
+    q.orderMode !== null
   );
 }

@@ -99,6 +99,10 @@ export const products = pgTable(
     // the seller's choice; off by default.
     rfqEnabled: boolean("rfq_enabled").notNull().default(false),
     rfqMinQty: integer("rfq_min_qty"),
+    // Wholesale-only: the piece sells ONLY in bulk (via RFQ), never as a
+    // single add-to-cart order. Implies rfqEnabled. Some sellers don't want
+    // retail orders at all. Buyers can filter for bulk-orderable listings.
+    bulkOnly: boolean("bulk_only").notNull().default(false),
 
     // Trust + certification
     giTagCertified: boolean("gi_tag_certified").notNull().default(false),

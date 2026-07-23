@@ -108,6 +108,7 @@ function readEdits(formData: FormData) {
     giRegion: str("giRegion"),
     rfqEnabled: formData.get("rfqEnabled") != null,
     rfqMinQty: str("rfqMinQty") === "" ? undefined : str("rfqMinQty"),
+    bulkOnly: formData.get("bulkOnly") != null,
     availability: str("availability") || "stock",
     stockQty: stockQtyRaw === "" ? undefined : stockQtyRaw,
   });
@@ -212,13 +213,19 @@ function giColumns(
   return { giTagRegion: region, giTagCertified: false };
 }
 
-/** Bulk-RFQ columns from the opt-in toggle + minimum quantity. */
+/**
+ * Bulk-RFQ columns from the opt-in toggle + minimum quantity. Bulk-only
+ * implies rfqEnabled (a wholesale piece is by definition RFQ-purchasable);
+ * turning RFQ off turns bulk-only off with it.
+ */
 function rfqColumns(parsed: SaveListingEditsInput): {
   rfqEnabled: boolean;
   rfqMinQty: number | null;
+  bulkOnly: boolean;
 } {
-  if (!parsed.rfqEnabled) return { rfqEnabled: false, rfqMinQty: null };
-  return { rfqEnabled: true, rfqMinQty: parsed.rfqMinQty ?? null };
+  const enabled = parsed.rfqEnabled || parsed.bulkOnly;
+  if (!enabled) return { rfqEnabled: false, rfqMinQty: null, bulkOnly: false };
+  return { rfqEnabled: true, rfqMinQty: parsed.rfqMinQty ?? null, bulkOnly: parsed.bulkOnly };
 }
 
 // ---------------------------------------------------------------------------

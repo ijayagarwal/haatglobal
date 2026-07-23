@@ -22,6 +22,12 @@ export type SellerTier = (typeof SELLER_TIERS)[number];
 export const SHIP_TO_COUNTRIES = ["US", "GB", "AE", "CA", "AU", "SG", "DE", "FR"] as const;
 export type ShipToCountry = (typeof SHIP_TO_COUNTRIES)[number];
 
+// Mirrors lib/buyer/category-query.ts. `bulk` = listings that take a
+// wholesale quote (rfqEnabled); `simple` = listings a buyer can order as a
+// single unit (not bulkOnly); null = everything.
+export const ORDER_MODES = ["bulk", "simple"] as const;
+export type OrderMode = (typeof ORDER_MODES)[number];
+
 export const PAGE_SIZE = 24;
 export const QUERY_MAX_CHARS = 200;
 
@@ -32,6 +38,7 @@ export type SearchQuery = {
   priceMaxInr: number | null;
   tiers: SellerTier[];
   shipTo: ShipToCountry | null;
+  orderMode: OrderMode | null;
   sort: SearchSort;
   page: number;
 };
@@ -43,6 +50,7 @@ const EMPTY: SearchQuery = {
   priceMaxInr: null,
   tiers: [],
   shipTo: null,
+  orderMode: null,
   sort: "relevance",
   page: 1,
 };
@@ -85,6 +93,11 @@ export function parseSearchQuery(raw: Record<string, string | string[] | undefin
     ? (shipToRaw as ShipToCountry)
     : null;
 
+  const orderRaw = first("order");
+  const orderMode: OrderMode | null = (ORDER_MODES as readonly string[]).includes(orderRaw ?? "")
+    ? (orderRaw as OrderMode)
+    : null;
+
   return {
     q,
     giOnly: first("gi") === "1",
@@ -92,6 +105,7 @@ export function parseSearchQuery(raw: Record<string, string | string[] | undefin
     priceMaxInr: clampPrice(first("pmax")),
     tiers: Array.from(tierSet),
     shipTo,
+    orderMode,
     sort,
     page: clampPage(first("page")),
   };
@@ -125,6 +139,7 @@ export function buildSearchHref(input: Partial<SearchQuery>): string {
   if (q.priceMaxInr !== null) params.set("pmax", String(q.priceMaxInr));
   if (q.tiers.length > 0) params.set("tier", q.tiers.join(","));
   if (q.shipTo) params.set("shipTo", q.shipTo);
+  if (q.orderMode) params.set("order", q.orderMode);
   if (q.sort && q.sort !== (q.q ? "relevance" : "recent")) params.set("sort", q.sort);
   if (q.page > 1) params.set("page", String(q.page));
   const qs = params.toString();

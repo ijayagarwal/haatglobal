@@ -59,6 +59,11 @@ export function QuickAddButton({
           router.push(`/products/${slug}`);
           return;
         }
+        if (result.reason === "bulk_only") {
+          toast.info(`"${title}" sells in bulk — request a quote.`);
+          router.push(`/products/${slug}`);
+          return;
+        }
         toast.error(messageForReason(result.reason, title));
         return;
       }
@@ -98,7 +103,7 @@ export function QuickAddButton({
 }
 
 function messageForReason(
-  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant",
+  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant" | "bulk_only",
   title: string,
 ): string {
   switch (reason) {
@@ -110,5 +115,7 @@ function messageForReason(
       return `"${title}" just sold out. We'll show you when it's back.`;
     case "needs_variant":
       return `Pick a variant before adding "${title}".`;
+    case "bulk_only":
+      return `"${title}" sells in bulk only — request a quote.`;
   }
 }

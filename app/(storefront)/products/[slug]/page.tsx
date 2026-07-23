@@ -457,27 +457,44 @@ export default async function PublicProductPage({
             </a>
           )}
 
-          <div id="buy-actions" className="mt-8">
-            <BuyActions
-              snapshot={{
-                productId: product.id,
-                sellerId: product.sellerId,
-                productTitle: product.titleEn,
-                productSlug: product.slug ?? "",
-                basePriceInr: product.basePriceInr,
-                primaryPhotoUrl,
-              }}
-              variants={variants}
-              initialSaved={initialSaved}
-              isAuthenticated={isAuthenticated}
-              productSoldOut={productSoldOut}
-            />
-            {product.madeToOrder && (
-              <p className="text-caption text-stone mt-3">
-                Made to order — crafted after you order, no stock limit.
+          {/* Wholesale-only listings skip the single-order path entirely —
+              this seller takes bulk quotes, not retail add-to-cart. The RFQ
+              button below becomes the sole call to action; the desktop +
+              mobile buy bars are suppressed. */}
+          {product.bulkOnly ? (
+            <div className="border-mist bg-bone-d rounded-card mt-8 border p-5">
+              <p className="text-label text-stone mb-1 uppercase tracking-[2px]">
+                Bulk orders only
               </p>
-            )}
-          </div>
+              <p className="text-body-sm text-stone">
+                {product.rfqMinQty
+                  ? `This seller takes wholesale orders from ${product.rfqMinQty} units. Request a quote below.`
+                  : "This seller takes wholesale orders only. Request a quote below."}
+              </p>
+            </div>
+          ) : (
+            <div id="buy-actions" className="mt-8">
+              <BuyActions
+                snapshot={{
+                  productId: product.id,
+                  sellerId: product.sellerId,
+                  productTitle: product.titleEn,
+                  productSlug: product.slug ?? "",
+                  basePriceInr: product.basePriceInr,
+                  primaryPhotoUrl,
+                }}
+                variants={variants}
+                initialSaved={initialSaved}
+                isAuthenticated={isAuthenticated}
+                productSoldOut={productSoldOut}
+              />
+              {product.madeToOrder && (
+                <p className="text-caption text-stone mt-3">
+                  Made to order — crafted after you order, no stock limit.
+                </p>
+              )}
+            </div>
+          )}
 
           {product.rfqEnabled && (
             <div className="mt-4">
@@ -551,17 +568,21 @@ export default async function PublicProductPage({
         displayCurrency={buyerCurrency}
       />
 
-      <MobileBuyBar
-        productId={product.id}
-        sellerId={product.sellerId}
-        productTitle={product.titleEn}
-        productSlug={product.slug ?? ""}
-        basePriceInr={product.basePriceInr}
-        primaryPhotoUrl={primaryPhotoUrl}
-        formattedPrice={formattedListPrice}
-        hasVariants={variants.length > 0}
-        soldOut={productSoldOut}
-      />
+      {/* No mobile add-to-cart bar for wholesale-only listings — the RFQ
+          button in the buy column is the only path. */}
+      {!product.bulkOnly && (
+        <MobileBuyBar
+          productId={product.id}
+          sellerId={product.sellerId}
+          productTitle={product.titleEn}
+          productSlug={product.slug ?? ""}
+          basePriceInr={product.basePriceInr}
+          primaryPhotoUrl={primaryPhotoUrl}
+          formattedPrice={formattedListPrice}
+          hasVariants={variants.length > 0}
+          soldOut={productSoldOut}
+        />
+      )}
     </article>
   );
 }

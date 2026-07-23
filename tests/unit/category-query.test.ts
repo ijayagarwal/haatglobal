@@ -11,6 +11,7 @@ describe("parseCategoryQuery", () => {
       tiers: [],
       shipTo: null,
       sub: null,
+      orderMode: null,
       sort: "recent",
       page: 1,
     });
@@ -47,6 +48,13 @@ describe("parseCategoryQuery", () => {
   it("filters shipTo against the allow-list", () => {
     expect(parseCategoryQuery({ shipTo: "US" }).shipTo).toBe("US");
     expect(parseCategoryQuery({ shipTo: "ZW" }).shipTo).toBeNull();
+  });
+
+  it("parses the order-mode filter against its allow-list", () => {
+    expect(parseCategoryQuery({ order: "bulk" }).orderMode).toBe("bulk");
+    expect(parseCategoryQuery({ order: "simple" }).orderMode).toBe("simple");
+    expect(parseCategoryQuery({ order: "wholesale" }).orderMode).toBeNull();
+    expect(parseCategoryQuery({}).orderMode).toBeNull();
   });
 
   it("falls back to 'recent' for unknown sort", () => {
@@ -114,6 +122,7 @@ describe("buildCategoryHref", () => {
       tiers: ["verified" as const],
       shipTo: "US" as const,
       sub: "sarees",
+      orderMode: "bulk" as const,
       sort: "price-asc" as const,
       page: 2,
     };

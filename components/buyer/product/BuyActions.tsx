@@ -155,7 +155,7 @@ export function BuyActions({
 }
 
 function messageForReason(
-  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant",
+  reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant" | "bulk_only",
   title: string,
 ): string {
   switch (reason) {
@@ -167,5 +167,7 @@ function messageForReason(
       return `"${title}" just sold out. We'll show you when it's back.`;
     case "needs_variant":
       return `Pick a variant before bringing "${title}" home.`;
+    case "bulk_only":
+      return `"${title}" sells in bulk only — request a quote instead.`;
   }
 }

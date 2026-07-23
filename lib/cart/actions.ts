@@ -28,7 +28,10 @@ const inputSchema = z.object({
 
 export type AddToCartResult =
   | { ok: true; quantity: number }
-  | { ok: false; reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant" };
+  | {
+      ok: false;
+      reason: "invalid" | "unavailable" | "out_of_stock" | "needs_variant" | "bulk_only";
+    };
 
 export async function addToCart(input: unknown): Promise<AddToCartResult> {
   const parsed = inputSchema.safeParse(input);
@@ -42,12 +45,20 @@ export async function addToCart(input: unknown): Promise<AddToCartResult> {
       status: products.status,
       stockQty: products.stockQty,
       madeToOrder: products.madeToOrder,
+      bulkOnly: products.bulkOnly,
     })
     .from(products)
     .where(eq(products.id, productId))
     .limit(1);
   if (!product || product.status !== "published") {
     return { ok: false, reason: "unavailable" };
+  }
+
+  // Wholesale-only listings never enter a retail cart — the buyer must go
+  // through the RFQ flow. This is the server-side backstop; the UI already
+  // hides add-to-cart for these, but a stale client must not slip past it.
+  if (product.bulkOnly) {
+    return { ok: false, reason: "bulk_only" };
   }
 
   // 2. Variant — required iff the product has any variants.

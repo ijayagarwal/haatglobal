@@ -41,6 +41,7 @@ export function CategoryFilters({
     query.priceMaxInr !== null ||
     query.tiers.length > 0 ||
     query.shipTo !== null ||
+    query.orderMode !== null ||
     query.sort !== "recent";
 
   return (
@@ -67,6 +68,32 @@ export function CategoryFilters({
           <span>GI Tag certified only</span>
         </label>
       </section>
+
+      <fieldset className="mb-6">
+        <legend className="text-label text-stone mb-2 uppercase tracking-[1.5px]">
+          Order type
+        </legend>
+        {/* Radio group — mutually exclusive. "Any" clears the param (empty
+            value drops through parseCategoryQuery to null). "Single order"
+            hides wholesale-only listings; "Bulk quote" shows only listings
+            that take an RFQ. */}
+        <ul className="flex flex-col gap-1.5">
+          {ORDER_TYPE_OPTIONS.map((o) => (
+            <li key={o.value || "any"}>
+              <label className="hover:text-madder flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="order"
+                  value={o.value}
+                  defaultChecked={(query.orderMode ?? "") === o.value}
+                  className="border-mist accent-ink h-4 w-4 border"
+                />
+                <span>{o.label}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
 
       <fieldset className="mb-6">
         <legend className="text-label text-stone mb-2 uppercase tracking-[1.5px]">Price (₹)</legend>
@@ -203,6 +230,12 @@ function TierCheckboxes({ selected }: { selected: CategoryQuery["tiers"] }) {
     </ul>
   );
 }
+
+const ORDER_TYPE_OPTIONS: Array<{ value: "" | "simple" | "bulk"; label: string }> = [
+  { value: "", label: "Any" },
+  { value: "simple", label: "Single order" },
+  { value: "bulk", label: "Bulk quote" },
+];
 
 function tierLabel(t: "new" | "verified" | "trade"): string {
   switch (t) {
