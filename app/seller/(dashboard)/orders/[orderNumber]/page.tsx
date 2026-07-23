@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { orderItems, orders, refundRequests, sellers, shipments } from "@/lib/db/schema";
+import { orderItems, orders, products, refundRequests, sellers, shipments } from "@/lib/db/schema";
 import { signOrderDocUrl } from "@/lib/docs/store";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
 import { REFUND_CONTEST_WINDOW_HOURS } from "@/lib/refunds/contest-window";
@@ -69,8 +69,12 @@ export default async function SellerOrderDetailPage({
       photoUrlSnapshot: orderItems.photoUrlSnapshot,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
       unitPriceInrMinor: orderItems.unitPriceInrMinor,
+      // The seller's own private note on this product — their fulfilment
+      // memo, surfaced here now that an order has come in.
+      sellerNote: products.sellerNote,
     })
     .from(orderItems)
+    .leftJoin(products, eq(products.id, orderItems.productId))
     .where(and(eq(orderItems.orderId, order.id), eq(orderItems.sellerId, seller.id)))
     .orderBy(asc(orderItems.id));
 
@@ -260,6 +264,14 @@ export default async function SellerOrderDetailPage({
                     <div className="text-body-sm text-stone">{it.variantLabelSnapshot}</div>
                   )}
                   <div className="text-body-sm text-stone mt-1">Qty: {it.qty}</div>
+                  {it.sellerNote && (
+                    <div className="border-amber/40 bg-amber-l/40 text-body-sm text-ink mt-2 rounded-card border px-3 py-2">
+                      <span className="text-caption text-stone block uppercase tracking-[1px]">
+                        Your note
+                      </span>
+                      <span className="whitespace-pre-line">{it.sellerNote}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="text-body tabular-nums font-medium">
                   {formatCurrency(Number(it.lineSubtotalMinor), order.currency, {

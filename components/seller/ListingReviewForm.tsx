@@ -51,6 +51,8 @@ export type ListingReviewDefaults = {
   subcategorySlug?: string | null;
   /** Seller-named category (used when the curated picker has no fit). */
   customCategory?: string | null;
+  /** Private note, seller-only. */
+  sellerNote?: string | null;
   /** GI claim state: a region on file (pending or verified). */
   giClaimed?: boolean;
   giRegion?: string | null;
@@ -594,6 +596,23 @@ export function ListingReviewForm({
             />
             <FieldError message={state.fieldErrors?.heightCm} />
           </div>
+        </div>
+
+        <div className="border-mist border-t pt-5">
+          <Label htmlFor="sellerNote">Private note (only you see this)</Label>
+          <Textarea
+            id="sellerNote"
+            name="sellerNote"
+            defaultValue={defaults.sellerNote ?? ""}
+            rows={3}
+            maxLength={1000}
+            placeholder="e.g. Shelf B3 · runs small, size up · gift-wrap on request · supplier SKU 4471"
+          />
+          <FieldError message={state.fieldErrors?.sellerNote} />
+          <FieldHint>
+            Never shown to buyers. We surface it on the order when someone buys this piece, so you
+            have your own details to hand.
+          </FieldHint>
         </div>
 
         {state.message && (

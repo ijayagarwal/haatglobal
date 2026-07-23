@@ -97,6 +97,13 @@ export const saveListingEditsSchema = z
       .max(64)
       .optional()
       .transform((v) => (v && v.length > 0 ? v : undefined)),
+    // Private seller note (never shown to buyers).
+    sellerNote: z
+      .string()
+      .trim()
+      .max(1000, "Keep your note under 1000 characters.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : undefined)),
     // GI claim. The seller may CLAIM a Geographical Indication for the piece;
     // the brass GI stamp only shows once an admin verifies it against the
     // registry, so the form never sets giTagCertified — only the region.

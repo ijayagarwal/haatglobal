@@ -101,6 +101,7 @@ function readEdits(formData: FormData) {
     categorySlug: str("categorySlug"),
     customCategory: str("customCategory"),
     subcategorySlug: str("subcategorySlug"),
+    sellerNote: str("sellerNote"),
     // Checkboxes only appear in the payload when ticked — presence is the
     // boolean.
     giClaimed: formData.get("giClaimed") != null,
@@ -255,6 +256,7 @@ export async function saveListingEdits(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: parsed.data.basePriceInr * 100,
+      sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
       ...rfqColumns(parsed.data),
@@ -328,6 +330,8 @@ export async function autosaveListingDraft(
   if (stock !== undefined) patch.stockQty = stock;
   if (str("availability") === "made_to_order") patch.madeToOrder = true;
   else if (str("availability") === "stock") patch.madeToOrder = false;
+  const note = str("sellerNote");
+  if (note) patch.sellerNote = note.slice(0, 1000);
 
   if (Object.keys(patch).length === 0) return { savedAt: null };
 
@@ -492,6 +496,7 @@ export async function publishListing(
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
       basePriceInr: basePriceInrPaise,
+      sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
       ...rfqColumns(parsed.data),

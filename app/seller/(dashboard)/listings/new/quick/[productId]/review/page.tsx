@@ -59,6 +59,7 @@ export default async function ReviewStepPage({
       categoryId: products.categoryId,
       subcategorySlug: products.subcategorySlug,
       customCategory: products.customCategory,
+      sellerNote: products.sellerNote,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
       rfqEnabled: products.rfqEnabled,
@@ -173,6 +174,7 @@ export default async function ReviewStepPage({
           categorySlug,
           subcategorySlug: row.subcategorySlug,
           customCategory: row.customCategory,
+          sellerNote: row.sellerNote,
           // A region on file = a claim exists (pending or verified).
           giClaimed: Boolean(row.giTagRegion),
           giRegion: row.giTagRegion,

@@ -66,6 +66,12 @@ export const products = pgTable(
     descriptionEn: text("description_en"),
     descriptionTranslations: jsonb("description_translations").$type<Record<string, string>>(),
 
+    // Private seller note — visible ONLY to the seller (never to buyers).
+    // A scratchpad for per-SKU fulfilment details the seller needs to
+    // recall when an order comes in (shelf location, variant specifics,
+    // packing notes). Surfaced on the seller's order-detail view.
+    sellerNote: text("seller_note"),
+
     // Customs + logistics
     hsCode: text("hs_code"),
     weightG: integer("weight_g"),
