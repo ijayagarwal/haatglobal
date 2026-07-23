@@ -5,13 +5,11 @@ import "server-only";
  *
  * Precedence: explicit cookie (user override) → the buyer's location
  * (chosen destination cookie, else edge-detected country) → GBP. We
- * localise: a US visitor sees USD, a UK visitor GBP, the eurozone EUR, and
- * so on — better than showing everyone GBP, and it's what lets a US/USD
- * Google Shopping feed match the page Google crawls. Two invariants hold:
- * we NEVER auto-show INR (an India visitor sees the global default, not
- * rupees), and GBP is the fallback whenever we can't tell where the buyer
- * is. The picker stays free; the buyer can switch to any currency, INR
- * included.
+ * localise to the visitor's country: US → USD, India → INR, UK → GBP, the
+ * eurozone → EUR, and so on. GBP is the fallback only when we can't tell
+ * where the buyer is. (An India → INR view is now on by design — earlier
+ * the export-only framing suppressed it, which made every Indian visitor
+ * see GBP.) The picker stays free; the buyer can switch to any currency.
  *
  * Read server-side so SSR price rendering uses the right currency on the
  * first paint (no flash). The cookie is the canonical store.
@@ -38,12 +36,12 @@ export async function resolveCurrency(): Promise<Currency> {
 
   // No explicit currency choice → localise by the buyer's location: their
   // chosen destination (country cookie) first, else the edge-detected
-  // country. Show that country's local currency, but never auto-INR; fall
-  // back to GBP when location is unknown or its currency isn't supported.
+  // country. Show that country's local currency (INR for India included);
+  // fall back to GBP only when location is unknown or unsupported.
   const country = store.get(COUNTRY_COOKIE)?.value ?? (await detectCountry());
   if (country) {
     const derived = currencyForCountry(country);
-    if (isSupported(derived) && derived !== "INR") return derived;
+    if (isSupported(derived)) return derived;
   }
   return DEFAULT_CURRENCY;
 }
