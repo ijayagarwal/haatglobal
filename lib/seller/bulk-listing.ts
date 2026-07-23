@@ -36,6 +36,13 @@ export const BULK_COLUMNS = [
   "stock_qty",
   "sizes",
   "gi_region",
+  // Wholesale / RFQ + private note (all optional). rfq_enabled and bulk_only
+  // accept true/false/yes/no/1/0; either one needs rfq_min_qty. bulk_only
+  // implies rfq (a wholesale-only piece sells only via quote).
+  "rfq_enabled",
+  "rfq_min_qty",
+  "bulk_only",
+  "seller_note",
 ] as const;
 
 /** Columns a file MUST contain to be importable (the rest are optional). */
@@ -114,6 +121,23 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
         .optional(),
       giRegion: z.string().trim().max(80, "Keep the GI name under 80 characters.").optional(),
       subcategorySlug: z.string().trim().max(64).optional(),
+      // Wholesale / RFQ. Booleans accept true/false/yes/no/1/0; blank = off.
+      rfqEnabled: z
+        .string()
+        .optional()
+        .transform((v) => parseBoolCell(v)),
+      rfqMinQty: z.coerce
+        .number({ message: "rfq_min_qty must be a whole number." })
+        .int("rfq_min_qty must be a whole number.")
+        .min(1, "rfq_min_qty must be at least 1.")
+        .max(10_000_000, "rfq_min_qty looks too large.")
+        .optional(),
+      bulkOnly: z
+        .string()
+        .optional()
+        .transform((v) => parseBoolCell(v)),
+      // Private note — visible only to the seller (never buyers).
+      sellerNote: z.string().trim().max(1000, "Keep the note under 1000 characters.").optional(),
       // Comma-separated size list for clothing rows, e.g. "S,M,L,XL".
       // Parsed + deduped; each size becomes a variant on import.
       sizes: z
@@ -138,6 +162,14 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
           code: z.ZodIssueCode.custom,
           path: ["categorySlug"],
           message: "Set category_slug (from the reference) or custom_category.",
+        });
+      }
+      // Wholesale: either flag needs a minimum quantity for the quote.
+      if ((data.rfqEnabled || data.bulkOnly) && data.rfqMinQty === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rfqMinQty"],
+          message: "Set rfq_min_qty when rfq_enabled or bulk_only is on.",
         });
       }
       // Ready stock must carry a sellable quantity; made-to-order needs none.
@@ -224,7 +256,21 @@ export function recordToRowInput(rec: Record<string, string>) {
     giRegion: opt("gi_region"),
     subcategorySlug: opt("subcategory_slug"),
     sizes: opt("sizes"),
+    rfqEnabled: opt("rfq_enabled"),
+    rfqMinQty: opt("rfq_min_qty"),
+    bulkOnly: opt("bulk_only"),
+    sellerNote: opt("seller_note"),
   };
+}
+
+/**
+ * Parse a boolean CSV cell. Truthy: true / yes / y / 1 (case-insensitive).
+ * Everything else (including blank and "false") is false — never the
+ * Boolean("false") === true trap that z.coerce.boolean would spring.
+ */
+export function parseBoolCell(raw: string | undefined): boolean {
+  if (!raw) return false;
+  return /^(true|yes|y|1)$/i.test(raw.trim());
 }
 
 /**
@@ -312,6 +358,10 @@ export function bulkTemplateCsv(): string {
     "10", // stock per size — 10 each of the sizes listed below
     "S,M,L,XL",
     "",
+    "", // rfq_enabled — retail piece, no bulk quote
+    "", // rfq_min_qty
+    "", // bulk_only
+    "Ships flat-folded in tissue; restock lead time 2 weeks.", // seller_note (private)
   ]
     .map(csvCell)
     .join(",");
@@ -331,6 +381,10 @@ export function bulkTemplateCsv(): string {
     "25",
     "",
     "",
+    "yes", // rfq_enabled — also takes wholesale quotes
+    "50", // rfq_min_qty — from 50 units
+    "", // bulk_only — still sells single retail too
+    "", // seller_note
   ]
     .map(csvCell)
     .join(",");

@@ -212,6 +212,31 @@ export function BulkListingUploader({
             <code className="font-mono">stock_qty</code> counts <em>per size</em>.
           </p>
         </details>
+
+        <details className="mt-3">
+          <summary className="text-body-sm text-ink cursor-pointer select-none">
+            Wholesale &amp; private notes (optional columns)
+          </summary>
+          <ul className="text-caption text-stone mt-2 flex flex-col gap-1.5">
+            <li>
+              <code className="text-ink font-mono">rfq_enabled</code> —{" "}
+              <code className="font-mono">yes</code>/<code className="font-mono">no</code>. Lets
+              buyers request a bulk quote. Set <code className="font-mono">rfq_min_qty</code> to the
+              minimum units.
+            </li>
+            <li>
+              <code className="text-ink font-mono">bulk_only</code> —{" "}
+              <code className="font-mono">yes</code> for wholesale-only pieces: no single-order
+              add-to-cart, quote requests only. Implies{" "}
+              <code className="font-mono">rfq_enabled</code>, so set{" "}
+              <code className="font-mono">rfq_min_qty</code> too.
+            </li>
+            <li>
+              <code className="text-ink font-mono">seller_note</code> — a private note only you see,
+              shown to you when an order comes in (shelf location, packing notes…).
+            </li>
+          </ul>
+        </details>
       </section>
 
       {/* Step 2 — upload */}

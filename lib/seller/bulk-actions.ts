@@ -75,6 +75,9 @@ export async function bulkCreateListings(
     const useSlug = d.categorySlug ? (slugToId.get(d.categorySlug) ?? null) : null;
     const madeToOrder = d.availability === "made_to_order";
     const hasSizes = d.sizes.length > 0;
+    // Wholesale: bulk_only implies rfq (a wholesale-only piece sells only via
+    // quote). Mirror rfqColumns() in listing-publish so bulk + single agree.
+    const rfqOn = d.rfqEnabled || d.bulkOnly;
     toInsert.push({
       sellerId: seller.id,
       status: "draft",
@@ -96,6 +99,11 @@ export async function bulkCreateListings(
       stockQty: madeToOrder || hasSizes ? null : (d.stockQty ?? null),
       // A claimed GI region; the brass stamp still waits on admin verification.
       giTagRegion: d.giRegion ?? null,
+      // Wholesale / RFQ + private note.
+      rfqEnabled: rfqOn,
+      rfqMinQty: rfqOn ? (d.rfqMinQty ?? null) : null,
+      bulkOnly: d.bulkOnly,
+      sellerNote: d.sellerNote ?? null,
     });
     sizesPerInsert.push(hasSizes ? d.sizes.map((s) => ({ s, qty: d.stockQty ?? 0 })) : []);
   }

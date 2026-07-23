@@ -183,6 +183,44 @@ describe("subcategory shelves + sizes", () => {
   });
 });
 
+describe("bulk wholesale / RFQ columns", () => {
+  it("parses rfq_enabled + rfq_min_qty and a private seller_note", () => {
+    const [r] = validateBulkRecords(
+      [
+        row({
+          rfq_enabled: "yes",
+          rfq_min_qty: "50",
+          seller_note: "Shelf B3; pack in bubble wrap.",
+        }),
+      ],
+      SLUGS,
+    );
+    expect(r.ok).toBe(true);
+    expect(r.data?.rfqEnabled).toBe(true);
+    expect(r.data?.rfqMinQty).toBe(50);
+    expect(r.data?.bulkOnly).toBe(false);
+    expect(r.data?.sellerNote).toBe("Shelf B3; pack in bubble wrap.");
+  });
+
+  it("treats bulk_only=yes as a boolean and still requires rfq_min_qty", () => {
+    const [missing] = validateBulkRecords([row({ bulk_only: "yes" })], SLUGS);
+    expect(missing.ok).toBe(false);
+    expect(missing.errors.some((e) => e.field === "rfqMinQty")).toBe(true);
+
+    const [ok] = validateBulkRecords([row({ bulk_only: "yes", rfq_min_qty: "100" })], SLUGS);
+    expect(ok.ok).toBe(true);
+    expect(ok.data?.bulkOnly).toBe(true);
+    expect(ok.data?.rfqMinQty).toBe(100);
+  });
+
+  it("does not fall into the Boolean('false') trap", () => {
+    const [r] = validateBulkRecords([row({ rfq_enabled: "false", bulk_only: "no" })], SLUGS);
+    expect(r.ok).toBe(true);
+    expect(r.data?.rfqEnabled).toBe(false);
+    expect(r.data?.bulkOnly).toBe(false);
+  });
+});
+
 describe("bulkTemplateCsv", () => {
   it("round-trips through the parser into two valid example rows", () => {
     const { headers, records } = csvToRecords(bulkTemplateCsv());
