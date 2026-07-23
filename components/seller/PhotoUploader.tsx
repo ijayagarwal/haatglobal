@@ -37,6 +37,7 @@ import { Camera, Trash, UploadSimple } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { compressImage } from "@/lib/image/compress";
 import {
   recordProductPhoto,
   removeProductPhotoAction,
@@ -116,7 +117,11 @@ export function PhotoUploader({
     setBusy(true);
     for (const file of accepted) {
       try {
-        await uploadOne(file);
+        // Downscale + compress in the browser before upload — keeps stored
+        // photos web-sized (relieves the storage/transform account limits)
+        // and uploads fast. Falls back to the original if it can't help.
+        const optimised = await compressImage(file);
+        await uploadOne(optimised);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Upload failed.");
         break;

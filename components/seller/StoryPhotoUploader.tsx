@@ -14,6 +14,7 @@
 import { Trash } from "@phosphor-icons/react/dist/ssr";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { compressImage } from "@/lib/image/compress";
 import {
   addStoryPhoto,
   removeStoryPhoto,
@@ -39,9 +40,12 @@ export function StoryPhotoUploader({
   const [pending, startTransition] = useTransition();
 
   function handleFile(file: File) {
-    const fd = new FormData();
-    fd.append("photo", file);
     startTransition(async () => {
+      // Compress in the browser first — smaller stored photos + keeps the
+      // upload under the Server Action body limit.
+      const optimised = await compressImage(file);
+      const fd = new FormData();
+      fd.append("photo", optimised);
       const next = await addStoryPhoto(initial, fd);
       setState(next);
     });
