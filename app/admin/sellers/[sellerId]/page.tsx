@@ -39,6 +39,7 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
       seller: sellers,
       ownerName: users.name,
       ownerEmail: users.email,
+      ownerPhone: users.phone,
     })
     .from(sellers)
     .leftJoin(users, eq(users.id, sellers.userId))
@@ -52,6 +53,16 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
   const [bank] = seller.bankAccountId
     ? await db.select().from(bankAccounts).where(eq(bankAccounts.id, seller.bankAccountId)).limit(1)
     : [];
+  // Full account number — decrypted for manual payouts (this page is
+  // admin-only). Falls back to the masked last-4 if decryption fails.
+  let accountNumberPlain: string | null = null;
+  if (bank?.accountNumberEncrypted) {
+    try {
+      accountNumberPlain = decryptField(bank.accountNumberEncrypted);
+    } catch {
+      accountNumberPlain = null;
+    }
+  }
   let panPlain: string | null = null;
   if (seller.panNumber) {
     try {
@@ -78,6 +89,9 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
           Owned by {row.ownerName ?? row.ownerEmail ?? "—"}
           {row.ownerEmail && row.ownerName && (
             <span className="text-stone/70 ms-2 font-mono">{row.ownerEmail}</span>
+          )}
+          {row.ownerPhone && (
+            <span className="text-stone/70 ms-2 font-mono">· {row.ownerPhone}</span>
           )}
         </p>
         <p className="mt-3">
@@ -154,6 +168,38 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
                 Approve seller
               </button>
             </form>
+          )}
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Payout details</h2>
+          <p className="text-body-sm text-stone mb-4">
+            Everything you need to transfer this seller's earnings. Account number shown in full —
+            this page is admin-only.
+          </p>
+          {bank ? (
+            <dl className="grid grid-cols-1 gap-y-3 text-body-sm sm:grid-cols-2">
+              <Field label="Account holder" value={bank.accountHolderName} />
+              <Field label="Bank" value={bank.bankName ?? "—"} />
+              <Field
+                label="Account number"
+                value={accountNumberPlain ?? `••••${bank.accountNumberLast4}`}
+                sub={accountNumberPlain ? undefined : "Couldn't decrypt — last 4 only"}
+              />
+              <Field label="IFSC" value={bank.ifsc} />
+              <Field label="Phone" value={row.ownerPhone ?? "—"} />
+              <Field label="Email" value={row.ownerEmail ?? "—"} />
+              <Field
+                label="Penny-drop"
+                value={bank.verified ? "Verified" : "Not verified"}
+                sub={bank.verifiedName ?? undefined}
+              />
+            </dl>
+          ) : (
+            <p className="text-body-sm text-stone">
+              No bank account on file yet — the seller hasn't finished the bank step.
+              {row.ownerPhone && ` Phone on file: ${row.ownerPhone}.`}
+            </p>
           )}
         </Card>
 
