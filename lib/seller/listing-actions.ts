@@ -25,6 +25,7 @@ import { buildCategorySuggestionSchema } from "@/lib/ai/schemas/category-suggest
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { resolveCustomCategory } from "./custom-category";
 import { AI_LISTING_UNDER_MAINTENANCE } from "./listing-maintenance";
 import { CUSTOM_CATEGORY_SLUG, saveCategorySchema, saveDescriptionSchema } from "./listing-schemas";
 import { createDraftProduct } from "./product-actions";
@@ -141,9 +142,12 @@ export async function saveProductCategory(
   const owned = await loadOwnedProduct(parsed.data.productId);
   if (!owned) return { ok: false, message: "Product not found." };
 
-  // Custom category — the seller's craft isn't in the curated list. Store
-  // the free-text name + clear categoryId. India's catalogue is wide (tech
-  // gadgets, hardware, ...); the curated taxonomy stays admin-owned.
+  // Custom category — the seller's craft isn't in the curated list. Run the
+  // AI normaliser: it cleans the free-text label and, when the product
+  // actually belongs under a curated category, routes it there (so it stays
+  // discoverable + feed-valid). Best-effort — falls back to the raw label
+  // with no curated category if the AI is down. India's catalogue is wide
+  // (tech gadgets, hardware, ...); genuinely novel crafts stay custom.
   if (parsed.data.categorySlug === CUSTOM_CATEGORY_SLUG) {
     if (!parsed.data.customCategory) {
       return {
@@ -151,9 +155,20 @@ export async function saveProductCategory(
         fieldErrors: { customCategory: "Name your category — e.g. Tech gadgets." },
       };
     }
+    const resolved = await resolveCustomCategory(
+      owned.productId,
+      parsed.data.customCategory,
+      owned.description,
+    );
     await db
       .update(products)
-      .set({ categoryId: null, customCategory: parsed.data.customCategory })
+      .set({
+        categoryId: resolved.categoryId,
+        customCategory: resolved.customCategory,
+        // Routing to a curated category clears any stale shelf; the seller
+        // can set one on the review step if the category wants it.
+        ...(resolved.routed ? { subcategorySlug: null } : {}),
+      })
       .where(eq(products.id, owned.productId));
     redirect(`/seller/listings/new/quick/${owned.productId}/generate`);
   }

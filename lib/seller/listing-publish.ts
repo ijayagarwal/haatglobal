@@ -39,6 +39,7 @@ import { pingIndexNow } from "@/lib/seo/indexnow";
 import { siteInfo } from "@/lib/site-info";
 import { firePriceDropAlerts } from "@/lib/wishlist/notify-price-drop";
 import { recordProductEvent } from "./audit";
+import { resolveCustomCategory } from "./custom-category";
 import {
   CUSTOM_CATEGORY_SLUG,
   type SaveListingEditsInput,
@@ -162,11 +163,19 @@ async function categoryColumns(
   const slug = parsed.categorySlug;
   if (!slug) return { ok: true, patch: {} };
   if (slug === CUSTOM_CATEGORY_SLUG) {
+    // AI normalises the free-text label and routes to a curated category
+    // when the product genuinely belongs there; else keeps it custom under
+    // the cleaned label. Best-effort — falls back to the raw label.
+    const resolved = await resolveCustomCategory(
+      parsed.productId,
+      parsed.customCategory ?? "",
+      parsed.descriptionEn,
+    );
     return {
       ok: true,
       patch: {
-        categoryId: null,
-        customCategory: parsed.customCategory ?? null,
+        categoryId: resolved.categoryId,
+        customCategory: resolved.customCategory,
         subcategorySlug: null,
       },
     };
