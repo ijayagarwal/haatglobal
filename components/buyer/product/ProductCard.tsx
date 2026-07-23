@@ -74,7 +74,10 @@ export function ProductCard({
 
   return (
     <article className="group border-mist bg-paper rounded-card flex h-full flex-col overflow-hidden border">
-      <div className="bg-bone-d relative aspect-[4/5] overflow-hidden">
+      {/* White tile + object-contain so the WHOLE product is shown, never
+          cropped — seller phone photos aren't uniformly framed, and cropping
+          was hiding the hero. Full product, centred, popping on white. */}
+      <div className="bg-paper border-mist relative aspect-[4/5] overflow-hidden border-b p-2">
         <Link href={href} className="relative block h-full w-full">
           {item.primaryPhoto ? (
             <Image
@@ -83,7 +86,7 @@ export function ProductCard({
               fill
               priority={priority}
               sizes="(min-width: 1024px) 33vw, 50vw"
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              className="object-contain transition-transform duration-500 group-hover:scale-[1.03]"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
