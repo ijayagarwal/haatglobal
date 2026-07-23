@@ -67,6 +67,7 @@ async function loadOwnedProduct(productId: string) {
     .select({
       productId: products.id,
       sellerId: sellers.id,
+      status: products.status,
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       currentSlug: products.slug,
       currentBasePriceInr: products.basePriceInr,
@@ -268,6 +269,70 @@ export async function saveListingEdits(
   }
 
   return { ok: true, message: "Saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Autosave (drafts)
+// ---------------------------------------------------------------------------
+
+export type AutosaveState = { savedAt: number | null };
+
+/**
+ * Lenient background save for a DRAFT being edited. The strict Save/Publish
+ * path validates every field, so a half-typed draft never persisted — and a
+ * seller who navigated away lost everything they'd typed (only the photos,
+ * which save on their own, survived). This writes whatever is on the form
+ * right now, no min-length gates, so progress is never lost. It touches only
+ * drafts, so it can never clobber a live/review listing mid-typing.
+ */
+export async function autosaveListingDraft(
+  _prev: AutosaveState | undefined,
+  formData: FormData,
+): Promise<AutosaveState> {
+  const str = (k: string): string => {
+    const v = formData.get(k);
+    return typeof v === "string" ? v.trim() : "";
+  };
+  const productId = str("productId");
+  if (!productId) return { savedAt: null };
+
+  const owned = await loadOwnedProduct(productId);
+  // Only autosave drafts — published/review edits keep the explicit Save.
+  if (!owned || owned.status !== "draft") return { savedAt: null };
+
+  const intClamp = (raw: string, max: number): number | undefined => {
+    if (raw === "") return undefined;
+    const n = Number.parseInt(raw, 10);
+    if (!Number.isFinite(n) || n < 0) return undefined;
+    return Math.min(n, max);
+  };
+
+  const patch: Partial<typeof products.$inferInsert> = {};
+  const title = str("titleEn");
+  if (title) patch.titleEn = title.slice(0, 120);
+  const desc = str("descriptionEn");
+  if (desc) patch.descriptionEn = desc.slice(0, 2000);
+  const hs = str("hsCode");
+  if (/^[0-9]{1,8}$/.test(hs)) patch.hsCode = hs;
+  const w = intClamp(str("weightG"), 100_000);
+  if (w !== undefined) patch.weightG = w;
+  const l = intClamp(str("lengthCm"), 1000);
+  if (l !== undefined) patch.lengthCm = l;
+  const wd = intClamp(str("widthCm"), 1000);
+  if (wd !== undefined) patch.widthCm = wd;
+  const ht = intClamp(str("heightCm"), 1000);
+  if (ht !== undefined) patch.heightCm = ht;
+  const price = intClamp(str("basePriceInr"), 10_000_000);
+  if (price !== undefined) patch.basePriceInr = price * 100;
+  const stock = intClamp(str("stockQty"), 1_000_000);
+  if (stock !== undefined) patch.stockQty = stock;
+  if (str("availability") === "made_to_order") patch.madeToOrder = true;
+  else if (str("availability") === "stock") patch.madeToOrder = false;
+
+  if (Object.keys(patch).length === 0) return { savedAt: null };
+
+  await db.update(products).set(patch).where(eq(products.id, owned.productId));
+  return { savedAt: Date.now() };
 }
 
 // ---------------------------------------------------------------------------

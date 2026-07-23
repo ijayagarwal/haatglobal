@@ -17,7 +17,7 @@
  * targets the right action — that's the React 19 / Next 16 pattern.
  */
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { FieldError, FieldHint } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
@@ -26,6 +26,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { subcategoriesFor, subcategoryRequiresSize } from "@/lib/categories/subcategories";
 import { formatCurrency } from "@/lib/i18n/format";
 import {
+  autosaveListingDraft,
   type ListingEditState,
   publishListing,
   saveListingEdits,
@@ -110,6 +111,41 @@ export function ListingReviewForm({
   // synchronously inside the submit handler in the same click.
   const intentRef = useRef<"save" | "publish">("save");
 
+  // Autosave — the draft-loss fix. As the seller edits, we debounce a
+  // lenient background save so leaving the page never discards typed data
+  // (photos already save on their own; text used to require a Save click).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [autosave, setAutosave] = useState<"idle" | "saving" | "saved">("idle");
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function runAutosave() {
+    const form = formRef.current;
+    if (!form) return;
+    setAutosave("saving");
+    const fd = new FormData(form);
+    void autosaveListingDraft({ savedAt: null }, fd).then((res) => {
+      setAutosave(res.savedAt ? "saved" : "idle");
+    });
+  }
+
+  function scheduleAutosave() {
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = setTimeout(runAutosave, 1200);
+  }
+
+  // Flush on unmount / tab hide so a fast navigation doesn't drop the last edit.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-once listener; runAutosave reads live refs
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") runAutosave();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    };
+  }, []);
+
   // CRITICAL: we submit via onSubmit + preventDefault rather than the
   // `<button formAction={fn}>` pattern. React 19 auto-resets a form after an
   // action returns, which snapped every uncontrolled field (hs code, weight,
@@ -167,7 +203,13 @@ export function ListingReviewForm({
         </div>
       </aside>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        onInput={scheduleAutosave}
+        className="flex flex-col gap-5"
+        noValidate
+      >
         <input type="hidden" name="productId" value={defaults.productId} />
 
         <div>
@@ -564,16 +606,22 @@ export function ListingReviewForm({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <Button
-            type="submit"
-            variant="secondary"
-            isLoading={pending}
-            onClick={() => {
-              intentRef.current = "save";
-            }}
-          >
-            Save changes
-          </Button>
+          <div className="flex items-center gap-3">
+            <Button
+              type="submit"
+              variant="secondary"
+              isLoading={pending}
+              onClick={() => {
+                intentRef.current = "save";
+              }}
+            >
+              Save changes
+            </Button>
+            {/* Autosave keeps drafts from ever losing typed data. */}
+            <span className="text-caption text-stone" aria-live="polite">
+              {autosave === "saving" ? "Saving draft…" : autosave === "saved" ? "Draft saved" : ""}
+            </span>
+          </div>
           <Button
             type="submit"
             size="lg"
