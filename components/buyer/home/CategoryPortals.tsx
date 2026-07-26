@@ -118,6 +118,18 @@ export async function CategoryPortals() {
           );
         })}
       </div>
+
+      {/*
+       * Mobile twin of the header link, which is md:inline-only. On a phone
+       * the portals grid ended with no way through to the full taxonomy —
+       * these four tiles read as the whole catalogue rather than a doorway.
+       */}
+      <Link
+        href="/c"
+        className="border-ink text-ink text-body-sm hover:bg-ink hover:text-paper mt-8 flex min-h-11 items-center justify-center rounded-xs border px-5 py-2.5 font-medium transition-colors md:hidden"
+      >
+        Browse all categories
+      </Link>
     </section>
   );
 }

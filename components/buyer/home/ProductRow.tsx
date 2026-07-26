@@ -83,6 +83,23 @@ export function ProductRow({
           </li>
         ))}
       </ul>
+
+      {/*
+       * Mobile CTA. The header link above is md:inline-only — it sits beside
+       * the headline, where there's no room on a phone — so without this a
+       * mobile visitor had no way out of the row at all ("Browse everything"
+       * was simply invisible below md). Full-width tap target after the
+       * grid, which is also where the thumb already is once you've scrolled
+       * the row.
+       */}
+      {ctaHref && ctaLabel && (
+        <Link
+          href={ctaHref}
+          className="border-ink text-ink text-body-sm hover:bg-ink hover:text-paper mt-8 flex min-h-11 items-center justify-center rounded-xs border px-5 py-2.5 font-medium transition-colors md:hidden"
+        >
+          {ctaLabel}
+        </Link>
+      )}
     </section>
   );
 }
