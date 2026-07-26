@@ -46,6 +46,8 @@ import {
   taxLedger,
 } from "@/lib/db/schema";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
+import { getEnabledPaymentMethods } from "@/lib/integrations/payment";
+import { isMethodAllowedForDestination } from "@/lib/integrations/payment/routing";
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
@@ -115,6 +117,24 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     };
   }
   const data = parsed.data;
+
+  // Destination routing, enforced server-side. The checkout picker already
+  // hides the wrong gateways, but that's presentation — this is the rule.
+  // India settles through Razorpay on domestic rails; a request that pairs
+  // an Indian destination with a foreign gateway is rejected here.
+  if (
+    !isMethodAllowedForDestination(
+      data.buyerCountry,
+      data.paymentProvider,
+      getEnabledPaymentMethods(),
+    )
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_input",
+      message: "That payment method isn't available for this destination.",
+    };
+  }
 
   try {
     // Idempotency: if a previous attempt already landed this intent ID, return

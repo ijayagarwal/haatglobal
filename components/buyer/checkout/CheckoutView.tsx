@@ -50,6 +50,7 @@ import {
 } from "@/lib/checkout/schema";
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
+import { methodsForDestination } from "@/lib/integrations/payment/routing";
 import { createOrder } from "@/lib/orders/create";
 
 // Minimal shape of the Razorpay Checkout widget surface we touch.
@@ -174,14 +175,13 @@ export function CheckoutView({
 
   // India settles in INR via Razorpay only (UPI / cards / netbanking on
   // domestic rails); every other destination keeps the full enabled set.
-  // effectiveMethods is what the picker renders + what the default and the
-  // correcting effect below reason about.
+  // The rule lives in lib/integrations/payment/routing so createOrder can
+  // enforce the same thing server-side — this picker is presentation.
   const isIndia = values.shipTo.country === "IN";
-  const effectiveMethods = useMemo<PaymentMethod[]>(() => {
-    if (!isIndia) return enabledMethods;
-    const razorpayOnly = enabledMethods.filter((m) => m === "razorpay");
-    return razorpayOnly.length > 0 ? razorpayOnly : enabledMethods;
-  }, [isIndia, enabledMethods]);
+  const effectiveMethods = useMemo<PaymentMethod[]>(
+    () => methodsForDestination(values.shipTo.country, enabledMethods),
+    [values.shipTo.country, enabledMethods],
+  );
 
   // Keep the selection valid + sensible across a country change: if the
   // current pick is no longer offered (e.g. PayPal after switching to
