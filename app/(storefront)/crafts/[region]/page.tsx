@@ -100,7 +100,6 @@ export default async function CraftRegionPage({ params }: { params: Params }) {
 
       <ProductGrid
         items={items}
-        nextPageHref={null}
         wishlistIds={wishlistIds}
         isAuthenticated={profile !== null}
         displayCurrency={currency}

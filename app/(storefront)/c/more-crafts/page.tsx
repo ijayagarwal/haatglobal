@@ -111,7 +111,6 @@ export default async function MoreCraftsPage() {
 
       <ProductGrid
         items={items}
-        nextPageHref={null}
         wishlistIds={wishlistIds}
         isAuthenticated={profile !== null}
         displayCurrency={displayCurrency}

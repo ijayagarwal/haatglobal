@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -13,6 +13,7 @@ import {
   PAGE_SIZE,
   parseCategoryQuery,
 } from "@/lib/buyer/category-query";
+import { totalPagesFor } from "@/lib/buyer/pagination";
 import { isLiveCategory } from "@/lib/categories/live";
 import { findSubcategory, subcategoriesFor } from "@/lib/categories/subcategories";
 import { db } from "@/lib/db/client";
@@ -136,6 +137,16 @@ export default async function CategoryPage({
   if (query.priceMaxInr !== null) {
     conditions.push(lte(products.basePriceInr, query.priceMaxInr * 100));
   }
+  // Tier + ship-to used to be filtered in memory AFTER the page slice, which
+  // meant a filtered page could come back short (or empty) while more rows
+  // matched further down. In SQL they're exact — and page numbers need an
+  // exact count to be honest.
+  if (query.tiers.length > 0) {
+    conditions.push(inArray(sellers.tier, query.tiers));
+  }
+  if (query.shipTo) {
+    conditions.push(sql`${products.shipToCountryCodes} @> ARRAY[${query.shipTo}]::text[]`);
+  }
 
   // Drizzle order-by per sort.
   const orderBy = (() => {
@@ -151,13 +162,16 @@ export default async function CategoryPage({
     }
   })();
 
-  // One extra row to know if a "Load more" page exists. We don't render
-  // server-side pagination links yet — the grid uses a `?page=N+1` link.
-  const limit = PAGE_SIZE + 1;
   const offset = (query.page - 1) * PAGE_SIZE;
 
-  // Conditionally filter on tier / ship-to via the seller join.
-  // Drizzle's `and(...conditions)` reads cleanly here.
+  // Exact match count drives the numbered pagination below. Same WHERE as
+  // the page query, so "Page 3 of 7" is a promise we can keep.
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .where(and(...conditions));
+
   const rows = await db
     .select({
       id: products.id,
@@ -180,19 +194,11 @@ export default async function CategoryPage({
     .leftJoin(users, eq(users.id, sellers.userId))
     .where(and(...conditions))
     .orderBy(...orderBy)
-    .limit(limit)
+    .limit(PAGE_SIZE)
     .offset(offset);
 
-  const hasMore = rows.length > PAGE_SIZE;
-  const pageRows = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
-
-  // In-memory filter on tier + ship-to (small N at MVP; keeps the query
-  // simple). When the catalogue grows we lift these into the WHERE clause.
-  const filtered = pageRows.filter((r) => {
-    if (query.tiers.length > 0 && !query.tiers.includes(r.sellerTier)) return false;
-    if (query.shipTo && !(r.shipToCountryCodes ?? []).includes(query.shipTo)) return false;
-    return true;
-  });
+  const totalPages = totalPagesFor(total, PAGE_SIZE);
+  const filtered = rows;
 
   // ---- Hydrate the primary photo per product (one query). ----------
   const productIds = filtered.map((r) => r.id);
@@ -235,9 +241,6 @@ export default async function CategoryPage({
     bulkOnly: r.bulkOnly,
   }));
 
-  const nextPageHref = hasMore
-    ? buildCategoryHref(cat.slug, { ...query, page: query.page + 1 })
-    : null;
   const clearAllHref = buildCategoryHref(cat.slug, {});
 
   const profile = await getProfile();
@@ -274,7 +277,7 @@ export default async function CategoryPage({
           <CategoryFilters
             categorySlug={cat.slug}
             query={query}
-            resultCount={gridItems.length}
+            resultCount={total}
             clearAllHref={clearAllHref}
           />
         </aside>
@@ -314,7 +317,12 @@ export default async function CategoryPage({
 
           <ProductGrid
             items={gridItems}
-            nextPageHref={nextPageHref}
+            pagination={{
+              currentPage: query.page,
+              totalPages,
+              totalItems: total,
+              hrefForPage: (p) => buildCategoryHref(cat.slug, { ...query, page: p }),
+            }}
             wishlistIds={wishlistIds}
             isAuthenticated={profile !== null}
             displayCurrency={displayCurrency}

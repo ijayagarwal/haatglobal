@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagination } from "@/components/buyer/category/Pagination";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
 import type { Currency } from "@/lib/fx/types";
 
@@ -9,9 +10,9 @@ import type { Currency } from "@/lib/fx/types";
  * Amazon-dense; the brand spec calls for editorial breathing room
  * (24 per page is the cap rather than the visual goal).
  *
- * Pagination uses a "Load 24 more" link that navigates to `?page=N+1`
- * (server-side render). No client-side infinite scroll — keeps SEO,
- * back button, and accessibility all clean for the same code path.
+ * Paging is numbered (<Pagination />) and navigates to `?page=N`, rendered
+ * server-side. No client-side infinite scroll — SEO, back button, and
+ * accessibility all stay clean on one code path.
  *
  * The empty state takes the brand voice ("This corner of the haat is
  * quiet today.") per Design System §12.
@@ -23,16 +24,25 @@ type Empty = {
   clearAllHref: string;
 };
 
+/** Paging state, omitted by surfaces that render a single fixed page. */
+type GridPagination = {
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+  /** Build the URL for a page number — each surface keeps its own query shape. */
+  hrefForPage: (page: number) => string;
+};
+
 export function ProductGrid({
   items,
-  nextPageHref,
+  pagination,
   empty,
   wishlistIds,
   isAuthenticated,
   displayCurrency = "INR",
 }: {
   items: ProductCardItem[];
-  nextPageHref: string | null;
+  pagination?: GridPagination;
   empty: Empty | null;
   wishlistIds: Set<string>;
   isAuthenticated: boolean;
@@ -69,15 +79,13 @@ export function ProductGrid({
         ))}
       </ul>
 
-      {nextPageHref && (
-        <div className="border-mist mt-12 flex justify-center border-t pt-8">
-          <Link
-            href={nextPageHref}
-            className="bg-ink text-paper hover:bg-ink/90 rounded-xs px-6 py-2.5 text-body-sm font-medium"
-          >
-            Load 24 more
-          </Link>
-        </div>
+      {pagination && (
+        <Pagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          hrefForPage={pagination.hrefForPage}
+        />
       )}
     </section>
   );

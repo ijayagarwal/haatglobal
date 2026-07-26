@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Pagination } from "@/components/buyer/category/Pagination";
 import { ProductCard } from "@/components/buyer/product/ProductCard";
 import { SearchFilters } from "@/components/buyer/search/SearchFilters";
 import { getProfile } from "@/lib/auth/session";
+import { totalPagesFor } from "@/lib/buyer/pagination";
 import { runSearch } from "@/lib/buyer/search";
 import { buildSearchHref, PAGE_SIZE, parseSearchQuery } from "@/lib/buyer/search-query";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -43,7 +45,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   ]);
   const isAuthenticated = profile !== null;
   const clearAllHref = buildSearchHref({ q: query.q });
-  const nextPageHref = page.hasMore ? buildSearchHref({ ...query, page: query.page + 1 }) : null;
+  const totalPages = totalPagesFor(page.totalItems, PAGE_SIZE);
 
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
@@ -61,11 +63,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 
       <div className="grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="md:sticky md:top-6 md:self-start">
-          <SearchFilters
-            query={query}
-            resultCount={page.items.length}
-            clearAllHref={clearAllHref}
-          />
+          <SearchFilters query={query} resultCount={page.totalItems} clearAllHref={clearAllHref} />
         </aside>
 
         <section>
@@ -78,7 +76,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                 query.priceMinInr !== null ||
                 query.priceMaxInr !== null ||
                 query.tiers.length > 0 ||
-                query.shipTo !== null
+                query.shipTo !== null ||
+                query.orderMode !== null
               }
             />
           ) : (
@@ -96,16 +95,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                 ))}
               </ul>
 
-              {nextPageHref && (
-                <div className="border-mist mt-12 flex justify-center border-t pt-8">
-                  <Link
-                    href={nextPageHref}
-                    className="bg-ink text-paper hover:bg-ink/90 rounded-xs px-6 py-2.5 text-body-sm font-medium"
-                  >
-                    Load 24 more
-                  </Link>
-                </div>
-              )}
+              <Pagination
+                currentPage={query.page}
+                totalPages={totalPages}
+                totalItems={page.totalItems}
+                hrefForPage={(p) => buildSearchHref({ ...query, page: p })}
+              />
             </>
           )}
         </section>

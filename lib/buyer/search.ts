@@ -31,7 +31,7 @@ import "server-only";
  * with no `q` is also useful as a "browse everything" surface.
  */
 
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { getEmbeddingProvider } from "@/lib/ai/embeddings/index";
 import { db } from "@/lib/db/client";
@@ -44,6 +44,12 @@ export type SearchPage = {
   items: ProductCardItem[];
   totalCandidates: number;
   hasMore: boolean;
+  /**
+   * Matches available to page through. For a keyword query that's the
+   * ranked candidate pool (capped at CANDIDATE_LIMIT — we can only page
+   * what we ranked); for browse mode it's the exact DB count.
+   */
+  totalItems: number;
   appliedClaudeRerank: false;
 };
 
@@ -63,6 +69,14 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
   if (query.priceMaxInr !== null) {
     conditions.push(lte(products.basePriceInr, query.priceMaxInr * 100));
   }
+  // Tier + ship-to belong in SQL: applied in memory after the slice they made
+  // a filtered page come back short, and numbered paging needs an exact count.
+  if (query.tiers.length > 0) {
+    conditions.push(inArray(sellers.tier, query.tiers));
+  }
+  if (query.shipTo) {
+    conditions.push(sql`${products.shipToCountryCodes} @> ARRAY[${query.shipTo}]::text[]`);
+  }
 
   // Sort + pgvector branch.
   const orderBy = await buildOrderBy(query);
@@ -70,8 +84,19 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
   // For pgvector queries we ask for the candidate pool + 1 row of "is
   // there a next page". When there's no q at all we just paginate by
   // publishedAt directly so we don't pay the candidate-pool fee.
-  const hardLimit = query.q ? CANDIDATE_LIMIT : pageSize + 1;
+  const hardLimit = query.q ? CANDIDATE_LIMIT : pageSize;
   const offset = query.q ? 0 : (query.page - 1) * pageSize;
+
+  // Browse mode pages straight off the DB, so it needs its own count. A
+  // keyword query pages within the ranked candidate pool instead (below).
+  const totalPromise = query.q
+    ? Promise.resolve(null)
+    : db
+        .select({ total: count() })
+        .from(products)
+        .innerJoin(sellers, eq(sellers.id, products.sellerId))
+        .where(and(...conditions))
+        .then((r) => r[0]?.total ?? 0);
 
   const rawRows = await db
     .select({
@@ -100,13 +125,9 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
     .limit(hardLimit)
     .offset(offset);
 
-  // In-memory tier + ship-to filter (small N at MVP — see top of file).
-  const filtered = rawRows.filter((r) => {
-    if (query.tiers.length > 0 && !query.tiers.includes(r.sellerTier)) return false;
-    if (query.shipTo && !(r.shipToCountryCodes ?? []).includes(query.shipTo)) return false;
-    return true;
-  });
-
+  // Tier + ship-to are now part of the WHERE, so every returned row already
+  // matches every filter.
+  const filtered = rawRows;
   const totalCandidates = filtered.length;
 
   // Lexical relevance first — the mock embedder's order is semantically
@@ -126,11 +147,13 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
   // Re-sort if the buyer asked for something other than relevance / recent.
   const sorted = applySort(ranked, query);
 
-  // Paginate.
+  // Paginate. A keyword query slices the ranked pool in memory (the pool IS
+  // the result set we can page); browse mode already sliced in SQL.
+  const dbTotal = await totalPromise;
+  const totalItems = query.q ? sorted.length : (dbTotal ?? sorted.length);
   const start = query.q ? (query.page - 1) * pageSize : 0;
-  const window = sorted.slice(start, start + pageSize + 1);
-  const hasMore = window.length > pageSize;
-  const visible = hasMore ? window.slice(0, pageSize) : window;
+  const visible = sorted.slice(start, start + pageSize);
+  const hasMore = start + pageSize < totalItems;
 
   // Hydrate primary photos in one IN-query.
   const ids = visible.map((r) => r.id);
@@ -175,7 +198,7 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
     bulkOnly: r.bulkOnly,
   }));
 
-  return { items, totalCandidates, hasMore, appliedClaudeRerank: false };
+  return { items, totalCandidates, hasMore, totalItems, appliedClaudeRerank: false };
 }
 
 async function buildOrderBy(query: SearchQuery) {
