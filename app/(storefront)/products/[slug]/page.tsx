@@ -82,7 +82,28 @@ type Params = Promise<{ slug: string }>;
 async function loadProduct(slug: string) {
   const [row] = await db
     .select({
-      product: products,
+      // Explicit column list, NOT `product: products`. Selecting the whole
+      // table dragged both pgvector columns (search_embedding 1536 dims +
+      // image_embedding 512) into every page render for nothing, and it
+      // coupled this page to every future column — a schema addition that
+      // hadn't been migrated yet took the page down with a "column does not
+      // exist" error even though nothing here reads that column.
+      product: {
+        id: products.id,
+        slug: products.slug,
+        sellerId: products.sellerId,
+        titleEn: products.titleEn,
+        descriptionEn: products.descriptionEn,
+        basePriceInr: products.basePriceInr,
+        stockQty: products.stockQty,
+        madeToOrder: products.madeToOrder,
+        shipToCountryCodes: products.shipToCountryCodes,
+        giTagCertified: products.giTagCertified,
+        giTagRegion: products.giTagRegion,
+        rfqEnabled: products.rfqEnabled,
+        rfqMinQty: products.rfqMinQty,
+        bulkOnly: products.bulkOnly,
+      },
       sellerName: users.name,
       sellerBusinessName: sellers.businessName,
       sellerTier: sellers.tier,
