@@ -15,7 +15,7 @@ import {
 } from "@/lib/buyer/category-query";
 import { totalPagesFor } from "@/lib/buyer/pagination";
 import { isLiveCategory } from "@/lib/categories/live";
-import { findSubcategory, subcategoriesFor } from "@/lib/categories/subcategories";
+import { loadSubcategoriesFor } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -109,10 +109,11 @@ export default async function CategoryPage({
   const raw = await searchParams;
   const query = parseCategoryQuery(raw);
 
-  // Shelf chips — the category's subcategories, with `sub` validated
-  // against them (a stale/foreign slug is treated as "All").
-  const shelves = subcategoriesFor(cat.slug);
-  const activeShelf = findSubcategory(cat.slug, query.sub)?.slug ?? null;
+  // Shelf chips — curated config PLUS admin-approved seller proposals, so an
+  // approved shelf filters here with no deploy. `sub` is validated against
+  // the merged list (a stale/foreign slug is treated as "All").
+  const shelves = await loadSubcategoriesFor(cat.slug);
+  const activeShelf = shelves.find((s) => s.slug === query.sub)?.slug ?? null;
 
   // ---- Build the products query from the parsed filters. ----------
   const conditions = [eq(products.categoryId, cat.id), eq(products.status, "published")];

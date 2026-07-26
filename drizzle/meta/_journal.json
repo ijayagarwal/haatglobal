@@ -351,6 +351,13 @@
       "when": 1784810044160,
       "tag": "0049_product_bulk_only",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1785101662491,
+      "tag": "0050_taxonomy_proposals",
+      "breakpoints": true
     }
   ]
 }

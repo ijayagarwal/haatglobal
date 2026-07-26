@@ -46,6 +46,7 @@ export * from "./sellers";
 export * from "./shipments";
 export * from "./support-tickets";
 export * from "./tax-ledger";
+export * from "./taxonomy-proposals";
 export * from "./users";
 export * from "./view-history";
 export * from "./wishlists";

@@ -31,6 +31,8 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "quote_response", // seller replied to the buyer's bulk quote request
   // Cross-cutting
   "support_reply",
+  // A seller's proposed category/shelf was approved or rejected.
+  "taxonomy_reviewed",
 ]);
 
 export const notifications = pgTable(

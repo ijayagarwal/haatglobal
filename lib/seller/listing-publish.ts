@@ -24,11 +24,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { enqueueProductEmbedding } from "@/lib/ai/embeddings";
 import { requireSeller } from "@/lib/auth/session";
-import {
-  findSubcategory,
-  subcategoriesFor,
-  subcategoryRequiresSize,
-} from "@/lib/categories/subcategories";
+import { subcategoriesFor, subcategoryRequiresSize } from "@/lib/categories/subcategories";
+import { findLiveSubcategory } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { products, productVariants, sellers } from "@/lib/db/schema";
 import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
@@ -74,6 +71,7 @@ async function loadOwnedProduct(productId: string) {
       currentBasePriceInr: products.basePriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
+      categoryProposalId: products.categoryProposalId,
       sellerAdminApprovedAt: sellers.adminApprovedAt,
     })
     .from(products)
@@ -184,7 +182,9 @@ async function categoryColumns(
   if (!id) {
     return { ok: false, field: "categorySlug", message: "Pick a category from the list." };
   }
-  if (parsed.subcategorySlug && !findSubcategory(slug, parsed.subcategorySlug)) {
+  // Validate against the LIVE shelf list (curated + admin-approved), not just
+  // the static config — an approved seller-proposed shelf is a real shelf.
+  if (parsed.subcategorySlug && !(await findLiveSubcategory(slug, parsed.subcategorySlug))) {
     return {
       ok: false,
       field: "subcategorySlug",
@@ -455,10 +455,16 @@ export async function publishListing(
   // google_product_category both key off it).
   const chosenCategory = parsed.data.categorySlug;
   const isCuratedCategory = Boolean(chosenCategory) && chosenCategory !== CUSTOM_CATEGORY_SLUG;
+  // A seller waiting on a proposed shelf publishes anyway — the whole point
+  // of the proposal flow is that our review never holds up their listing.
+  // Approval backfills subcategorySlug across every product that referenced
+  // the proposal.
+  const awaitingShelfDecision = owned.categoryProposalId !== null;
   if (
     isCuratedCategory &&
     subcategoriesFor(chosenCategory).length > 0 &&
-    !parsed.data.subcategorySlug
+    !parsed.data.subcategorySlug &&
+    !awaitingShelfDecision
   ) {
     return {
       ok: false,

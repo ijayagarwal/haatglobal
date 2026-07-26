@@ -6,6 +6,7 @@ import { ListingStepper } from "@/components/seller/ListingStepper";
 import { PhotoUploader } from "@/components/seller/PhotoUploader";
 import { VariantsEditor } from "@/components/seller/VariantsEditor";
 import { requireSeller } from "@/lib/auth/session";
+import { loadSubcategoryMap } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
 import { loadVariantEditorRows } from "@/lib/seller/variant-actions";
@@ -104,6 +105,10 @@ export default async function ReviewStepPage({
     loadVariantEditorRows(productId),
   ]);
 
+  // Shelves merged server-side (curated + admin-approved seller proposals) so
+  // the picker reflects approvals without a deploy.
+  const shelvesByCategory = await loadSubcategoryMap(categoryRows.map((c) => c.slug));
+
   const photos = photoRows.map((p) => ({
     id: p.id,
     path: p.storagePath,
@@ -193,6 +198,7 @@ export default async function ReviewStepPage({
         heroPhotoUrl={heroPhotoUrl}
         restricted={restricted}
         categories={categoryRows}
+        shelvesByCategory={shelvesByCategory}
       />
 
       {/* Variants + inventory — sizes, colours, SKUs, per-variant stock. */}

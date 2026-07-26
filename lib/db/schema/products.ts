@@ -53,6 +53,14 @@ export const products = pgTable(
     status: productStatusEnum("status").notNull().default("draft"),
     slug: text("slug").unique(),
 
+    // Pending taxonomy proposal this listing is waiting on (P-round T2).
+    // A seller who can't find the right shelf proposes one; the product
+    // publishes immediately carrying this id, and admin approval backfills
+    // subcategorySlug across every product that referenced the proposal.
+    // No FK: the proposals table is defined after products, and a dangling
+    // id here is harmless (the backfill is keyed the other way round).
+    categoryProposalId: uuid("category_proposal_id"),
+
     // Seller-named category for crafts outside the curated taxonomy
     // (India's catalogue is wide — hand tools, brassware, etc.). When set,
     // categoryId is null and this free-text label is what buyers see. Kept

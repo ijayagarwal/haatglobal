@@ -18,12 +18,14 @@
  */
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { ProposeShelfInline } from "@/components/seller/ProposeShelfInline";
 import { Button } from "@/components/ui/Button";
 import { FieldError, FieldHint } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
-import { subcategoriesFor, subcategoryRequiresSize } from "@/lib/categories/subcategories";
+import { PROPOSE_SUBCATEGORY_SLUG } from "@/lib/categories/proposal-schemas";
+import { subcategoryRequiresSize } from "@/lib/categories/subcategories";
 import { formatCurrency } from "@/lib/i18n/format";
 import {
   autosaveListingDraft,
@@ -81,12 +83,19 @@ export function ListingReviewForm({
   heroPhotoUrl,
   restricted,
   categories = [],
+  shelvesByCategory = {},
 }: {
   defaults: ListingReviewDefaults;
   heroPhotoUrl: string | null;
   restricted: boolean;
   /** Active categories for the picker; empty array hides the field. */
   categories?: CategoryOption[];
+  /**
+   * category slug → its shelves, already merged server-side from the curated
+   * config and the admin-approved rows. Passed in rather than imported so an
+   * approved shelf shows up here without a deploy.
+   */
+  shelvesByCategory?: Record<string, Array<{ slug: string; label: string }>>;
 }) {
   const [state, setState] = useState<ListingEditState>(initial);
   const [pending, startTransition] = useTransition();
@@ -107,7 +116,10 @@ export function ListingReviewForm({
     defaults.categorySlug ?? (defaults.customCategory ? CUSTOM_CATEGORY_SLUG : ""),
   );
   const [subcategory, setSubcategory] = useState<string>(defaults.subcategorySlug ?? "");
-  const shelves = subcategoriesFor(category === CUSTOM_CATEGORY_SLUG ? null : category);
+  // Shelves come from the server merged (curated config + admin-approved
+  // seller proposals) — the static map alone can't grow without a deploy.
+  const shelves = category === CUSTOM_CATEGORY_SLUG ? [] : (shelvesByCategory[category] ?? []);
+  const proposingShelf = subcategory === PROPOSE_SUBCATEGORY_SLUG;
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
   const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
   const [bulkOnly, setBulkOnly] = useState<boolean>(Boolean(defaults.bulkOnly));
@@ -299,7 +311,6 @@ export function ListingReviewForm({
                 </Label>
                 <select
                   id="subcategorySlug"
-                  name="subcategorySlug"
                   value={subcategory}
                   onChange={(e) => setSubcategory(e.target.value)}
                   className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
@@ -312,9 +323,24 @@ export function ListingReviewForm({
                       {s.label}
                     </option>
                   ))}
+                  <option value={PROPOSE_SUBCATEGORY_SLUG}>
+                    My shelf isn't listed — suggest one
+                  </option>
                 </select>
+                {/*
+                 * The select itself is unnamed: the "suggest one" sentinel must
+                 * never reach the server as a shelf slug. The hidden field is
+                 * what submits, and it blanks out while proposing.
+                 */}
+                <input
+                  type="hidden"
+                  name="subcategorySlug"
+                  value={proposingShelf ? "" : subcategory}
+                />
                 <FieldError message={state.fieldErrors?.subcategorySlug} />
-                {subcategoryRequiresSize(category, subcategory) ? (
+                {proposingShelf ? (
+                  <ProposeShelfInline productId={defaults.productId} categorySlug={category} />
+                ) : subcategoryRequiresSize(category, subcategory) ? (
                   <FieldHint>
                     Clothing needs sizes — add at least one size variant (S, M, L…) in the variants
                     section before publishing.
