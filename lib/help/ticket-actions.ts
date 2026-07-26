@@ -15,14 +15,15 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getProfile, requireAdmin } from "@/lib/auth/session";
+import { getProfile, requireAdmin, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { supportMessages, supportTickets } from "@/lib/db/schema";
+import { sendSupportReplyEmail } from "@/lib/email/senders";
 import { log } from "@/lib/log";
 import { createNotification } from "@/lib/notifications/create";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
-import { nextStatusAfterAdminReply } from "./ticket-lifecycle";
+import { nextStatusAfterAdminReply, nextStatusAfterUserReply } from "./ticket-lifecycle";
 
 export type CreateTicketState = {
   ok: boolean;
@@ -160,6 +161,8 @@ export async function postTicketMessage(
       firstResponseAt: supportTickets.firstResponseAt,
       userId: supportTickets.userId,
       subject: supportTickets.subject,
+      email: supportTickets.email,
+      name: supportTickets.name,
     })
     .from(supportTickets)
     .where(eq(supportTickets.id, input.ticketId))
@@ -168,14 +171,19 @@ export async function postTicketMessage(
 
   const now = new Date();
 
+  let messageId: string;
   try {
-    await db.transaction(async (tx) => {
-      await tx.insert(supportMessages).values({
-        ticketId: ticket.id,
-        author: "admin",
-        authorUserId: profile.id,
-        body: input.body,
-      });
+    messageId = await db.transaction(async (tx) => {
+      const [message] = await tx
+        .insert(supportMessages)
+        .values({
+          ticketId: ticket.id,
+          author: "admin",
+          authorUserId: profile.id,
+          body: input.body,
+        })
+        .returning({ id: supportMessages.id });
+      if (!message) throw new Error("support message insert returned no row");
 
       const next = nextStatusAfterAdminReply(ticket);
       await tx
@@ -186,6 +194,8 @@ export async function postTicketMessage(
           assignedToUserId: profile.id,
         })
         .where(eq(supportTickets.id, ticket.id));
+
+      return message.id;
     });
   } catch (err) {
     captureException(err, {
@@ -196,22 +206,140 @@ export async function postTicketMessage(
     return { ok: false, message: "Couldn't send the reply — please try again." };
   }
 
-  // Notify the ticket's user when one is attached (guest tickets
-  // just get the email path — added in P6 inbound-email polish).
+  // THE delivery path. Without this the reply only ever existed inside the
+  // admin panel: guests have no account to read it in, and the in-app
+  // notification below reaches signed-in users only. Idempotency-keyed on
+  // the message id so a double-submit can't mail the person twice.
+  void sendSupportReplyEmail({
+    to: ticket.email,
+    messageId,
+    name: ticket.name,
+    subject: ticket.subject,
+    replyBody: input.body,
+    hasAccount: ticket.userId !== null,
+  });
+
+  // Signed-in users also get it in the bell, linking to the thread where
+  // they can write back.
   if (ticket.userId) {
     void createNotification({
       userId: ticket.userId,
       kind: "support_reply",
       title: "Support replied to your ticket",
       body: ticket.subject,
-      href: "/account/support",
-      dedupeKey: `support:${ticket.id}:${now.toISOString()}`,
+      href: `/account/support/${ticket.id}`,
+      dedupeKey: `support:${ticket.id}:${messageId}`,
     });
   }
 
   revalidatePath(`/admin/support/${ticket.id}`);
   revalidatePath("/admin/support");
+  revalidatePath(`/account/support/${ticket.id}`);
   return { ok: true, message: "Reply sent." };
+}
+
+// ---------------------------------------------------------------------------
+// User follow-up
+// ---------------------------------------------------------------------------
+
+const followUpSchema = z.object({
+  ticketId: z.string().uuid(),
+  body: z.string().min(2, "Add a little more before sending.").max(8_000),
+});
+
+export type FollowUpState = {
+  ok: boolean;
+  message?: string;
+};
+
+/**
+ * postTicketFollowUp — the ticket's own user writes back on their thread.
+ *
+ * Ownership is the gate: the ticket must belong to the caller. Guest
+ * tickets (userId null) have no account thread and can't be followed up
+ * here — those people reply to the support email instead, which is why the
+ * reply email sets Reply-To to a monitored mailbox.
+ *
+ * A follow-up always reopens the ticket so it resurfaces in the admin queue.
+ */
+export async function postTicketFollowUp(
+  _prev: FollowUpState | undefined,
+  form: FormData,
+): Promise<FollowUpState> {
+  const profile = await requireUser("/account/support");
+
+  const parsed = followUpSchema.safeParse({
+    ticketId: form.get("ticketId"),
+    body: form.get("body"),
+  });
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Check your reply." };
+  }
+  const input = parsed.data;
+
+  const [ticket] = await db
+    .select({
+      id: supportTickets.id,
+      status: supportTickets.status,
+      userId: supportTickets.userId,
+      subject: supportTickets.subject,
+      assignedToUserId: supportTickets.assignedToUserId,
+    })
+    .from(supportTickets)
+    .where(eq(supportTickets.id, input.ticketId))
+    .limit(1);
+  // Same not-found answer for a foreign ticket as a missing one — never
+  // confirm that someone else's ticket id exists.
+  if (!ticket || ticket.userId !== profile.id) {
+    return { ok: false, message: "Ticket not found." };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(supportMessages).values({
+        ticketId: ticket.id,
+        author: "user",
+        authorUserId: profile.id,
+        body: input.body,
+      });
+      await tx
+        .update(supportTickets)
+        .set({ status: nextStatusAfterUserReply(ticket) })
+        .where(eq(supportTickets.id, ticket.id));
+    });
+  } catch (err) {
+    captureException(err, {
+      area: "support",
+      action: "user-follow-up",
+      ticketId: ticket.id,
+    });
+    return { ok: false, message: "Couldn't send that — please try again." };
+  }
+
+  // Nudge the admin who owns it so a reopened thread doesn't sit unseen.
+  if (ticket.assignedToUserId) {
+    void createNotification({
+      userId: ticket.assignedToUserId,
+      kind: "support_reply",
+      title: "A customer replied to their ticket",
+      body: ticket.subject,
+      href: `/admin/support/${ticket.id}`,
+      dedupeKey: `support-followup:${ticket.id}:${Date.now()}`,
+    });
+  }
+
+  log.info({ ticketId: ticket.id, userId: profile.id }, "support ticket follow-up posted");
+  track({
+    event: "support_ticket_follow_up",
+    distinctId: profile.id,
+    properties: { ticketId: ticket.id },
+  });
+
+  revalidatePath(`/account/support/${ticket.id}`);
+  revalidatePath("/account/support");
+  revalidatePath(`/admin/support/${ticket.id}`);
+  revalidatePath("/admin/support");
+  return { ok: true, message: "Sent — we'll pick it up from here." };
 }
 
 /**

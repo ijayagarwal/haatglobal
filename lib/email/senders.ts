@@ -27,6 +27,7 @@ import { SellerResume } from "@/emails/SellerResume";
 import { SellerRfqInvite } from "@/emails/SellerRfqInvite";
 import { SellerSignupComplete } from "@/emails/SellerSignupComplete";
 import { SellerTierChange } from "@/emails/SellerTierChange";
+import { SupportReply } from "@/emails/SupportReply";
 import { WarRoomDigest } from "@/emails/WarRoomDigest";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
@@ -390,6 +391,43 @@ export function sendBuyerQuoteResponseEmail(input: SendBuyerQuoteResponseInput) 
     kind: "transactional",
     template: "buyer-quote-response",
     idempotencyKey: `buyer-quote-response:${input.requestId}`,
+  });
+}
+
+export type SendSupportReplyInput = {
+  to: string;
+  /** Support message id — one email per reply, never a duplicate. */
+  messageId: string;
+  name?: string | null;
+  subject: string;
+  replyBody: string;
+  /** True when the ticket belongs to a signed-in user (thread link works). */
+  hasAccount: boolean;
+};
+
+/**
+ * The admin's answer to a support ticket. THE delivery path — without this
+ * a reply only ever existed inside the admin panel. The body travels in the
+ * email so guest tickets (no account) can read it; account holders also get
+ * a link through to the thread to follow up.
+ */
+export function sendSupportReplyEmail(input: SendSupportReplyInput) {
+  return sendEmail({
+    to: input.to,
+    subject: `Re: ${input.subject}`,
+    react: SupportReply({
+      name: input.name ?? null,
+      subject: input.subject,
+      replyBody: input.replyBody,
+      viewUrl: input.hasAccount ? `${APP}/account/support` : null,
+      replyToEmail: env.EMAIL_REPLY_TO,
+    }),
+    kind: "transactional",
+    template: "support-reply",
+    // Guests answer by hitting reply, so the thread has to come back to a
+    // mailbox a human reads — not the no-reply sender.
+    replyTo: env.EMAIL_REPLY_TO,
+    idempotencyKey: `support-reply:${input.messageId}`,
   });
 }
 

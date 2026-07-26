@@ -54,6 +54,7 @@ export type AnalyticsEvent =
   | "sample_nudge_sent"
   // Support
   | "support_ticket_created"
+  | "support_ticket_follow_up"
   // Compliance (P6.C053)
   | "user_self_delete_requested";
 

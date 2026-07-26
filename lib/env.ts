@@ -79,6 +79,10 @@ const serverSchema = z
     // Optional-in-dev
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().default("haat <namaste@haatglobal.com>"),
+    // Where replies land when a recipient hits "reply" — support threads
+    // especially, since guest tickets have no account to answer from. Keep
+    // this a mailbox a human actually reads.
+    EMAIL_REPLY_TO: z.string().default("namaste@haatglobal.com"),
     ENCRYPTION_KEY: z.string().optional(),
 
     // Cron auth secret — required on every /api/v1/cron/* POST. Vercel

@@ -8,6 +8,7 @@
  */
 
 import {
+  ChatCircleText,
   CreditCard,
   Gear,
   Heart,
@@ -32,6 +33,7 @@ const NAV: Array<{
   { href: "/account/wishlist", label: "Saved", icon: Heart },
   { href: "/account/addresses", label: "Addresses", icon: House },
   { href: "/account/payment-methods", label: "Payment", icon: CreditCard },
+  { href: "/account/support", label: "Support", icon: ChatCircleText },
   { href: "/account/settings", label: "Settings", icon: Gear },
   { href: "/account/security", label: "Security", icon: Lock },
 ];

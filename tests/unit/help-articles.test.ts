@@ -15,7 +15,7 @@ import {
   HELP_CATEGORIES,
   searchArticles,
 } from "@/lib/help/articles";
-import { nextStatusAfterAdminReply } from "@/lib/help/ticket-lifecycle";
+import { nextStatusAfterAdminReply, nextStatusAfterUserReply } from "@/lib/help/ticket-lifecycle";
 
 describe("HELP_ARTICLES corpus shape", () => {
   it("ships 20 seed articles per Build Spec §13.3", () => {
@@ -110,5 +110,23 @@ describe("nextStatusAfterAdminReply", () => {
 
   it("preserves a closed status", () => {
     expect(nextStatusAfterAdminReply({ status: "closed" })).toBe("closed");
+  });
+});
+
+describe("nextStatusAfterUserReply", () => {
+  it("reopens a resolved ticket — the answer evidently didn't land", () => {
+    expect(nextStatusAfterUserReply({ status: "resolved" })).toBe("open");
+  });
+
+  it("reopens a closed ticket", () => {
+    expect(nextStatusAfterUserReply({ status: "closed" })).toBe("open");
+  });
+
+  it("puts an in_progress ticket back in the queue as open", () => {
+    expect(nextStatusAfterUserReply({ status: "in_progress" })).toBe("open");
+  });
+
+  it("leaves an already-open ticket open", () => {
+    expect(nextStatusAfterUserReply({ status: "open" })).toBe("open");
   });
 });
