@@ -1,7 +1,9 @@
+import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { CollectionMosaic } from "@/components/buyer/collections/CollectionMosaic";
 import { db } from "@/lib/db/client";
 import { collectionProducts, collections, productMedia, products } from "@/lib/db/schema";
 import { siteInfo } from "@/lib/site-info";
@@ -55,9 +57,9 @@ export default async function CollectionsIndexPage() {
     .groupBy(collections.id)
     .orderBy(asc(collections.position));
 
-  // Up to three product photos per collection — the strip that makes each
-  // card show its contents. One query, grouped + sliced in JS (few
-  // collections at MVP).
+  // Up to four product photos per collection — these ARE the card cover
+  // (see <CollectionMosaic />), not a decorative strip beneath it. One
+  // query, grouped + sliced in JS (few collections at MVP).
   const photoRows = await db
     .select({
       slug: collections.slug,
@@ -83,7 +85,7 @@ export default async function CollectionsIndexPage() {
   const thumbsBySlug = new Map<string, string[]>();
   for (const p of photoRows) {
     const list = thumbsBySlug.get(p.slug) ?? [];
-    if (list.length < 3) {
+    if (list.length < 4) {
       list.push(p.url ?? productPhotoPublicUrl(p.storagePath));
       thumbsBySlug.set(p.slug, list);
     }
@@ -122,10 +124,15 @@ export default async function CollectionsIndexPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-10 md:gap-12">
-          {featured && <FeaturedCard row={featured} />}
+          {featured && (
+            <FeaturedCard row={featured} thumbs={thumbsBySlug.get(featured.slug) ?? []} />
+          )}
 
+          {/* Tighter gutters than the old layout: the cards are bordered
+              objects now, so they hold their own edges and don't need a
+              10-unit trench between rows to read as separate. */}
           {rest.length > 0 && (
-            <ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {rest.map((c) => (
                 <li key={c.slug}>
                   <CollectionCard row={c} thumbs={thumbsBySlug.get(c.slug) ?? []} />
@@ -139,72 +146,65 @@ export default async function CollectionsIndexPage() {
   );
 }
 
-/** Small strip of product photos — the "what's inside" teaser. */
-function ThumbStrip({ thumbs, name }: { thumbs: string[]; name: string }) {
-  if (thumbs.length === 0) return null;
-  return (
-    <div className="mt-3 flex gap-2">
-      {thumbs.map((url) => (
-        <span
-          key={url}
-          className="border-mist bg-bone-d relative block aspect-[4/5] w-14 overflow-hidden rounded-xs border"
-        >
-          <Image
-            src={url}
-            alt={`From the ${name} collection`}
-            fill
-            sizes="56px"
-            className="object-cover"
-          />
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function FeaturedCard({ row }: { row: CollectionRow }) {
+/**
+ * The featured edit — a magazine spread, not a banner. Editorial text sits on
+ * paper beside a mosaic of the actual pieces, rather than being set over a
+ * darkened photo where the type fought the image for contrast.
+ */
+function FeaturedCard({ row, thumbs }: { row: CollectionRow; thumbs: string[] }) {
   const tint = row.heroOverlayTint ?? "var(--color-bone-d)";
   return (
     <Link
       href={`/collections/${row.slug}`}
       aria-label={`Open the ${row.nameEn} collection`}
-      className="group border-mist rounded-card relative block overflow-hidden border"
+      className="group border-mist rounded-card bg-paper hover:border-ink block overflow-hidden border transition-colors duration-300 ease-[var(--ease-signature)]"
     >
-      <div
-        className="relative flex min-h-[300px] items-end md:min-h-[380px]"
-        style={
-          row.heroImageUrl
-            ? {
-                backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.65), rgba(20,17,12,0.05)), url(${row.heroImageUrl})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }
-            : { backgroundColor: tint }
-        }
-      >
-        <span className="bg-paper text-ink text-caption absolute end-4 top-4 rounded-pill px-2.5 py-0.5 font-medium uppercase tracking-[1.5px]">
-          Featured
-        </span>
-        <div className="w-full p-6 md:p-10">
-          <p
-            className={`text-caption uppercase tracking-[1.5px] ${row.heroImageUrl ? "text-paper/80" : "text-stone"}`}
-          >
-            {row.kicker ?? "Collection"} · {row.productCount}{" "}
-            {row.productCount === 1 ? "piece" : "pieces"}
+      <div className="grid md:grid-cols-[minmax(0,44fr)_minmax(0,56fr)]">
+        {/* Text panel leads on desktop; on mobile the imagery goes first so
+            the page opens on photography rather than a wall of type. */}
+        <div className="order-2 flex flex-col justify-center p-6 md:order-1 md:p-10">
+          <p className="text-label text-stone mb-3 uppercase tracking-[2px]">
+            Featured · {row.kicker ?? "Collection"}
           </p>
-          <p
-            className={`font-serif text-h1 leading-tight ${row.heroImageUrl ? "text-paper" : "text-ink"}`}
-          >
+          <h2 className="font-serif text-h1 text-ink group-hover:text-madder leading-tight transition-colors duration-300">
             {row.nameEn}
-          </p>
+          </h2>
           {row.introEn && (
-            <p
-              className={`text-body mt-2 max-w-2xl leading-relaxed ${
-                row.heroImageUrl ? "text-paper/85" : "text-stone"
-              }`}
-            >
-              {row.introEn}
-            </p>
+            <p className="text-body text-stone mt-3 max-w-prose leading-relaxed">{row.introEn}</p>
+          )}
+          <p className="text-body-sm text-ink mt-6 inline-flex items-center gap-2 font-medium">
+            Explore the edit
+            <ArrowRight
+              size={16}
+              weight="bold"
+              aria-hidden
+              className="transition-transform duration-300 ease-[var(--ease-signature)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1"
+            />
+          </p>
+          <p className="text-caption text-stone mt-2">
+            {row.productCount} {row.productCount === 1 ? "piece" : "pieces"}
+          </p>
+        </div>
+
+        <div className="order-1 relative min-h-[260px] md:order-2 md:min-h-[420px]">
+          {row.heroImageUrl ? (
+            <Image
+              src={row.heroImageUrl}
+              alt=""
+              aria-hidden
+              fill
+              priority
+              sizes="(min-width: 768px) 56vw, 100vw"
+              className="object-cover transition-transform duration-500 ease-[var(--ease-signature)] group-hover:scale-[1.03]"
+            />
+          ) : (
+            <CollectionMosaic
+              photos={thumbs}
+              name={row.nameEn}
+              tint={tint}
+              priority
+              sizes="(min-width: 768px) 28vw, 50vw"
+            />
           )}
         </div>
       </div>
@@ -218,42 +218,48 @@ function CollectionCard({ row, thumbs }: { row: CollectionRow; thumbs: string[] 
     <Link
       href={`/collections/${row.slug}`}
       aria-label={`Open the ${row.nameEn} collection`}
-      className="group flex flex-col"
+      className="group border-mist bg-paper rounded-card hover:border-ink flex h-full flex-col overflow-hidden border transition-colors duration-300 ease-[var(--ease-signature)]"
     >
-      <div
-        className="border-mist rounded-card relative mb-4 flex aspect-[16/9] items-end overflow-hidden border"
-        style={
-          row.heroImageUrl
-            ? {
-                backgroundImage: `linear-gradient(to top, rgba(20,17,12,0.55), rgba(20,17,12,0.05)), url(${row.heroImageUrl})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }
-            : { backgroundColor: tint }
-        }
-      >
-        <div className="w-full p-4">
-          <p
-            className={`text-caption uppercase tracking-[1.5px] ${
-              row.heroImageUrl ? "text-paper/80" : "text-stone"
-            }`}
-          >
-            {row.kicker ?? "Collection"} · {row.productCount}{" "}
-            {row.productCount === 1 ? "piece" : "pieces"}
-          </p>
-          <p
-            className={`font-serif text-h3 leading-tight ${
-              row.heroImageUrl ? "text-paper" : "text-ink"
-            }`}
-          >
-            {row.nameEn}
-          </p>
-        </div>
+      {/* 4:3 keeps the mosaic tiles close to a product's own proportions;
+          16:9 sliced every piece in half. */}
+      <div className="border-mist relative aspect-[4/3] overflow-hidden border-b">
+        {row.heroImageUrl ? (
+          <Image
+            src={row.heroImageUrl}
+            alt=""
+            aria-hidden
+            fill
+            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-500 ease-[var(--ease-signature)] group-hover:scale-[1.04]"
+          />
+        ) : (
+          <CollectionMosaic photos={thumbs} name={row.nameEn} tint={tint} />
+        )}
+        <span className="bg-paper/90 text-ink text-caption absolute end-3 top-3 rounded-pill px-2.5 py-0.5 font-medium backdrop-blur-sm">
+          {row.productCount} {row.productCount === 1 ? "piece" : "pieces"}
+        </span>
       </div>
-      {row.introEn && (
-        <p className="text-body-sm text-stone line-clamp-2 leading-relaxed">{row.introEn}</p>
-      )}
-      <ThumbStrip thumbs={thumbs} name={row.nameEn} />
+
+      <div className="flex flex-1 flex-col p-5">
+        <p className="text-label text-stone mb-1.5 uppercase tracking-[1.5px]">
+          {row.kicker ?? "Collection"}
+        </p>
+        <h3 className="font-serif text-h3 text-ink group-hover:text-madder leading-tight transition-colors duration-300">
+          {row.nameEn}
+        </h3>
+        {row.introEn && (
+          <p className="text-body-sm text-stone mt-2 line-clamp-2 leading-relaxed">{row.introEn}</p>
+        )}
+        <p className="text-body-sm text-ink mt-auto inline-flex items-center gap-1.5 pt-4 font-medium">
+          Explore
+          <ArrowRight
+            size={14}
+            weight="bold"
+            aria-hidden
+            className="transition-transform duration-300 ease-[var(--ease-signature)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1"
+          />
+        </p>
+      </div>
     </Link>
   );
 }
