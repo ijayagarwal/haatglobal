@@ -69,21 +69,32 @@ export async function generateMetadata({
   const cat = await loadCategory(slug);
   if (!cat) return { title: "Category" };
   const description = cat.descriptionEn ?? `${cat.nameEn} on haat — made in India, by hand.`;
-  const canonical = `${siteInfo.url}/c/${cat.slug}`;
-  // P6.C049 — filtered category URLs noindex so Google doesn't
-  // split crawl budget across thousands of permutations. The
-  // canonical stays at the bare /c/[slug] so link equity flows
-  // back to the unfiltered landing.
+  const base = `${siteInfo.url}/c/${cat.slug}`;
+
+  // P6.C049 — filtered category URLs noindex so Google doesn't split crawl
+  // budget across thousands of permutations. `page` is deliberately NOT a
+  // filter here: it's a window onto the same catalogue, not a facet.
   const hasFilters = Object.keys(sp).some(
     (k) => sp[k] !== undefined && sp[k] !== "" && k !== "page",
   );
+
+  // Pagination self-canonicalises. Pointing page 2 at page 1 (what this did
+  // before) tells Google the two are the same page, so it consolidates them
+  // and every product only reachable from page 2 onward goes undiscovered.
+  // Each page is its own indexable URL; rel=prev/next in <Pagination /> ties
+  // the sequence together.
+  const pageParam = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) : 1;
+  const pageNumber = Number.isFinite(pageParam) && pageParam > 1 ? pageParam : 1;
+  const canonical = pageNumber > 1 ? `${base}?page=${pageNumber}` : base;
+  const title = pageNumber > 1 ? `${cat.nameEn} — page ${pageNumber}` : cat.nameEn;
+
   return {
-    title: cat.nameEn,
+    title,
     description,
     alternates: { canonical },
     robots: hasFilters ? { index: false, follow: true } : undefined,
     openGraph: {
-      title: cat.nameEn,
+      title,
       description,
       url: canonical,
       type: "website",

@@ -6,6 +6,7 @@ import { MIN_REGION_PRODUCTS } from "@/lib/crafts/regions";
 import { db } from "@/lib/db/client";
 import { categories, collections, products, sellerStories, sellers } from "@/lib/db/schema";
 import { GUIDES } from "@/lib/guides/registry";
+import { DESTINATION_GUIDES } from "@/lib/seo/destinations";
 import { siteInfo } from "@/lib/site-info";
 
 /**
@@ -114,6 +115,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: r.priority,
   }));
 
+  // Destination landing pages — the shipping-qualified long tail ("buy Indian
+  // handicrafts in the USA"). High priority: they're the entry point for the
+  // queries with actual purchase intent behind them.
+  const destinationEntries: MetadataRoute.Sitemap = DESTINATION_GUIDES.map((d) => ({
+    url: `${base}/shipping-to/${d.slug}`,
+    lastModified: now,
+    changeFrequency: "weekly" as const,
+    priority: PRIORITY.category,
+  }));
+
   // Only live categories are browsable; the rest redirect to /c, so keep them
   // out of the sitemap.
   const categoryEntries: MetadataRoute.Sitemap = categoryRows
@@ -170,6 +181,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticEntries,
+    ...destinationEntries,
     ...categoryEntries,
     ...collectionEntries,
     ...productEntries,
