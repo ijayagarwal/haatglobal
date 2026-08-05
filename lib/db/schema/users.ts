@@ -35,6 +35,10 @@ export const users = pgTable(
     countryCode: text("country_code"), // ISO-3166 alpha-2
     preferredCurrency: text("preferred_currency"),
     marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+    // Personal invite code, minted lazily the first time the buyer opens
+    // /account/referrals. Nullable because most accounts never ask for one,
+    // and a column full of unused codes is a column full of noise.
+    referralCode: text("referral_code").unique(),
     whatsappOptIn: boolean("whatsapp_opt_in").notNull().default(false), // Phase 1.5
     /** Wishlist price-drop alerts (P5.C067). Default on — buyers
      *  who saved a product expect to hear when it gets cheaper. */

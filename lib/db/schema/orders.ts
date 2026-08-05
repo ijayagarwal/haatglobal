@@ -53,6 +53,11 @@ export const orders = pgTable(
 
     // Buyer-currency totals (minor units).
     subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
+    // What a discount code took off the SUBTOTAL (never off shipping, duty
+    // or tax — those are owed onward regardless). Stored so the order is
+    // self-describing without joining the redemption row.
+    discountMinor: bigint("discount_minor", { mode: "number" }).notNull().default(0),
+    discountCode: text("discount_code"),
     shippingMinor: bigint("shipping_minor", { mode: "number" }).notNull(),
     dutyMinor: bigint("duty_minor", { mode: "number" }).notNull(),
     taxMinor: bigint("tax_minor", { mode: "number" }).notNull(),

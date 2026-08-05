@@ -25,6 +25,7 @@ export * from "./escrow-holds";
 export * from "./invite-codes";
 export * from "./mailing-list";
 export * from "./notifications";
+export * from "./offers";
 export * from "./order-items";
 export * from "./orders";
 export * from "./payment-methods";

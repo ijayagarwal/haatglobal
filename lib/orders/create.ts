@@ -35,6 +35,7 @@ import { db } from "@/lib/db/client";
 import {
   cartItems,
   carts,
+  discountRedemptions,
   escrowHolds,
   orderItems,
   orders,
@@ -51,6 +52,8 @@ import { isMethodAllowedForDestination } from "@/lib/integrations/payment/routin
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
+import { resolveDiscountForCart } from "@/lib/offers/queries";
+import { rewardReferralForOrder } from "@/lib/offers/referral-actions";
 import { tcsMinor } from "@/lib/tax/tcs";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
@@ -81,6 +84,8 @@ const inputSchema = z.object({
     countryName: z.string().max(80).optional(),
   }),
   lines: z.array(cartLineInput).min(1).max(50),
+  // The code only — never the amount. The server recomputes what it's worth.
+  discountCode: z.string().trim().max(32).optional(),
 });
 
 export type CreateOrderResult =
@@ -170,6 +175,21 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     const profile = await getProfile();
     const orderNumber = await nextOrderNumber();
 
+    // Re-resolve the discount server-side against the freshly loaded cart.
+    // The client tells us WHICH code, never how much it's worth — the amount
+    // is recomputed here from the same subtotal we're about to charge, so a
+    // tampered client can't manufacture a bigger discount. An invalid code
+    // silently drops to no discount rather than failing a paid checkout: the
+    // money has already moved by this point.
+    const discount = data.discountCode
+      ? await resolveDiscountForCart({
+          code: data.discountCode,
+          subtotalMinor: view.subtotalMinor,
+          currency: view.currency,
+          userId: profile?.id ?? null,
+        }).then((r) => (r.ok ? r.discount : null))
+      : null;
+
     // ---- Transaction. Every insert in here or none of them. ----------
     let createdOrderId = "";
     await db.transaction(async (tx) => {
@@ -182,10 +202,12 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           buyerPhone: data.buyerPhone ?? null,
           shipTo: data.shipTo as ShipToSnapshot,
           subtotalMinor: view.subtotalMinor,
+          discountMinor: discount?.amountMinor ?? 0,
+          discountCode: discount?.code ?? null,
           shippingMinor: view.shippingMinor,
           dutyMinor: view.dutyMinor,
           taxMinor: view.taxMinor,
-          totalMinor: view.totalMinor,
+          totalMinor: view.totalMinor - (discount?.amountMinor ?? 0),
           currency: view.currency,
           status: "paid",
           paymentProvider: data.paymentProvider,
@@ -337,6 +359,20 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         await tx.insert(taxLedger).values(taxRows);
       }
 
+      // Redemption lands inside the transaction, so the code's remaining
+      // uses and the order that spent them commit together — two concurrent
+      // checkouts can't both claim the last use of a one-shot code. The
+      // unique index on orderId also makes a retried checkout idempotent.
+      if (discount) {
+        await tx.insert(discountRedemptions).values({
+          discountCodeId: discount.id,
+          userId: profile?.id ?? null,
+          orderId: orderRow.id,
+          amountMinor: discount.amountMinor,
+          currency: view.currency,
+        });
+      }
+
       // Cart cleared server-side for the signed-in buyer; anonymous buyer's
       // client store is cleared by CheckoutView after this resolves.
       if (profile) {
@@ -360,6 +396,13 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // order back from the DB inside the IIFE, so we don't have to
     // build email props here anymore.
     void enqueueEmailSend({ kind: "order_confirmation", orderNumber });
+
+    // Settle any referral this buyer arrived through. Fire-and-forget after
+    // commit: the reward is a nice-to-have and must never risk a confirmed
+    // order. Idempotent, so a retried checkout can't mint two rewards.
+    if (profile) {
+      void rewardReferralForOrder({ refereeUserId: profile.id, orderId: createdOrderId });
+    }
 
     // New-order seller alerts — bell + instant email, one per seller in
     // the cart. Fire-and-forget after commit.

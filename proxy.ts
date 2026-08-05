@@ -18,6 +18,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/auth/supabase-middleware";
 import { isLiveCategory } from "@/lib/categories/live";
+import {
+  REFERRAL_COOKIE,
+  REFERRAL_COOKIE_MAX_AGE_SECONDS,
+  REFERRAL_PARAM,
+} from "@/lib/offers/referral-config";
 
 const COUNTRY_COOKIE = "haat_country";
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -55,6 +60,23 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (country) {
       response.cookies.set(COUNTRY_COOKIE, country, {
         maxAge: ONE_YEAR,
+        sameSite: "lax",
+        path: "/",
+      });
+    }
+  }
+
+  // 3) Capture a referral code off any landing URL (?ref=CODE).
+  //    It has to be caught here because the invited friend usually browses
+  //    for a while before signing up, and the param is long gone by then.
+  //    First invite wins: overwriting would let a later link steal an
+  //    attribution the first sharer earned.
+  const ref = request.nextUrl.searchParams.get(REFERRAL_PARAM);
+  if (ref && !request.cookies.get(REFERRAL_COOKIE)) {
+    const clean = ref.trim().toUpperCase().slice(0, 32);
+    if (/^[A-Z0-9_-]+$/.test(clean)) {
+      response.cookies.set(REFERRAL_COOKIE, clean, {
+        maxAge: REFERRAL_COOKIE_MAX_AGE_SECONDS,
         sameSite: "lax",
         path: "/",
       });

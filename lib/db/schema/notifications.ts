@@ -33,6 +33,8 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "support_reply",
   // A seller's proposed category/shelf was approved or rejected.
   "taxonomy_reviewed",
+  // Someone this buyer invited placed their first order.
+  "referral_rewarded",
 ]);
 
 export const notifications = pgTable(
