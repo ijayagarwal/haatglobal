@@ -221,6 +221,29 @@ describe("bulk wholesale / RFQ columns", () => {
   });
 });
 
+describe("bulk image_urls column", () => {
+  it("parses multiple links, keeping order (first is the hero)", () => {
+    const [r] = validateBulkRecords(
+      [row({ image_urls: "https://a.com/1.jpg | https://a.com/2.jpg" })],
+      SLUGS,
+    );
+    expect(r.ok).toBe(true);
+    expect(r.data?.imageUrls.urls).toEqual(["https://a.com/1.jpg", "https://a.com/2.jpg"]);
+  });
+
+  it("leaves the row valid with no links at all — the column is optional", () => {
+    const [r] = validateBulkRecords([row()], SLUGS);
+    expect(r.ok).toBe(true);
+    expect(r.data?.imageUrls.urls).toEqual([]);
+  });
+
+  it("fails the row on a bad link rather than dropping it silently", () => {
+    const [r] = validateBulkRecords([row({ image_urls: "http://insecure.com/1.jpg" })], SLUGS);
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "imageUrls")).toBe(true);
+  });
+});
+
 describe("bulkTemplateCsv", () => {
   it("round-trips through the parser into two valid example rows", () => {
     const { headers, records } = csvToRecords(bulkTemplateCsv());

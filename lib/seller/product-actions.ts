@@ -30,7 +30,9 @@ import {
   deleteProductPhoto,
   productPhotoPublicUrl,
 } from "@/lib/storage/products";
+import { normalizeImageUrl } from "./image-url";
 import {
+  MAX_PRODUCT_PHOTOS,
   recordProductPhotoSchema,
   removeProductPhotoSchema,
   reorderProductPhotosSchema,
@@ -48,7 +50,14 @@ export type RequestUploadResult =
   | { ok: false; message: string };
 
 export type RecordPhotoResult =
-  | { ok: true; mediaId: string; publicUrl: string; isPrimary: boolean }
+  | {
+      ok: true;
+      mediaId: string;
+      publicUrl: string;
+      isPrimary: boolean;
+      /** Storage path of the new row — the client keys reorder/remove on it. */
+      path?: string;
+    }
   | { ok: false; message: string };
 
 export type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -193,6 +202,69 @@ export async function recordProductPhoto(input: {
     mediaId: created.id,
     publicUrl: productPhotoPublicUrl(parsed.data.path),
     isPrimary,
+  };
+}
+
+/**
+ * Attach an image the seller hosts somewhere else, by link.
+ *
+ * Some sellers already have their catalogue on their own site or a CDN and
+ * would rather paste links than re-upload every file. The row is a normal
+ * product_media row so hero/reorder/remove all work unchanged — the only
+ * difference is `storagePath`, which gets an `external/{uuid}` sentinel
+ * because that column is NOT NULL and keys the remove/reorder maps. Nothing
+ * is written to our storage bucket, and the best-effort delete on removal
+ * simply no-ops for these.
+ */
+export async function addProductPhotoByUrl(input: {
+  productId: string;
+  url: string;
+  alt?: string;
+}): Promise<RecordPhotoResult> {
+  const owned = await loadOwnedProduct(input.productId);
+  if (!owned) return { ok: false, message: "Product not found." };
+
+  const normalized = normalizeImageUrl(input.url ?? "");
+  if (!normalized.ok) return { ok: false, message: normalized.message };
+
+  const existing = await db
+    .select({ id: productMedia.id, url: productMedia.url, position: productMedia.position })
+    .from(productMedia)
+    .where(eq(productMedia.productId, owned.productId))
+    .orderBy(asc(productMedia.position));
+
+  if (existing.length >= MAX_PRODUCT_PHOTOS) {
+    return { ok: false, message: `Up to ${MAX_PRODUCT_PHOTOS} photos — remove one first.` };
+  }
+  if (existing.some((m) => m.url === normalized.url)) {
+    return { ok: false, message: "That image is already on this listing." };
+  }
+
+  const nextPosition =
+    existing.length === 0 ? 0 : (existing[existing.length - 1].position ?? 0) + 1;
+  const isPrimary = existing.length === 0;
+
+  const [created] = await db
+    .insert(productMedia)
+    .values({
+      productId: owned.productId,
+      type: "image",
+      // Sentinel: not a bucket path, and unique per row so the path-keyed
+      // reorder/remove maps keep working.
+      storagePath: `external/${crypto.randomUUID()}`,
+      url: normalized.url,
+      alt: input.alt?.trim() || null,
+      isPrimary,
+      position: nextPosition,
+    })
+    .returning({ id: productMedia.id, storagePath: productMedia.storagePath });
+
+  return {
+    ok: true,
+    mediaId: created.id,
+    publicUrl: normalized.url,
+    isPrimary,
+    path: created.storagePath,
   };
 }
 

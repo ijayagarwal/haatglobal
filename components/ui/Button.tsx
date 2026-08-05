@@ -30,7 +30,13 @@ const buttonVariants = cva(
   [
     "inline-flex items-center justify-center gap-2",
     "rounded-button font-sans font-medium",
-    "transition-colors duration-150 ease-[var(--ease-signature)]",
+    // Colour AND transform: on touch there is no hover, so the press itself
+    // has to be the feedback. Without the scale a tap read as nothing
+    // happening until the next page painted.
+    "transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-signature)]",
+    // Drops the ~300ms tap delay so the press state shows immediately.
+    "touch-manipulation",
+    "active:scale-[0.98] disabled:active:scale-100",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder",
     "disabled:cursor-not-allowed disabled:opacity-50",
     "select-none whitespace-nowrap",

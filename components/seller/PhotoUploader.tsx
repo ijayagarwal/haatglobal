@@ -38,7 +38,9 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { compressImage } from "@/lib/image/compress";
+import { normalizeImageUrl } from "@/lib/seller/image-url";
 import {
+  addProductPhotoByUrl,
   recordProductPhoto,
   removeProductPhotoAction,
   reorderProductPhotos,
@@ -79,6 +81,9 @@ export function PhotoUploader({
   const [dropping, setDropping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Pasted-link path — independent of the file pipeline's `busy`.
+  const [urlDraft, setUrlDraft] = useState("");
+  const [addingUrl, setAddingUrl] = useState(false);
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -161,6 +166,43 @@ export function PhotoUploader({
       ...prev,
       { id: recorded.mediaId, path: ticket.path, publicUrl: ticket.publicUrl },
     ]);
+  }
+
+  async function addByUrl() {
+    const raw = urlDraft.trim();
+    if (raw.length === 0) return;
+    setError(null);
+
+    // Validate in the browser first so an obvious mistake (http://, a private
+    // host) is corrected without a round-trip. The action re-validates —
+    // this is convenience, not the gate.
+    const local = normalizeImageUrl(raw);
+    if (!local.ok) {
+      setError(local.message);
+      return;
+    }
+    if (photos.length >= MAX_PHOTOS) {
+      setError(`Up to ${MAX_PHOTOS} photos — remove one first.`);
+      return;
+    }
+
+    setAddingUrl(true);
+    try {
+      const res = await addProductPhotoByUrl({ productId, url: local.url });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setPhotos((prev) => [
+        ...prev,
+        { id: res.mediaId, path: res.path ?? res.mediaId, publicUrl: res.publicUrl },
+      ]);
+      setUrlDraft("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't add that image.");
+    } finally {
+      setAddingUrl(false);
+    }
   }
 
   function removePhoto(path: string) {
@@ -273,6 +315,51 @@ export function PhotoUploader({
         </div>
         <p className="text-caption text-stone">
           {photos.length}/{MAX_PHOTOS} · first photo is your hero
+        </p>
+      </div>
+
+      {/*
+       * Link path — for sellers whose catalogue already lives on their own
+       * site or a CDN and who'd rather not re-upload every file. Optional:
+       * the file pipeline above is unchanged and still the default.
+       */}
+      <div className="border-mist rounded-card border border-dashed p-4">
+        <label htmlFor="externalImageUrl" className="text-body-sm text-ink block font-medium">
+          Or paste an image link
+        </label>
+        <p className="text-caption text-stone mt-0.5 mb-2">
+          Already hosted somewhere? Paste the direct https:// link to the image.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            id="externalImageUrl"
+            type="url"
+            inputMode="url"
+            value={urlDraft}
+            onChange={(e) => setUrlDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter shouldn't submit the surrounding listing form.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void addByUrl();
+              }
+            }}
+            placeholder="https://your-site.com/photos/piece.jpg"
+            className="border-mist bg-paper focus:border-ink text-body-sm h-11 min-w-0 flex-1 rounded-xs border px-3 outline-none"
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void addByUrl()}
+            isLoading={addingUrl}
+            disabled={urlDraft.trim().length === 0}
+          >
+            Add image
+          </Button>
+        </div>
+        <p className="text-caption text-stone mt-2">
+          The image stays on your host — if that link stops working, the photo disappears from your
+          listing. Uploading is safer when you have the file.
         </p>
       </div>
 

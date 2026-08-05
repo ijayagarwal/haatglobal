@@ -18,6 +18,7 @@ import {
   subcategoriesFor,
   subcategoryRequiresSize,
 } from "@/lib/categories/subcategories";
+import { parseImageUrlsCell } from "./image-url";
 
 /** CSV columns, in template order. Header matching is case-insensitive. */
 export const BULK_COLUMNS = [
@@ -43,6 +44,11 @@ export const BULK_COLUMNS = [
   "rfq_min_qty",
   "bulk_only",
   "seller_note",
+  // Optional external image links, for sellers whose photos already live on
+  // their own site or a CDN. Comma/pipe/space separated, up to 10. A CSV
+  // can't carry files, so this is the only way a bulk row arrives with
+  // photos already attached.
+  "image_urls",
 ] as const;
 
 /** Columns a file MUST contain to be importable (the rest are optional). */
@@ -138,6 +144,14 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
         .transform((v) => parseBoolCell(v)),
       // Private note — visible only to the seller (never buyers).
       sellerNote: z.string().trim().max(1000, "Keep the note under 1000 characters.").optional(),
+      // External image links. Parsed + validated per URL; bad entries are
+      // reported on the row rather than silently dropped.
+      imageUrls: z
+        .string()
+        .trim()
+        .max(4000, "Too many image links for one row.")
+        .optional()
+        .transform((v) => parseImageUrlsCell(v)),
       // Comma-separated size list for clothing rows, e.g. "S,M,L,XL".
       // Parsed + deduped; each size becomes a variant on import.
       sizes: z
@@ -148,6 +162,16 @@ export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
         .transform((v) => parseSizesCell(v)),
     })
     .superRefine((data, ctx) => {
+      // Surface each rejected image link on the row — a silently dropped
+      // photo is worse than a flagged one, because the seller only finds out
+      // when the listing shows up blank.
+      for (const message of data.imageUrls.errors) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["imageUrls"],
+          message,
+        });
+      }
       // Category: a known slug, or a free-text custom name. One is required.
       if (data.categorySlug) {
         if (!validSlugs.has(data.categorySlug)) {
@@ -260,6 +284,7 @@ export function recordToRowInput(rec: Record<string, string>) {
     rfqMinQty: opt("rfq_min_qty"),
     bulkOnly: opt("bulk_only"),
     sellerNote: opt("seller_note"),
+    imageUrls: opt("image_urls"),
   };
 }
 
@@ -362,6 +387,7 @@ export function bulkTemplateCsv(): string {
     "", // rfq_min_qty
     "", // bulk_only
     "Ships flat-folded in tissue; restock lead time 2 weeks.", // seller_note (private)
+    "", // image_urls — upload photos in the editor, or paste links here
   ]
     .map(csvCell)
     .join(",");
@@ -385,6 +411,8 @@ export function bulkTemplateCsv(): string {
     "50", // rfq_min_qty — from 50 units
     "", // bulk_only — still sells single retail too
     "", // seller_note
+    // image_urls — two links, first becomes the hero
+    "https://cdn.example.com/jhumka-front.jpg | https://cdn.example.com/jhumka-worn.jpg",
   ]
     .map(csvCell)
     .join(",");

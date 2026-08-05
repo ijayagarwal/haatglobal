@@ -7,6 +7,9 @@ import { z } from "zod";
  *   • reorder    — array of canonical paths in their new order
  */
 
+/** Cap across both paths — uploaded files and pasted links (Spec §15.2). */
+export const MAX_PRODUCT_PHOTOS = 10;
+
 export const productPhotoMediaTypeSchema = z.enum(["image/jpeg", "image/png", "image/webp"]);
 
 export const requestProductPhotoUploadSchema = z.object({

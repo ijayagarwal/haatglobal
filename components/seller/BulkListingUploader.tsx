@@ -235,6 +235,13 @@ export function BulkListingUploader({
               <code className="text-ink font-mono">seller_note</code> — a private note only you see,
               shown to you when an order comes in (shelf location, packing notes…).
             </li>
+            <li>
+              <code className="text-ink font-mono">image_urls</code> — direct{" "}
+              <code className="font-mono">https://</code> links to photos you already host,
+              separated by commas or <code className="font-mono">|</code>. Up to 10; the first is
+              the hero. A CSV can't carry files, so this is the only way rows arrive with photos —
+              otherwise add them per listing afterwards.
+            </li>
           </ul>
         </details>
       </section>

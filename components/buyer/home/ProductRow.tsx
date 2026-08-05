@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RowCta } from "@/components/buyer/home/RowCta";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
 import type { Currency } from "@/lib/fx/types";
 
@@ -92,14 +93,7 @@ export function ProductRow({
        * grid, which is also where the thumb already is once you've scrolled
        * the row.
        */}
-      {ctaHref && ctaLabel && (
-        <Link
-          href={ctaHref}
-          className="border-ink text-ink text-body-sm hover:bg-ink hover:text-paper mt-8 flex min-h-11 items-center justify-center rounded-xs border px-5 py-2.5 font-medium transition-colors md:hidden"
-        >
-          {ctaLabel}
-        </Link>
-      )}
+      {ctaHref && ctaLabel && <RowCta href={ctaHref} label={ctaLabel} className="mt-8 md:hidden" />}
     </section>
   );
 }

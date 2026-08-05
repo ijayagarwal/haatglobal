@@ -16,7 +16,14 @@
 import { eq } from "drizzle-orm";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { categories, type NewProduct, products, productVariants, sellers } from "@/lib/db/schema";
+import {
+  categories,
+  type NewProduct,
+  productMedia,
+  products,
+  productVariants,
+  sellers,
+} from "@/lib/db/schema";
 import { track } from "@/lib/observability/analytics";
 import { MAX_BULK_ROWS, validateBulkRecords } from "./bulk-listing";
 
@@ -60,6 +67,8 @@ export async function bulkCreateListings(
   // Sizes per insert index — variants are created after the products insert
   // returns ids (RETURNING preserves VALUES order on Postgres).
   const sizesPerInsert: Array<Array<{ s: string; qty: number }>> = [];
+  // External image links per insert index, same ordering contract.
+  const imageUrlsPerInsert: string[][] = [];
   const failed: Array<{ rowNumber: number; title: string; errors: string[] }> = [];
 
   for (const row of validated) {
@@ -106,6 +115,7 @@ export async function bulkCreateListings(
       sellerNote: d.sellerNote ?? null,
     });
     sizesPerInsert.push(hasSizes ? d.sizes.map((s) => ({ s, qty: d.stockQty ?? 0 })) : []);
+    imageUrlsPerInsert.push(d.imageUrls.urls);
   }
 
   if (toInsert.length > 0) {
@@ -124,6 +134,25 @@ export async function bulkCreateListings(
     );
     if (variantRows.length > 0) {
       await db.insert(productVariants).values(variantRows);
+    }
+
+    // External image links → product_media rows. Same shape the editor's
+    // paste-a-link path writes: an `external/` sentinel storage path (the
+    // column is NOT NULL and keys reorder/remove), the real URL in `url`.
+    // First link is the hero. A CSV can't carry files, so this is the only
+    // way a bulk row lands with photos already attached.
+    const mediaRows = created.flatMap((p, i) =>
+      imageUrlsPerInsert[i].map((url, position) => ({
+        productId: p.id,
+        type: "image" as const,
+        storagePath: `external/${crypto.randomUUID()}`,
+        url,
+        isPrimary: position === 0,
+        position,
+      })),
+    );
+    if (mediaRows.length > 0) {
+      await db.insert(productMedia).values(mediaRows);
     }
   }
 
