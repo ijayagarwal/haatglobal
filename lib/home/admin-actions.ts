@@ -16,12 +16,56 @@ import { db } from "@/lib/db/client";
 import { heroSlides, recognitionLogos } from "@/lib/db/schema";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { createSiteMediaUploadTicket } from "@/lib/storage/site-media";
 
 export type SiteContentState = {
   ok: boolean;
   message?: string;
   fieldErrors?: Record<string, string>;
 };
+
+export type UploadTicketResult =
+  | { ok: true; signedUrl: string; token: string; publicUrl: string; kind: "image" | "video" }
+  | { ok: false; message: string };
+
+/**
+ * Mint a signed URL the browser uploads to directly.
+ *
+ * The file never travels through this action — Vercel caps a serverless
+ * request body around 4.5 MB regardless of `serverActions.bodySizeLimit`, so
+ * a hero clip sent through an action fails in production while working
+ * perfectly on localhost. The client PUTs to the signed URL and then submits
+ * the resulting public URL in the same field a pasted link would fill, so
+ * downstream there is exactly one code path.
+ */
+export async function createSiteMediaTicket(input: {
+  folder: string;
+  mediaType: string;
+  bytes: number;
+}): Promise<UploadTicketResult> {
+  await requireAdmin("/admin/homepage");
+  try {
+    const ticket = await createSiteMediaUploadTicket({
+      folder: String(input?.folder ?? "misc"),
+      mediaType: String(input?.mediaType ?? ""),
+      bytes: Number(input?.bytes ?? 0),
+    });
+    log.info({ folder: input.folder, kind: ticket.kind }, "site media ticket minted");
+    return {
+      ok: true,
+      signedUrl: ticket.signedUrl,
+      token: ticket.token,
+      publicUrl: ticket.publicUrl,
+      kind: ticket.kind,
+    };
+  } catch (err) {
+    captureException(err, { area: "site-content", action: "media-ticket" });
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "Couldn't start the upload.",
+    };
+  }
+}
 
 /**
  * A media reference: either a root-relative path we serve ourselves

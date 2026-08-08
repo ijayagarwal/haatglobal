@@ -9,6 +9,7 @@
  */
 
 import { useActionState, useState } from "react";
+import { MediaInput } from "@/components/admin/MediaInput";
 import {
   createHeroSlide,
   createRecognitionLogo,
@@ -53,33 +54,37 @@ export function HeroSlideForm() {
           <input name="position" type="number" min={0} defaultValue={0} className={FIELD} />
         </label>
 
-        <label className="block sm:col-span-2">
-          <span className={LABEL}>{kind === "video" ? "Video URL" : "Image URL"}</span>
-          <input
+        <div className="sm:col-span-2">
+          <MediaInput
             name="mediaUrl"
+            folder="hero"
             required
-            placeholder={
-              kind === "video" ? "https://…/clip.mp4" : "https://…/hero.jpg  or  /hero/a.jpg"
+            label={kind === "video" ? "Video" : "Image"}
+            accept={kind === "video" ? "video/mp4,video/webm" : "image/*"}
+            error={state.fieldErrors?.mediaUrl}
+            hint={
+              kind === "video"
+                ? "Short and silent — it plays muted and loops. MP4 (H.264) plays everywhere."
+                : "Landscape works best; this is the full-bleed banner."
             }
-            className={FIELD}
+            // Picking a file tells us what it actually is, so the form can
+            // correct a wrong Type choice instead of saving a video as an
+            // image (which would render a broken <img> on the homepage).
+            onKindDetected={setKind}
           />
-          <Err message={state.fieldErrors?.mediaUrl} />
-          {kind === "video" && (
-            <span className="text-caption text-stone mt-1 block">
-              Keep it short and silent — it plays muted and loops. MP4 (H.264) plays everywhere.
-            </span>
-          )}
-        </label>
+        </div>
 
         {kind === "video" && (
-          <label className="block sm:col-span-2">
-            <span className={LABEL}>Poster image (required for video)</span>
-            <input name="posterUrl" placeholder="https://…/poster.jpg" className={FIELD} />
-            <Err message={state.fieldErrors?.posterUrl} />
-            <span className="text-caption text-stone mt-1 block">
-              Shown while the clip loads, and instead of it when a phone refuses autoplay.
-            </span>
-          </label>
+          <div className="sm:col-span-2">
+            <MediaInput
+              name="posterUrl"
+              folder="hero"
+              label="Poster image"
+              accept="image/*"
+              error={state.fieldErrors?.posterUrl}
+              hint="Required. Shown while the clip loads, and instead of it when a phone refuses autoplay."
+            />
+          </div>
         )}
 
         {kind === "image" && (
@@ -181,16 +186,17 @@ export function RecognitionLogoForm() {
           </span>
         </label>
 
-        <label className="block sm:col-span-2">
-          <span className={LABEL}>Logo path or URL</span>
-          <input
+        <div className="sm:col-span-2">
+          <MediaInput
             name="logoUrl"
+            folder="recognition"
             required
-            placeholder="/recognition/supabase.png"
-            className={FIELD}
+            label="Logo"
+            accept="image/*"
+            error={state.fieldErrors?.logoUrl}
+            hint="A transparent PNG or SVG sits best — the strip renders logos in grayscale until hovered."
           />
-          <Err message={state.fieldErrors?.logoUrl} />
-        </label>
+        </div>
 
         <label className="block">
           <span className={LABEL}>Link (optional)</span>
