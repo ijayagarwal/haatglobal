@@ -45,6 +45,7 @@ export * from "./rfqs";
 export * from "./seller-stories";
 export * from "./sellers";
 export * from "./shipments";
+export * from "./site-content";
 export * from "./support-tickets";
 export * from "./tax-ledger";
 export * from "./taxonomy-proposals";

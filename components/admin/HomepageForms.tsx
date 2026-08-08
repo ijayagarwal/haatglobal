@@ -1,0 +1,221 @@
+"use client";
+
+/**
+ * Admin forms for the homepage hero slideshow + recognition strip.
+ *
+ * Both are add-only with pause/delete rather than edit-in-place: these are
+ * small records, and a slideshow is easier to reason about as "the list of
+ * slides that are live" than as a set of forms to keep in sync.
+ */
+
+import { useActionState, useState } from "react";
+import {
+  createHeroSlide,
+  createRecognitionLogo,
+  type SiteContentState,
+} from "@/lib/home/admin-actions";
+
+const INITIAL: SiteContentState = { ok: false };
+
+const FIELD =
+  "border-mist bg-paper focus:border-ink text-body-sm h-11 w-full rounded-xs border px-3 outline-none";
+const LABEL = "text-label text-stone mb-1 block uppercase tracking-[1.5px]";
+const SUBMIT =
+  "bg-ink text-paper hover:bg-ink/90 disabled:opacity-50 rounded-xs px-5 py-2.5 text-body-sm font-medium transition-colors";
+
+function Err({ message }: { message?: string }) {
+  if (!message) return null;
+  return <span className="text-caption text-madder mt-1 block">{message}</span>;
+}
+
+export function HeroSlideForm() {
+  const [state, action, isPending] = useActionState(createHeroSlide, INITIAL);
+  const [kind, setKind] = useState<"image" | "video">("image");
+
+  return (
+    <form action={action} className="border-mist bg-paper rounded-card border p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className={LABEL}>Type</span>
+          <select
+            name="kind"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "image" | "video")}
+            className={FIELD}
+          >
+            <option value="image">Image</option>
+            <option value="video">Video</option>
+          </select>
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Order (lower shows first)</span>
+          <input name="position" type="number" min={0} defaultValue={0} className={FIELD} />
+        </label>
+
+        <label className="block sm:col-span-2">
+          <span className={LABEL}>{kind === "video" ? "Video URL" : "Image URL"}</span>
+          <input
+            name="mediaUrl"
+            required
+            placeholder={
+              kind === "video" ? "https://…/clip.mp4" : "https://…/hero.jpg  or  /hero/a.jpg"
+            }
+            className={FIELD}
+          />
+          <Err message={state.fieldErrors?.mediaUrl} />
+          {kind === "video" && (
+            <span className="text-caption text-stone mt-1 block">
+              Keep it short and silent — it plays muted and loops. MP4 (H.264) plays everywhere.
+            </span>
+          )}
+        </label>
+
+        {kind === "video" && (
+          <label className="block sm:col-span-2">
+            <span className={LABEL}>Poster image (required for video)</span>
+            <input name="posterUrl" placeholder="https://…/poster.jpg" className={FIELD} />
+            <Err message={state.fieldErrors?.posterUrl} />
+            <span className="text-caption text-stone mt-1 block">
+              Shown while the clip loads, and instead of it when a phone refuses autoplay.
+            </span>
+          </label>
+        )}
+
+        {kind === "image" && (
+          <label className="block sm:col-span-2">
+            <span className={LABEL}>Alt text</span>
+            <input
+              name="alt"
+              maxLength={200}
+              placeholder="What the photo shows"
+              className={FIELD}
+            />
+          </label>
+        )}
+
+        <label className="block">
+          <span className={LABEL}>Kicker</span>
+          <input name="kicker" maxLength={80} placeholder="New this week" className={FIELD} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Headline</span>
+          <input
+            name="headline"
+            required
+            maxLength={120}
+            placeholder="Stories woven by hand."
+            className={FIELD}
+          />
+          <Err message={state.fieldErrors?.headline} />
+        </label>
+
+        <label className="block sm:col-span-2">
+          <span className={LABEL}>Subhead</span>
+          <input name="subhead" maxLength={240} className={FIELD} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Button label</span>
+          <input name="ctaLabel" maxLength={40} placeholder="Browse the haat" className={FIELD} />
+          <Err message={state.fieldErrors?.ctaLabel} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Button link</span>
+          <input name="ctaHref" maxLength={300} placeholder="/c" className={FIELD} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Starts (optional)</span>
+          <input name="startsAt" type="date" className={FIELD} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Ends (optional)</span>
+          <input name="endsAt" type="date" className={FIELD} />
+          <Err message={state.fieldErrors?.endsAt} />
+        </label>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={isPending} className={SUBMIT}>
+          {isPending ? "Adding…" : "Add slide"}
+        </button>
+        {state.message && (
+          <p
+            role="status"
+            className={state.ok ? "text-body-sm text-sage" : "text-body-sm text-madder"}
+          >
+            {state.message}
+          </p>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function RecognitionLogoForm() {
+  const [state, action, isPending] = useActionState(createRecognitionLogo, INITIAL);
+
+  return (
+    <form action={action} className="border-mist bg-paper rounded-card border p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className={LABEL}>Organisation</span>
+          <input name="name" required maxLength={80} placeholder="Supabase" className={FIELD} />
+          <Err message={state.fieldErrors?.name} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Relationship</span>
+          <select name="group" defaultValue="built_with" className={FIELD}>
+            <option value="backed_by">Backed by</option>
+            <option value="part_of">Part of</option>
+            <option value="featured_in">Featured in</option>
+            <option value="built_with">Built with</option>
+          </select>
+          <span className="text-caption text-stone mt-1 block">
+            Pick the one that's literally true — the strip prints this label above the logo.
+          </span>
+        </label>
+
+        <label className="block sm:col-span-2">
+          <span className={LABEL}>Logo path or URL</span>
+          <input
+            name="logoUrl"
+            required
+            placeholder="/recognition/supabase.png"
+            className={FIELD}
+          />
+          <Err message={state.fieldErrors?.logoUrl} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Link (optional)</span>
+          <input name="href" maxLength={300} placeholder="https://supabase.com" className={FIELD} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Order</span>
+          <input name="position" type="number" min={0} defaultValue={0} className={FIELD} />
+        </label>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={isPending} className={SUBMIT}>
+          {isPending ? "Adding…" : "Add logo"}
+        </button>
+        {state.message && (
+          <p
+            role="status"
+            className={state.ok ? "text-body-sm text-sage" : "text-body-sm text-madder"}
+          >
+            {state.message}
+          </p>
+        )}
+      </div>
+    </form>
+  );
+}

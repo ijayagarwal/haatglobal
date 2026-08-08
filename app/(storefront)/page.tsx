@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { ArtisanStrip } from "@/components/buyer/home/ArtisanStrip";
 import { CategoryPortals } from "@/components/buyer/home/CategoryPortals";
 import { Hero } from "@/components/buyer/home/Hero";
+import { HeroSlideshow } from "@/components/buyer/home/HeroSlideshow";
 import { ProductRow } from "@/components/buyer/home/ProductRow";
 import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
+import { RecognitionMarquee } from "@/components/buyer/home/RecognitionMarquee";
 import { WhyHaat } from "@/components/buyer/home/WhyHaat";
 import { getProfile } from "@/lib/auth/session";
 import { loadHomepageData } from "@/lib/buyer/homepage";
+import { loadHeroSlides, loadRecognitionLogos } from "@/lib/home/site-content";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { siteInfo } from "@/lib/site-info";
 import { loadRecentlyViewedForHome } from "@/lib/view-history/read";
@@ -33,11 +36,13 @@ export const metadata: Metadata = {
  */
 export default async function HomePage() {
   const profile = await getProfile();
-  const [data, wishlistIds, recentlyViewed, currency] = await Promise.all([
+  const [data, wishlistIds, recentlyViewed, currency, heroSlides, recognition] = await Promise.all([
     loadHomepageData(),
     getWishlistProductIds(profile?.id ?? null),
     profile ? loadRecentlyViewedForHome(profile.id) : Promise.resolve([]),
     resolveCurrency(),
+    loadHeroSlides(),
+    loadRecognitionLogos(),
   ]);
   const isAuthenticated = profile !== null;
 
@@ -49,7 +54,19 @@ export default async function HomePage() {
        * whole storefront read as a GI-only marketplace, which we aren't.
        * GI Treasures lives further down as one section among many.
        */}
-      <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
+      {/* Admin-managed slideshow when there are live slides; the original
+          collection/static hero remains the fallback so the homepage is
+          never blank before the first slide is added. */}
+      {heroSlides.length > 0 ? (
+        <HeroSlideshow slides={heroSlides} />
+      ) : (
+        <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
+      )}
+
+      {/* Trust band sits directly under the hero — it's answering "who are
+          these people?", which is the question a first-time visitor has
+          before they'll look at a price. */}
+      <RecognitionMarquee logos={recognition} />
 
       <RecentlyViewedStrip
         items={recentlyViewed}

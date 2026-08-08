@@ -365,6 +365,13 @@
       "when": 1785950953416,
       "tag": "0051_offers_and_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1786188688503,
+      "tag": "0052_hero_slides_and_recognition",
+      "breakpoints": true
     }
   ]
 }

@@ -282,6 +282,25 @@
   }
 }
 
+/* Recognition marquee (components/buyer/home/RecognitionMarquee.tsx).
+ *
+ * The track holds the logo list twice; translating exactly -50% lands the
+ * second copy where the first began, so the loop has no seam. Percentage
+ * (not a pixel value) keeps it correct at any logo count or viewport width.
+ *
+ * The global prefers-reduced-motion rule collapses animation-duration to
+ * 0.001ms, which for a loop like this would snap it to the end frame rather
+ * than stop it. The component pairs this with motion-reduce:animate-none and
+ * a wrapped, static layout so reduced-motion gets a legible row, not a jump. */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 /* Editorial long-form prose (used under /legal, /about). Narrow column,
    serif headings, generous rhythm. Not the buyer storefront density. */
 .legal-prose {
