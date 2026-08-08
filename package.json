@@ -37,7 +37,9 @@
     "invite:sellers": "tsx scripts/invite-sellers.ts",
     "analyze": "cross-env ANALYZE=true next build",
     "lighthouse": "lhci autorun",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "db:seed:recognition": "tsx scripts/seed-recognition.ts",
+    "db:seed:hero": "tsx scripts/seed-hero.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

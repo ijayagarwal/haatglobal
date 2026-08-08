@@ -79,10 +79,10 @@ export function HeroSlideForm() {
             <MediaInput
               name="posterUrl"
               folder="hero"
-              label="Poster image"
+              label="Poster image (optional)"
               accept="image/*"
               error={state.fieldErrors?.posterUrl}
-              hint="Required. Shown while the clip loads, and instead of it when a phone refuses autoplay."
+              hint="Shown while the clip loads and if a phone refuses autoplay. Without one the browser falls back to the clip's first frame."
             />
           </div>
         )}
@@ -131,6 +131,43 @@ export function HeroSlideForm() {
           <span className={LABEL}>Button link</span>
           <input name="ctaHref" maxLength={300} placeholder="/c" className={FIELD} />
         </label>
+
+        <label className="block">
+          <span className={LABEL}>What's clickable</span>
+          <select name="linkMode" defaultValue="button" className={FIELD}>
+            <option value="button">Button only</option>
+            <option value="media">The whole image / video</option>
+          </select>
+          <Err message={state.fieldErrors?.linkMode} />
+        </label>
+
+        <label className="block">
+          <span className={LABEL}>Hold for (seconds)</span>
+          <input
+            name="durationSeconds"
+            type="number"
+            min={2}
+            max={60}
+            defaultValue={6}
+            className={FIELD}
+          />
+          <span className="text-caption text-stone mt-1 block">
+            How long before the next slide. Video ignores this and runs to the end of the clip.
+          </span>
+        </label>
+
+        {kind === "video" && (
+          <label className="text-body-sm text-ink flex cursor-pointer items-start gap-2.5 sm:col-span-2">
+            <input type="checkbox" name="allowAudio" className="accent-ink mt-1" />
+            <span>
+              Let viewers turn sound on
+              <span className="text-body-sm text-stone block">
+                Playback always starts muted — browsers block autoplaying audio, and a banner that
+                makes noise unprompted is hostile. This just adds an unmute button.
+              </span>
+            </span>
+          </label>
+        )}
 
         <label className="block">
           <span className={LABEL}>Starts (optional)</span>

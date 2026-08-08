@@ -63,11 +63,6 @@ export default async function HomePage() {
         <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
       )}
 
-      {/* Trust band sits directly under the hero — it's answering "who are
-          these people?", which is the question a first-time visitor has
-          before they'll look at a price. */}
-      <RecognitionMarquee logos={recognition} />
-
       <RecentlyViewedStrip
         items={recentlyViewed}
         kicker="Continue browsing"
@@ -115,6 +110,11 @@ export default async function HomePage() {
         ctaLabel="All GI Treasures"
         displayCurrency={currency}
       />
+
+      {/* Recognition sits at the foot of the page, just above the footer:
+          it's reassurance for someone who has already looked at the goods,
+          not a gate in front of them. */}
+      <RecognitionMarquee logos={recognition} />
     </>
   );
 }

@@ -120,6 +120,11 @@ const heroSchema = z
     subhead: optionalText(240),
     ctaLabel: optionalText(40),
     ctaHref: optionalText(300),
+    linkMode: z.enum(["button", "media"]).default("button"),
+    /** Seconds in the form; stored as ms. Floor of 2s — anything faster is
+     *  unreadable, which is a bug not a setting. */
+    durationSeconds: z.coerce.number().int().min(2).max(60).default(6),
+    allowAudio: z.boolean().default(false),
     startsAt: optionalDate,
     endsAt: optionalDate,
     position: z.coerce.number().int().min(0).max(999).default(0),
@@ -141,16 +146,34 @@ const heroSchema = z
         message: "The end has to be after the start.",
       });
     }
-    // A video with no poster shows nothing at all until it buffers, and
-    // shows nothing forever if autoplay is refused.
-    if (data.kind === "video" && !data.posterUrl) {
+    // "Whole media clickable" with nowhere to go is a slide that swallows
+    // taps and does nothing.
+    if (data.linkMode === "media" && !data.ctaHref) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["posterUrl"],
-        message: "Video slides need a poster image — it's what shows before the clip plays.",
+        path: ["linkMode"],
+        message: "Add a link before making the whole image clickable.",
+      });
+    }
+    // A share/watch page is not a video file. <video src> needs the file
+    // itself; pointing it at a YouTube or Vimeo page renders a dead player
+    // with no error, which is the confusing failure worth naming here.
+    if (data.kind === "video" && isVideoPageUrl(data.mediaUrl)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mediaUrl"],
+        message:
+          "That's a link to a video page, not a video file. Upload the clip here, or paste a direct .mp4 / .webm URL.",
       });
     }
   });
+
+/** YouTube/Vimeo/Drive share links — pages, not playable media files. */
+function isVideoPageUrl(url: string): boolean {
+  return /(?:youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|drive\.google\.com|dropbox\.com\/s\/)/i.test(
+    url,
+  );
+}
 
 export async function createHeroSlide(
   _prev: SiteContentState | undefined,
@@ -172,6 +195,9 @@ export async function createHeroSlide(
     subhead: str("subhead"),
     ctaLabel: str("ctaLabel"),
     ctaHref: str("ctaHref"),
+    linkMode: str("linkMode") || "button",
+    durationSeconds: str("durationSeconds") || "6",
+    allowAudio: form.get("allowAudio") != null,
     startsAt: str("startsAt"),
     endsAt: str("endsAt"),
     position: str("position") || "0",
@@ -190,6 +216,9 @@ export async function createHeroSlide(
       subhead: d.subhead ?? null,
       ctaLabel: d.ctaLabel ?? null,
       ctaHref: d.ctaHref ?? null,
+      linkMode: d.linkMode,
+      durationMs: d.durationSeconds * 1000,
+      allowAudio: d.allowAudio,
       startsAt: d.startsAt ?? null,
       endsAt: d.endsAt ?? null,
       position: d.position,

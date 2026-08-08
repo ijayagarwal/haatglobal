@@ -93,10 +93,10 @@ function LogoItem({ logo, duplicate = false }: { logo: RecognitionLogo; duplicat
       alt={duplicate ? "" : logo.name}
       width={180}
       height={48}
-      // Grayscale at rest stops a dozen unrelated brand palettes turning the
-      // band into a colour riot on the bone canvas; colour returns on hover,
-      // when someone is actually looking at that mark.
-      className="h-7 w-auto max-w-[140px] object-contain opacity-60 grayscale transition-[filter,opacity] duration-300 ease-[var(--ease-signature)] group-hover:opacity-75 md:h-8"
+      // Full colour, as each brand intends to be seen — these marks carry
+      // recognition value precisely because they're familiar, and draining
+      // them to grey throws that away.
+      className="h-8 w-auto max-w-[150px] object-contain md:h-9"
     />
   );
 
@@ -112,7 +112,7 @@ function LogoItem({ logo, duplicate = false }: { logo: RecognitionLogo; duplicat
             target="_blank"
             rel="noopener noreferrer nofollow"
             aria-label={`${GROUP_LABEL[logo.group]} ${logo.name}`}
-            className="[&:hover_img]:opacity-100 [&:hover_img]:grayscale-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-madder"
+            className="rounded-xs transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-madder"
           >
             {image}
           </Link>

@@ -28,6 +28,9 @@ export async function loadHeroSlides(): Promise<HeroSlideView[]> {
       subhead: heroSlides.subhead,
       ctaLabel: heroSlides.ctaLabel,
       ctaHref: heroSlides.ctaHref,
+      linkMode: heroSlides.linkMode,
+      durationMs: heroSlides.durationMs,
+      allowAudio: heroSlides.allowAudio,
     })
     .from(heroSlides)
     .where(

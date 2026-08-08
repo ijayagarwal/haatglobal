@@ -372,6 +372,13 @@
       "when": 1786188688503,
       "tag": "0052_hero_slides_and_recognition",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1786194932963,
+      "tag": "0053_hero_slide_controls",
+      "breakpoints": true
     }
   ]
 }
