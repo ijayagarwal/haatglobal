@@ -29,17 +29,25 @@ import Link from "next/link";
 export function RowCta({
   href,
   label,
+  variant = "block",
   className = "",
 }: {
   href: string;
   label: string;
+  /**
+   * "block" fills the width — the mobile treatment, sitting after a grid.
+   * "inline" hugs its label — the desktop treatment, sitting beside a
+   * headline where a full-width bar would overwhelm the row.
+   */
+  variant?: "block" | "inline";
   /** Extra utilities from the caller — e.g. `md:hidden` for mobile-only. */
   className?: string;
 }) {
+  const layout = variant === "inline" ? "inline-flex w-auto shrink-0" : "flex w-full";
   return (
     <Link
       href={href}
-      className={`group border-ink text-ink bg-paper text-body-sm hover:bg-ink hover:text-paper active:bg-ink active:text-paper flex min-h-11 select-none items-center justify-center gap-2 rounded-xs border px-5 py-2.5 font-medium transition-[background-color,color,transform] duration-200 ease-[var(--ease-signature)] touch-manipulation active:scale-[0.97] ${className}`}
+      className={`group border-ink text-ink bg-paper text-body-sm hover:bg-ink hover:text-paper active:bg-ink active:text-paper ${layout} min-h-11 select-none items-center justify-center gap-2 rounded-xs border px-5 py-2.5 font-medium transition-[background-color,color,transform] duration-200 ease-[var(--ease-signature)] touch-manipulation active:scale-[0.97] ${className}`}
     >
       {label}
       <ArrowRight

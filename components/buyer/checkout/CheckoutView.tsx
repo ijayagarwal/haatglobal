@@ -29,6 +29,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
+import type { AppliedDiscount } from "@/components/buyer/checkout/DiscountCodeField";
 import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
 import { type CardFormValues, PaymentForm } from "@/components/buyer/checkout/PaymentForm";
 import { PayPalCheckoutSlot } from "@/components/buyer/checkout/PayPalCheckoutSlot";
@@ -170,6 +171,9 @@ export function CheckoutView({
     // from breaking the form.
     return buildCheckoutDefaults(initialCountry, prefilled);
   });
+  // Discount preview. The client holds only the CODE — createOrder
+  // re-resolves what it is worth against the subtotal it charges.
+  const [discount, setDiscount] = useState<AppliedDiscount | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showErrors, setShowErrors] = useState(false);
 
@@ -352,6 +356,7 @@ export function CheckoutView({
         buyerEmail: checkoutResult.data.contact.email,
         buyerPhone: checkoutResult.data.contact.phone || undefined,
         shipTo: checkoutResult.data.shipTo,
+        discountCode: discount?.code,
         lines: items.map((i) => ({
           productId: i.productId,
           variantId: i.variantId,
@@ -442,6 +447,7 @@ export function CheckoutView({
       buyerEmail: parsedCheckout.contact.email,
       buyerPhone: parsedCheckout.contact.phone || undefined,
       shipTo: parsedCheckout.shipTo,
+      discountCode: discount?.code,
       lines: items.map((i) => ({
         productId: i.productId,
         variantId: i.variantId,
@@ -505,7 +511,16 @@ export function CheckoutView({
   }
 
   if (count === 0) {
-    return <CheckoutSummary view={null} loading={false} onPay={() => {}} payDisabled />;
+    return (
+      <CheckoutSummary
+        view={null}
+        loading={false}
+        onPay={() => {}}
+        payDisabled
+        discount={null}
+        onDiscountChange={() => {}}
+      />
+    );
   }
 
   return (
@@ -722,6 +737,8 @@ export function CheckoutView({
             loading={loading || isPaying}
             onPay={onSubmit}
             payDisabled={count === 0}
+            discount={discount}
+            onDiscountChange={setDiscount}
           />
         </div>
       </div>

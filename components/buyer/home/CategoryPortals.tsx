@@ -78,12 +78,13 @@ export async function CategoryPortals() {
             {shippingFrom}.
           </p>
         </div>
-        <Link
+        {/* See ProductRow — a text link here didn't read as an action. */}
+        <RowCta
           href="/c"
-          className="text-body-sm text-ink hidden underline-offset-4 hover:underline md:inline"
-        >
-          Browse all categories
-        </Link>
+          label="Browse all categories"
+          variant="inline"
+          className="hidden md:inline-flex"
+        />
       </div>
       <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-4">
         {PORTALS.map((p) => {

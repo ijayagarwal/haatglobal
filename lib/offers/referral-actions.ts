@@ -20,13 +20,14 @@
  */
 
 import { and, eq, ne } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db/client";
 import { discountCodes, referrals, users } from "@/lib/db/schema";
 import { log } from "@/lib/log";
 import { createNotification } from "@/lib/notifications/create";
 import { captureException } from "@/lib/observability/capture";
 import { generateCode, normalizeCode } from "./discount-math";
-import { REFERRAL_REWARD } from "./referral-config";
+import { REFERRAL_COOKIE, REFERRAL_REWARD } from "./referral-config";
 
 /** Mint (or return) this buyer's personal invite code. */
 export async function ensureReferralCode(userId: string): Promise<string | null> {
@@ -82,6 +83,37 @@ export async function attachReferral(refereeUserId: string, rawCode: string): Pr
     log.info({ referrerId: referrer.id, refereeUserId }, "referral attached");
   } catch (err) {
     captureException(err, { area: "referrals", action: "attach" });
+  }
+}
+
+/**
+ * Bind whatever invite the browser is carrying to a freshly created account.
+ *
+ * This is the step that was missing: the middleware dropped the code in a
+ * cookie and `attachReferral` existed, but nothing ever called it, so no
+ * invite was ever recorded and no reward could fire. `ensureProfile` is the
+ * one choke point every signup path goes through, so it lives there rather
+ * than being repeated across four call sites (which is how it got missed).
+ *
+ * The cookie is cleared on success so a second account created in the same
+ * browser isn't credited to the same referrer.
+ */
+export async function attachReferralFromCookie(refereeUserId: string): Promise<void> {
+  try {
+    const jar = await cookies();
+    const code = jar.get(REFERRAL_COOKIE)?.value;
+    if (!code) return;
+
+    await attachReferral(refereeUserId, code);
+
+    try {
+      jar.delete(REFERRAL_COOKIE);
+    } catch {
+      // Some server contexts expose a read-only jar. A stale cookie is
+      // harmless — the unique index on refereeUserId stops a re-attach.
+    }
+  } catch (err) {
+    captureException(err, { area: "referrals", action: "attach-from-cookie" });
   }
 }
 

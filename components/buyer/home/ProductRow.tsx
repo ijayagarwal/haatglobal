@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { RowCta } from "@/components/buyer/home/RowCta";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
 import type { Currency } from "@/lib/fx/types";
@@ -61,13 +60,17 @@ export function ProductRow({
           <h2 className="font-serif text-h2 text-ink leading-tight">{headline}</h2>
           {caption && <p className="text-body text-stone mt-2 max-w-prose">{caption}</p>}
         </div>
+        {/* Desktop CTA. This was a plain underlined text link, which read as
+            body copy sitting next to body copy — no affordance, so it wasn't
+            being taken as an action. Same bordered button as the mobile one,
+            sized to its label so it doesn't compete with the headline. */}
         {ctaHref && ctaLabel && (
-          <Link
+          <RowCta
             href={ctaHref}
-            className="text-body-sm text-ink hidden underline-offset-4 hover:underline md:inline"
-          >
-            {ctaLabel} →
-          </Link>
+            label={ctaLabel}
+            variant="inline"
+            className="hidden md:inline-flex"
+          />
         )}
       </header>
 

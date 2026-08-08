@@ -14,6 +14,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import {
+  type AppliedDiscount,
+  DiscountCodeField,
+} from "@/components/buyer/checkout/DiscountCodeField";
 import { Button } from "@/components/ui/Button";
 import type { CartView } from "@/lib/cart/view-types";
 import { formatCurrency } from "@/lib/i18n/format";
@@ -23,11 +27,16 @@ export function CheckoutSummary({
   loading,
   onPay,
   payDisabled,
+  discount,
+  onDiscountChange,
 }: {
   view: CartView | null;
   loading: boolean;
   onPay: () => void;
   payDisabled: boolean;
+  /** Preview only — createOrder re-resolves the code server-side. */
+  discount: AppliedDiscount | null;
+  onDiscountChange: (discount: AppliedDiscount | null) => void;
 }) {
   if (!view || view.bundles.length === 0) {
     return (
@@ -45,6 +54,9 @@ export function CheckoutSummary({
 
   const fmt = (n: number) => formatCurrency(n, view.currency, { fromMinor: true });
   const itemCount = view.bundles.reduce((n, b) => n + b.lines.reduce((m, l) => m + l.qty, 0), 0);
+  // The discount comes off the subtotal, so it comes off the total too — but
+  // never below zero, and shipping/duty/tax stay whole (we owe those onward).
+  const payableMinor = Math.max(0, view.totalMinor - (discount?.amountMinor ?? 0));
 
   return (
     <aside className="md:sticky md:top-6 md:self-start">
@@ -88,15 +100,29 @@ export function CheckoutSummary({
 
         <dl className="border-mist text-body-sm flex flex-col gap-2 border-t pt-4">
           <Row label="Items" value={fmt(view.subtotalMinor)} />
+          {discount && (
+            <Row
+              label={<span className="text-sage">Discount · {discount.code}</span>}
+              value={<span className="text-sage">−{fmt(discount.amountMinor)}</span>}
+            />
+          )}
           <Row label="Shipping" value={fmt(view.shippingMinor)} />
           {view.dutyMinor > 0 && <Row label="Import duty" value={fmt(view.dutyMinor)} />}
           {view.taxMinor > 0 && <Row label="Destination tax" value={fmt(view.taxMinor)} />}
           <Row
             emphasis
             label={<span className="font-serif text-ink">Total</span>}
-            value={<span className="font-serif text-ink text-h4">{fmt(view.totalMinor)}</span>}
+            value={<span className="font-serif text-ink text-h4">{fmt(payableMinor)}</span>}
           />
         </dl>
+
+        <DiscountCodeField
+          subtotalMinor={view.subtotalMinor}
+          currency={view.currency}
+          applied={discount}
+          onApplied={onDiscountChange}
+          formatMoney={fmt}
+        />
 
         <p
           className={
@@ -117,7 +143,7 @@ export function CheckoutSummary({
           onClick={onPay}
           disabled={payDisabled || loading}
         >
-          {loading ? "Updating…" : `Pay ${fmt(view.totalMinor)}`}
+          {loading ? "Updating…" : `Pay ${fmt(payableMinor)}`}
         </Button>
 
         <p className="text-caption text-stone mt-3 text-center">

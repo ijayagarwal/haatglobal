@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db/client";
 import { type User, users } from "@/lib/db/schema";
+import { attachReferralFromCookie } from "@/lib/offers/referral-actions";
 import { createSupabaseServerClient } from "./supabase-server";
 
 export type UserType = User["type"];
@@ -160,5 +161,15 @@ export async function ensureProfile(
     .onConflictDoNothing()
     .returning({ id: users.id });
 
-  return { created: inserted.length > 0 };
+  const created = inserted.length > 0;
+
+  // Bind any invite the browser is carrying. This lives here because
+  // ensureProfile is the single choke point every signup path goes through —
+  // buyer signup, seller signup, and the OAuth callback all land on it. Wiring
+  // it per-call-site is how it got missed entirely the first time.
+  if (created) {
+    await attachReferralFromCookie(authUser.id);
+  }
+
+  return { created };
 }
