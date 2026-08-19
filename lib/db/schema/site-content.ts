@@ -26,17 +26,37 @@ export const heroSlideKindEnum = pgEnum("hero_slide_kind", ["image", "video"]);
 export const heroLinkModeEnum = pgEnum("hero_link_mode", ["button", "media"]);
 
 /**
+ * How a slide's media fills the banner.
+ *   cover   — fill the frame, cropping the overflow. Best for a photo shot
+ *             wide, where losing the edges costs nothing.
+ *   contain — show the WHOLE asset, letterboxed against a blurred copy of
+ *             itself. The safe choice for anything with text baked in, or a
+ *             poster/portrait crop that cover would decapitate.
+ */
+export const heroFitEnum = pgEnum("hero_fit", ["cover", "contain"]);
+
+/**
  * How haat is connected to the organisation on a recognition logo.
  *
  * This is a required choice, not decoration. A wall of logos with no label
  * implies endorsement from every one of them; naming the actual relationship
- * ("Built with" vs "Backed by") is both clearer to a buyer and the honest
- * claim to be making.
+ * is both clearer to a buyer and the honest claim to be making.
+ *
+ * The live set describes what these organisations actually did for haat:
+ * gave a grant, backed or supported the company, or featured it. The first
+ * two values ("part_of", "built_with") are legacy — Postgres can't drop an
+ * enum value once rows may reference it, so they stay declared but are no
+ * longer offered in the admin picker, and migration 0054 remapped every
+ * existing row off them.
  */
 export const recognitionGroupEnum = pgEnum("recognition_group", [
-  "backed_by",
+  // Legacy — retained only because a pgEnum value cannot be removed.
   "part_of",
   "built_with",
+  // Live set.
+  "grant_from",
+  "supported_by",
+  "backed_by",
   "featured_in",
 ]);
 
@@ -47,6 +67,24 @@ export const heroSlides = pgTable(
     kind: heroSlideKindEnum("kind").notNull().default("image"),
     /** Image or video URL. Video should be a short, silent, looping clip. */
     mediaUrl: text("media_url").notNull(),
+    /**
+     * Optional phone-specific asset. One file genuinely cannot serve both a
+     * wide desktop band and a tall phone screen when the subject fills the
+     * frame — cropping to the middle loses the sides on one and the top and
+     * bottom on the other. When set, this is used below the md breakpoint.
+     */
+    mobileMediaUrl: text("mobile_media_url"),
+
+    /** cover (fill + crop) or contain (whole asset, letterboxed). */
+    fit: heroFitEnum("fit").notNull().default("cover"),
+    /**
+     * Where the subject sits, as percentages, driving CSS object-position.
+     * 50/50 is dead centre. This is what stops `cover` cropping a subject
+     * out of frame: a face at the top of a tall photo needs focalY near 0,
+     * not the geometric middle.
+     */
+    focalX: integer("focal_x").notNull().default(50),
+    focalY: integer("focal_y").notNull().default(50),
     /** First frame for a video — shown while it loads, and to anyone on a
      *  connection or setting where the video never plays. */
     posterUrl: text("poster_url"),
@@ -93,7 +131,7 @@ export const recognitionLogos = pgTable(
     logoUrl: text("logo_url").notNull(),
     /** Optional outbound link (their site, the programme page, the article). */
     href: text("href"),
-    group: recognitionGroupEnum("group").notNull().default("built_with"),
+    group: recognitionGroupEnum("group").notNull().default("supported_by"),
     position: integer("position").notNull().default(0),
     active: boolean("active").notNull().default(true),
     ...timestamps,

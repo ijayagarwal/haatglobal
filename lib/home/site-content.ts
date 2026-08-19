@@ -21,6 +21,7 @@ export async function loadHeroSlides(): Promise<HeroSlideView[]> {
       id: heroSlides.id,
       kind: heroSlides.kind,
       mediaUrl: heroSlides.mediaUrl,
+      mobileMediaUrl: heroSlides.mobileMediaUrl,
       posterUrl: heroSlides.posterUrl,
       alt: heroSlides.alt,
       kicker: heroSlides.kicker,
@@ -31,6 +32,9 @@ export async function loadHeroSlides(): Promise<HeroSlideView[]> {
       linkMode: heroSlides.linkMode,
       durationMs: heroSlides.durationMs,
       allowAudio: heroSlides.allowAudio,
+      fit: heroSlides.fit,
+      focalX: heroSlides.focalX,
+      focalY: heroSlides.focalY,
     })
     .from(heroSlides)
     .where(

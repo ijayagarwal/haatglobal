@@ -46,6 +46,7 @@ export type HeroSlideView = {
   id: string;
   kind: "image" | "video";
   mediaUrl: string;
+  mobileMediaUrl: string | null;
   posterUrl: string | null;
   alt: string | null;
   kicker: string | null;
@@ -56,7 +57,144 @@ export type HeroSlideView = {
   linkMode: "button" | "media";
   durationMs: number;
   allowAudio: boolean;
+  fit: "cover" | "contain";
+  focalX: number;
+  focalY: number;
 };
+
+/**
+ * The media layer for one slide.
+ *
+ * Why this needs to be more than `object-cover object-center`:
+ *
+ *   • `cover` scales the asset until it fills the box and throws away the
+ *     overflow, anchored wherever object-position says. At `center`, a tall
+ *     photo in a wide desktop band loses its top and bottom, a wide banner
+ *     on a phone loses both sides, and any subject that isn't dead centre is
+ *     the first thing cropped. That's the "image goes out of the frame"
+ *     report. The focal point moves the anchor so the subject survives.
+ *   • `contain` fits the WHOLE asset inside the box and letterboxes the
+ *     remainder. Nothing is ever cropped — the right answer for artwork or
+ *     anything with text baked in. The gaps are filled with a blurred,
+ *     over-scaled copy of the same image so the letterboxing reads as
+ *     deliberate rather than broken.
+ *   • A separate phone asset wins outright when one file genuinely can't
+ *     serve a wide band and a tall screen.
+ */
+function SlideMedia({
+  slide,
+  active,
+  priority,
+  muted,
+  reducedMotion,
+  paused,
+  onEnded,
+  videoRef,
+}: {
+  slide: HeroSlideView;
+  active: boolean;
+  priority: boolean;
+  muted: boolean;
+  reducedMotion: boolean;
+  paused: boolean;
+  onEnded: () => void;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+}) {
+  const objectPosition = `${clampPct(slide.focalX)}% ${clampPct(slide.focalY)}%`;
+  const isContain = slide.fit === "contain";
+
+  if (slide.kind === "video") {
+    return (
+      <video
+        ref={active ? videoRef : undefined}
+        src={slide.mediaUrl}
+        poster={slide.posterUrl ?? undefined}
+        muted={muted}
+        playsInline
+        // Muted + playsInline are what let mobile browsers start a clip at
+        // all; without both, iOS refuses outright.
+        autoPlay={active && !reducedMotion}
+        preload="metadata"
+        onEnded={() => {
+          if (!paused && !reducedMotion) onEnded();
+        }}
+        style={{ objectPosition }}
+        className={`absolute inset-0 h-full w-full ${isContain ? "object-contain" : "object-cover"}`}
+      />
+    );
+  }
+
+  const desktopSrc = slide.mediaUrl;
+  const objectFit = isContain ? "object-contain" : "object-cover";
+  // Only art-direct when a phone-specific asset actually exists. Rendering
+  // two <Image>s unconditionally would download BOTH on every device —
+  // display:none does not cancel a fetch — and `priority` on each emits a
+  // preload link, so the common single-asset slide would pay twice for
+  // nothing. The custom loader serves full-size originals, so that cost is
+  // the whole file, not a thumbnail.
+  const hasArtDirection = Boolean(slide.mobileMediaUrl && slide.mobileMediaUrl !== desktopSrc);
+
+  return (
+    <>
+      {/* Blurred backdrop fills the letterbox in contain mode. Scaled past
+          the edges so the blur has no border of its own. Never `priority`:
+          it's decoration, and preloading it would compete with the real
+          image for the LCP. */}
+      {isContain && (
+        <Image
+          src={desktopSrc}
+          alt=""
+          aria-hidden
+          fill
+          sizes={HERO_SIZES}
+          className="scale-110 object-cover blur-2xl"
+        />
+      )}
+
+      {hasArtDirection ? (
+        <>
+          {/* Two sources is inherent to art direction without <picture>.
+              Only the desktop one preloads; the phone variant loads eagerly
+              without claiming preload priority. */}
+          <Image
+            src={slide.mobileMediaUrl as string}
+            alt={slide.alt ?? ""}
+            fill
+            loading={priority ? "eager" : "lazy"}
+            sizes={HERO_SIZES}
+            style={{ objectPosition }}
+            className={`md:hidden ${objectFit}`}
+          />
+          <Image
+            src={desktopSrc}
+            alt={slide.alt ?? ""}
+            fill
+            priority={priority}
+            sizes={HERO_SIZES}
+            style={{ objectPosition }}
+            className={`hidden md:block ${objectFit}`}
+          />
+        </>
+      ) : (
+        <Image
+          src={desktopSrc}
+          alt={slide.alt ?? ""}
+          fill
+          priority={priority}
+          sizes={HERO_SIZES}
+          style={{ objectPosition }}
+          className={objectFit}
+        />
+      )}
+    </>
+  );
+}
+
+/** Focal percentages come from an admin form, so clamp before trusting them. */
+function clampPct(n: number): number {
+  if (!Number.isFinite(n)) return 50;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
 
 export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
   const [index, setIndex] = useState(0);
@@ -150,35 +288,16 @@ export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
                 active ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
-              {slide.kind === "video" ? (
-                <video
-                  ref={active ? videoRef : undefined}
-                  src={slide.mediaUrl}
-                  poster={slide.posterUrl ?? undefined}
-                  muted={muted}
-                  playsInline
-                  // Muted + playsInline are what let mobile browsers start a
-                  // clip at all; without both, iOS refuses outright.
-                  autoPlay={active && !reducedMotion}
-                  preload="metadata"
-                  onEnded={() => {
-                    if (!paused && !reducedMotion) go(index + 1);
-                  }}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              ) : (
-                <Image
-                  src={slide.mediaUrl}
-                  alt={slide.alt ?? ""}
-                  fill
-                  priority={i === 0}
-                  sizes={HERO_SIZES}
-                  // object-cover + the responsive frame height is what makes
-                  // one asset work on both: the box changes shape per device
-                  // and the image fills it from the centre.
-                  className="absolute inset-0 object-cover object-center"
-                />
-              )}
+              <SlideMedia
+                slide={slide}
+                active={active}
+                priority={i === 0}
+                muted={muted}
+                reducedMotion={reducedMotion}
+                paused={paused}
+                onEnded={() => go(index + 1)}
+                videoRef={videoRef}
+              />
               {/* Ink scrim — the type sits on photography we don't control,
                   so contrast can't be left to whatever the image happens to
                   be. Heavier at the bottom where the copy lives. */}

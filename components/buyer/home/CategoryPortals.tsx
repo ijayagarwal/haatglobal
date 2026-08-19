@@ -11,7 +11,7 @@ import { formatShippingFrom } from "@/lib/pricing/display-price";
 /**
  * Category portals — Design System v2 §09 B-01 section 2.
  *
- * "Made in India, made for the world." A compact 4-up row (2-up on mobile)
+ * "Made in India, made for the world." A compact 5-up row (2-up on mobile)
  * of landscape image cards, one per live category — the whole section fits
  * in a single screen so a first-time visitor sees the breadth of the
  * catalogue without scrolling past a wall of photography. No price, no CTA
@@ -47,6 +47,12 @@ const PORTALS = [
     title: "Leather & Bags",
     note: "Hand-tooled, built to age well.",
     tint: "var(--color-amber-l)",
+  },
+  {
+    slug: "art-craft",
+    title: "Art & Craft",
+    note: "Madhubani, Pattachitra, miniatures.",
+    tint: "var(--color-bone-d)",
   },
 ] as const;
 
@@ -86,7 +92,9 @@ export async function CategoryPortals() {
           className="hidden md:inline-flex"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-4">
+      {/* Five columns, not four: with art-craft live there are five portals,
+          and a 4-wide grid left a single orphan tile on its own row. */}
+      <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-5">
         {PORTALS.map((p) => {
           const hero = categoryHero(p.slug, heroBySlug.get(p.slug));
           return (
@@ -100,7 +108,7 @@ export async function CategoryPortals() {
                     src={hero}
                     alt={p.title}
                     fill
-                    sizes="(min-width: 1024px) 25vw, 50vw"
+                    sizes="(min-width: 1024px) 20vw, 50vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
                 ) : (
@@ -124,7 +132,7 @@ export async function CategoryPortals() {
       {/*
        * Mobile twin of the header link, which is md:inline-only. On a phone
        * the portals grid ended with no way through to the full taxonomy —
-       * these four tiles read as the whole catalogue rather than a doorway.
+       * these tiles read as the whole catalogue rather than a doorway.
        */}
       <RowCta href="/c" label="Browse all categories" className="mt-8 md:hidden" />
     </section>

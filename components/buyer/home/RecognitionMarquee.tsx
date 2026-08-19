@@ -25,19 +25,29 @@ import type { RecognitionLogo } from "@/lib/db/schema";
  * Server component: pure CSS animation, no client JS.
  */
 
+/**
+ * What each organisation actually did for haat. Legacy values map to the
+ * closest live label so a row written before migration 0054 still renders
+ * something true rather than an empty caption.
+ */
 const GROUP_LABEL: Record<RecognitionLogo["group"], string> = {
+  grant_from: "Grant from",
   backed_by: "Backed by",
-  part_of: "Part of",
-  built_with: "Built with",
+  supported_by: "Supported by",
   featured_in: "Featured in",
+  // Legacy — see recognitionGroupEnum.
+  part_of: "Supported by",
+  built_with: "Supported by",
 };
 
 /** Strongest claim leads the strip. */
 const GROUP_ORDER: Record<RecognitionLogo["group"], number> = {
-  backed_by: 0,
-  part_of: 1,
-  featured_in: 2,
-  built_with: 3,
+  grant_from: 0,
+  backed_by: 1,
+  supported_by: 2,
+  featured_in: 3,
+  part_of: 2,
+  built_with: 2,
 };
 
 export function RecognitionMarquee({ logos }: { logos: RecognitionLogo[] }) {
@@ -60,7 +70,7 @@ export function RecognitionMarquee({ logos }: { logos: RecognitionLogo[] }) {
     >
       <div className="mx-auto max-w-[1280px] px-6 md:px-8">
         <p className="text-label text-stone mb-7 text-center uppercase tracking-[2px]">
-          The company we keep
+          Grants, support &amp; recognition
         </p>
       </div>
 

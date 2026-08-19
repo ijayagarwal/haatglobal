@@ -48,6 +48,10 @@ async function main() {
     linkMode: "button" as const,
     durationMs: 7000,
     allowAudio: false,
+    mobileMediaUrl: null,
+    fit: "cover" as const,
+    focalX: 50,
+    focalY: 50,
     // 0 keeps it first; every admin-added slide defaults to 0 too, so the
     // created_at tiebreak in loadHeroSlides keeps this one leading.
     position: 0,

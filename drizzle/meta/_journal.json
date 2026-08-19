@@ -379,6 +379,20 @@
       "when": 1786194932963,
       "tag": "0053_hero_slide_controls",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1787142982115,
+      "tag": "0054_recognition_group_relabel",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1787143223683,
+      "tag": "0055_hero_fit_and_focal",
+      "breakpoints": true
     }
   ]
 }

@@ -100,9 +100,7 @@ export default async function MoreCraftsPage() {
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
       <header className="mb-10 md:mb-12">
         <p className="text-label text-stone mb-3 uppercase tracking-[2px]">More crafts</p>
-        <h1 className="font-serif text-display text-ink leading-[1.05] tracking-[-1px]">
-          Beyond the usual categories.
-        </h1>
+        <h1 className="font-serif text-h2 text-ink leading-tight">Beyond the usual categories.</h1>
         <p className="text-body text-stone mt-3 max-w-prose">
           Tech, tools, and the long tail of what India's makers create — pieces our sellers filed
           under their own category.

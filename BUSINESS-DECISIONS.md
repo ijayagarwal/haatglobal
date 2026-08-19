@@ -61,7 +61,7 @@ Singapore 9% · Germany 19% · France 20% · **India 0** + HS-code import duties
 
 | Lever | Current |
 |---|---|
-| **Live categories** | Textiles · Apparel · Jewellery · Leather & Bags (others collect demand at `/requests`) — `lib/categories/live.ts` |
+| **Live categories** | Textiles · Apparel · Jewellery · Leather & Bags · Art & Craft (others collect demand at `/requests`) — `lib/categories/live.ts` |
 | **Display currency** | Localised by location (US→USD, UK→GBP, EU→EUR…); GBP fallback; never auto-INR |
 | **International payment** | **PayPal** (default) |
 | **India payment** | **Razorpay** (INR — UPI / cards / netbanking) |
@@ -93,7 +93,7 @@ Singapore 9% · Germany 19% · France 20% · **India 0** + HS-code import duties
 
 > Newest first. One line per decision: date · what · why.
 
-- **2026-07-01 — Launch with 4 live categories + a `/requests` voting hub.**
+- **2026-07-01 — Launch with 4 live categories + a `/requests` voting hub.** (Art & Craft added 2026-08-19, bringing the live set to 5.)
   Start small (fabric, clothing, jewellery, bags); gauge demand for the rest via
   upvotes so we expand on real customer pull. _Decided._
 - **2026-06 — Keep escrow; strengthen the pitch.** Buyer pays upfront, haat

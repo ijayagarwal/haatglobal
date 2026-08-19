@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { isLiveCategory, LIVE_CATEGORY_SLUGS, onlyLiveCategories } from "@/lib/categories/live";
 
 describe("live categories", () => {
-  it("is exactly the four launch categories", () => {
+  it("is exactly the live launch set", () => {
     expect([...LIVE_CATEGORY_SLUGS].sort()).toEqual(
-      ["apparel", "handwoven-textiles", "jewellery", "leather-bags"].sort(),
+      ["apparel", "art-craft", "handwoven-textiles", "jewellery", "leather-bags"].sort(),
     );
   });
 
   it("isLiveCategory recognises live slugs and rejects others / null", () => {
     expect(isLiveCategory("apparel")).toBe(true);
     expect(isLiveCategory("handwoven-textiles")).toBe(true);
+    expect(isLiveCategory("art-craft")).toBe(true);
     expect(isLiveCategory("spice-flavour")).toBe(false);
     expect(isLiveCategory(null)).toBe(false);
     expect(isLiveCategory(undefined)).toBe(false);

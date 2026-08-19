@@ -88,6 +88,58 @@ export function HeroSlideForm() {
         )}
 
         {kind === "image" && (
+          <div className="sm:col-span-2">
+            <MediaInput
+              name="mobileMediaUrl"
+              folder="hero"
+              label="Phone version (optional)"
+              accept="image/*"
+              hint="Use when one file can't serve both — a wide banner loses its sides on a phone, a tall one loses its top and bottom on desktop."
+            />
+          </div>
+        )}
+
+        <label className="block">
+          <span className={LABEL}>How it fills the frame</span>
+          <select name="fit" defaultValue="cover" className={FIELD}>
+            <option value="cover">Fill the frame (crops the edges)</option>
+            <option value="contain">Show the whole image (no cropping)</option>
+          </select>
+          <span className="text-caption text-stone mt-1 block">
+            Pick "show the whole image" for artwork, posters, or anything with text in it.
+          </span>
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className={LABEL}>Focus across (%)</span>
+            <input
+              name="focalX"
+              type="number"
+              min={0}
+              max={100}
+              defaultValue={50}
+              className={FIELD}
+            />
+          </label>
+          <label className="block">
+            <span className={LABEL}>Focus down (%)</span>
+            <input
+              name="focalY"
+              type="number"
+              min={0}
+              max={100}
+              defaultValue={50}
+              className={FIELD}
+            />
+          </label>
+          <span className="text-caption text-stone col-span-2 block">
+            Where the subject sits. 50/50 is centre; use 50/20 to keep a face near the top from
+            being cropped when the frame fills.
+          </span>
+        </div>
+
+        {kind === "image" && (
           <label className="block sm:col-span-2">
             <span className={LABEL}>Alt text</span>
             <input
@@ -212,14 +264,14 @@ export function RecognitionLogoForm() {
 
         <label className="block">
           <span className={LABEL}>Relationship</span>
-          <select name="group" defaultValue="built_with" className={FIELD}>
+          <select name="group" defaultValue="supported_by" className={FIELD}>
+            <option value="grant_from">Grant from</option>
             <option value="backed_by">Backed by</option>
-            <option value="part_of">Part of</option>
+            <option value="supported_by">Supported by</option>
             <option value="featured_in">Featured in</option>
-            <option value="built_with">Built with</option>
           </select>
           <span className="text-caption text-stone mt-1 block">
-            Pick the one that's literally true — the strip prints this label above the logo.
+            Pick the one that's literally true — the strip prints this label under the logo.
           </span>
         </label>
 
@@ -231,7 +283,7 @@ export function RecognitionLogoForm() {
             label="Logo"
             accept="image/*"
             error={state.fieldErrors?.logoUrl}
-            hint="A transparent PNG or SVG sits best — the strip renders logos in grayscale until hovered."
+            hint="A transparent PNG or SVG sits best — the strip renders logos in full colour."
           />
         </div>
 

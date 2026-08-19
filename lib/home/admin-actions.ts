@@ -125,6 +125,10 @@ const heroSchema = z
      *  unreadable, which is a bug not a setting. */
     durationSeconds: z.coerce.number().int().min(2).max(60).default(6),
     allowAudio: z.boolean().default(false),
+    mobileMediaUrl: optionalText(2000),
+    fit: z.enum(["cover", "contain"]).default("cover"),
+    focalX: z.coerce.number().int().min(0).max(100).default(50),
+    focalY: z.coerce.number().int().min(0).max(100).default(50),
     startsAt: optionalDate,
     endsAt: optionalDate,
     position: z.coerce.number().int().min(0).max(999).default(0),
@@ -198,6 +202,10 @@ export async function createHeroSlide(
     linkMode: str("linkMode") || "button",
     durationSeconds: str("durationSeconds") || "6",
     allowAudio: form.get("allowAudio") != null,
+    mobileMediaUrl: str("mobileMediaUrl"),
+    fit: str("fit") || "cover",
+    focalX: str("focalX") || "50",
+    focalY: str("focalY") || "50",
     startsAt: str("startsAt"),
     endsAt: str("endsAt"),
     position: str("position") || "0",
@@ -219,6 +227,10 @@ export async function createHeroSlide(
       linkMode: d.linkMode,
       durationMs: d.durationSeconds * 1000,
       allowAudio: d.allowAudio,
+      mobileMediaUrl: d.mobileMediaUrl ?? null,
+      fit: d.fit,
+      focalX: d.focalX,
+      focalY: d.focalY,
       startsAt: d.startsAt ?? null,
       endsAt: d.endsAt ?? null,
       position: d.position,
@@ -290,7 +302,7 @@ const logoSchema = z.object({
   name: z.string().trim().min(2, "Name the organisation.").max(80),
   logoUrl: mediaRef,
   href: optionalText(300),
-  group: z.enum(["backed_by", "part_of", "built_with", "featured_in"]),
+  group: z.enum(["grant_from", "backed_by", "supported_by", "featured_in"]),
   position: z.coerce.number().int().min(0).max(999).default(0),
 });
 
@@ -308,7 +320,9 @@ export async function createRecognitionLogo(
     name: str("name"),
     logoUrl: str("logoUrl"),
     href: str("href"),
-    group: str("group") || "built_with",
+    // Must stay inside the zod enum above — a fallback to a legacy value
+    // stops being a fallback and becomes a validation failure.
+    group: str("group") || "supported_by",
     position: str("position") || "0",
   });
   if (!parsed.success) return { ok: false, fieldErrors: fieldErrorsFrom(parsed.error.issues) };
@@ -331,6 +345,72 @@ export async function createRecognitionLogo(
   revalidatePath("/admin/homepage");
   revalidatePath("/");
   return { ok: true, message: `${d.name} added.` };
+}
+
+/**
+ * Change what a logo claims, in place.
+ *
+ * Everything else here is add-only, which is fine for records you'd replace
+ * wholesale. A relationship label is different: it's the one field likely to
+ * be wrong on rows that already exist (the seed defaults every logo to the
+ * least-overclaiming value), and forcing delete-and-re-add to correct a
+ * caption would make the honest label the expensive one to pick.
+ */
+export async function updateRecognitionLogoGroup(formData: FormData): Promise<void> {
+  await requireAdmin("/admin/homepage");
+  const id = String(formData.get("id") ?? "");
+  const parsed = z
+    .enum(["grant_from", "backed_by", "supported_by", "featured_in"])
+    .safeParse(String(formData.get("group") ?? ""));
+  if (!id || !parsed.success) return;
+
+  try {
+    await db
+      .update(recognitionLogos)
+      .set({ group: parsed.data })
+      .where(eq(recognitionLogos.id, id));
+    log.info({ id, group: parsed.data }, "recognition logo relabelled");
+  } catch (err) {
+    captureException(err, { area: "site-content", action: "update-logo-group" });
+  }
+  revalidatePath("/admin/homepage");
+  revalidatePath("/");
+}
+
+/**
+ * Re-frame an existing hero slide.
+ *
+ * The whole point of fit + focal point is correcting a crop you can only
+ * judge once you SEE it on the live page. Without an update path an admin
+ * would have to delete the slide and re-add it to nudge the focus, which is
+ * exactly the friction that leaves banners badly cropped.
+ */
+export async function updateHeroSlideFraming(formData: FormData): Promise<void> {
+  await requireAdmin("/admin/homepage");
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+
+  const parsed = z
+    .object({
+      fit: z.enum(["cover", "contain"]),
+      focalX: z.coerce.number().int().min(0).max(100),
+      focalY: z.coerce.number().int().min(0).max(100),
+    })
+    .safeParse({
+      fit: String(formData.get("fit") ?? "cover"),
+      focalX: String(formData.get("focalX") ?? "50"),
+      focalY: String(formData.get("focalY") ?? "50"),
+    });
+  if (!parsed.success) return;
+
+  try {
+    await db.update(heroSlides).set(parsed.data).where(eq(heroSlides.id, id));
+    log.info({ id, ...parsed.data }, "hero slide re-framed");
+  } catch (err) {
+    captureException(err, { area: "site-content", action: "update-hero-framing" });
+  }
+  revalidatePath("/admin/homepage");
+  revalidatePath("/");
 }
 
 export async function setRecognitionLogoActive(formData: FormData): Promise<void> {

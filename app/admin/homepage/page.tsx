@@ -10,18 +10,20 @@ import {
   moveHeroSlide,
   setHeroSlideActive,
   setRecognitionLogoActive,
+  updateHeroSlideFraming,
+  updateRecognitionLogoGroup,
 } from "@/lib/home/admin-actions";
 import { formatDate } from "@/lib/i18n/format";
 
 export const metadata = { title: "Homepage · Admin" };
 export const dynamic = "force-dynamic";
 
-const GROUP_LABEL: Record<string, string> = {
-  backed_by: "Backed by",
-  part_of: "Part of",
-  built_with: "Built with",
-  featured_in: "Featured in",
-};
+const MINI_FIELD =
+  "border-mist bg-paper text-caption focus:border-ink rounded-xs border px-2 py-1 outline-none";
+const MINI_NUM = `${MINI_FIELD} w-14 tabular-nums`;
+
+/** Groups the picker offers; legacy rows fall back to supported_by. */
+const LIVE_GROUPS: string[] = ["grant_from", "backed_by", "supported_by", "featured_in"];
 
 /**
  * /admin/homepage — the hero slideshow and the recognition strip.
@@ -82,10 +84,48 @@ export default async function AdminHomepagePage() {
                     {!s.active && <span className="text-stone ms-2 text-body-sm">· paused</span>}
                   </p>
                   <p className="text-caption text-stone">
-                    {s.kind} · position {s.position}
+                    {s.kind} · position {s.position} · {s.fit} · focus {s.focalX}/{s.focalY}
                     {s.startsAt && ` · from ${formatDate(s.startsAt)}`}
                     {s.endsAt && ` · until ${formatDate(s.endsAt)}`}
                   </p>
+                  {/* Re-framing is the one hero edit worth doing in place: a
+                      crop can only really be judged once it's on the live
+                      page, and delete-and-re-add to nudge a focal point is
+                      the friction that leaves banners badly cropped. */}
+                  <form
+                    action={updateHeroSlideFraming}
+                    className="mt-2 flex flex-wrap items-center gap-1.5"
+                  >
+                    <input type="hidden" name="id" value={s.id} />
+                    <select
+                      name="fit"
+                      defaultValue={s.fit}
+                      className={MINI_FIELD}
+                      aria-label="How it fills the frame"
+                    >
+                      <option value="cover">Fill</option>
+                      <option value="contain">Whole image</option>
+                    </select>
+                    <input
+                      type="number"
+                      name="focalX"
+                      min={0}
+                      max={100}
+                      defaultValue={s.focalX}
+                      className={MINI_NUM}
+                      aria-label="Focus across, percent"
+                    />
+                    <input
+                      type="number"
+                      name="focalY"
+                      min={0}
+                      max={100}
+                      defaultValue={s.focalY}
+                      className={MINI_NUM}
+                      aria-label="Focus down, percent"
+                    />
+                    <SmallButton>Re-frame</SmallButton>
+                  </form>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <OrderButton id={s.id} delta={-1} label="Move up" glyph="↑" />
@@ -111,10 +151,9 @@ export default async function AdminHomepagePage() {
       <section>
         <h2 className="font-serif text-h3 text-ink mb-1">Recognition strip</h2>
         <p className="text-body-sm text-stone mb-4 max-w-prose">
-          Logos scroll under the hero, grouped by the relationship you pick. The label is printed
-          above each group — so pick the one that's literally true rather than the
-          strongest-sounding one. An unqualified logo wall reads as an endorsement from everyone on
-          it.
+          Logos scroll above the footer in one strip, each captioned with what that organisation
+          actually did — gave a grant, backed or supported haat, or featured it. Pick the one that
+          is literally true: an unqualified logo wall reads as an endorsement from everyone on it.
         </p>
 
         {logos.length > 0 && (
@@ -135,9 +174,29 @@ export default async function AdminHomepagePage() {
                     {l.name}
                     {!l.active && <span className="text-stone ms-2 text-body-sm">· hidden</span>}
                   </p>
-                  <p className="text-caption text-stone">
-                    {GROUP_LABEL[l.group] ?? l.group} · position {l.position}
-                  </p>
+                  {/* Editable in place. The seed defaults every logo to the
+                      least-overclaiming label, so this is the field most
+                      likely to need correcting on rows that already exist —
+                      making the honest label the cheap one to pick. */}
+                  <form
+                    action={updateRecognitionLogoGroup}
+                    className="mt-1 flex flex-wrap items-center gap-1.5"
+                  >
+                    <input type="hidden" name="id" value={l.id} />
+                    <select
+                      name="group"
+                      defaultValue={LIVE_GROUPS.includes(l.group) ? l.group : "supported_by"}
+                      className={MINI_FIELD}
+                      aria-label={`Relationship for ${l.name}`}
+                    >
+                      <option value="grant_from">Grant from</option>
+                      <option value="backed_by">Backed by</option>
+                      <option value="supported_by">Supported by</option>
+                      <option value="featured_in">Featured in</option>
+                    </select>
+                    <SmallButton>Save</SmallButton>
+                    <span className="text-caption text-stone">position {l.position}</span>
+                  </form>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <form action={setRecognitionLogoActive}>

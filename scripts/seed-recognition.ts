@@ -36,7 +36,7 @@ type SeedLogo = {
   name: string;
   logoUrl: string;
   href: string;
-  group: "backed_by" | "part_of" | "built_with" | "featured_in";
+  group: "grant_from" | "backed_by" | "supported_by" | "featured_in";
   position: number;
 };
 
@@ -45,49 +45,49 @@ const SEED: SeedLogo[] = [
     name: "Y Combinator",
     logoUrl: "/recognition/y-combinator.svg",
     href: "https://www.ycombinator.com",
-    group: "part_of",
+    group: "supported_by",
     position: 10,
   },
   {
     name: "TiE",
     logoUrl: "/recognition/tie.jpeg",
     href: "https://tie.org",
-    group: "part_of",
+    group: "supported_by",
     position: 20,
   },
   {
     name: "Razorpay Rize",
     logoUrl: "/recognition/razorpay-rize.svg",
     href: "https://razorpay.com/rize/",
-    group: "part_of",
+    group: "supported_by",
     position: 30,
   },
   {
     name: "Supabase",
     logoUrl: "/recognition/supabase.png",
     href: "https://supabase.com",
-    group: "built_with",
+    group: "supported_by",
     position: 40,
   },
   {
     name: "ElevenLabs",
     logoUrl: "/recognition/elevenlabs.png",
     href: "https://elevenlabs.io",
-    group: "built_with",
+    group: "supported_by",
     position: 50,
   },
   {
     name: "Notion",
     logoUrl: "/recognition/notion.png",
     href: "https://notion.so",
-    group: "built_with",
+    group: "supported_by",
     position: 60,
   },
   {
     name: "TinyFish",
     logoUrl: "/recognition/tinyfish.svg",
     href: "https://tinyfish.ai",
-    group: "built_with",
+    group: "supported_by",
     position: 70,
   },
 ];

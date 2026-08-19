@@ -16,6 +16,7 @@ export const LIVE_CATEGORY_SLUGS = [
   "apparel",
   "jewellery",
   "leather-bags",
+  "art-craft",
 ] as const;
 
 const LIVE_SET = new Set<string>(LIVE_CATEGORY_SLUGS);
