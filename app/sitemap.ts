@@ -6,6 +6,7 @@ import { MIN_REGION_PRODUCTS } from "@/lib/crafts/regions";
 import { db } from "@/lib/db/client";
 import { categories, collections, products, sellerStories, sellers } from "@/lib/db/schema";
 import { GUIDES } from "@/lib/guides/registry";
+import { HELP_ARTICLES, HELP_CORPUS_REVIEWED } from "@/lib/help/articles";
 import { DESTINATION_GUIDES } from "@/lib/seo/destinations";
 import { siteInfo } from "@/lib/site-info";
 
@@ -168,6 +169,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
+  // Help articles — 20 URLs whose H1 is a buyer's actual question and whose
+  // first paragraph is the answer. Only the /help index was listed, so the
+  // answers themselves were undiscoverable.
+  const helpEntries: MetadataRoute.Sitemap = HELP_ARTICLES.map((a) => ({
+    url: `${base}/help/${a.slug}`,
+    lastModified: new Date(HELP_CORPUS_REVIEWED),
+    changeFrequency: "monthly" as const,
+    priority: 0.5,
+  }));
+
   // Only list region pages that clear the thin-content threshold — the rest
   // noindex themselves, so keep them out of the sitemap until they fill up.
   const regionEntries: MetadataRoute.Sitemap = regionRows
@@ -187,6 +198,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...productEntries,
     ...sellerEntries,
     ...guideEntries,
+    ...helpEntries,
     ...regionEntries,
   ];
 }

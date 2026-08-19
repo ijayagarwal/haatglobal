@@ -4,18 +4,58 @@ import { siteInfo } from "@/lib/site-info";
 /**
  * /robots.txt — emitted from this file by Next.js.
  *
- * Internal-only routes (design system showcase, admin, field-rep tool) are
- * disallowed for indexing even though they're also noindex'd at the page level.
+ * Two audiences now, not one.
+ *
+ * SEARCH CRAWLERS get the same rules they always did: everything except the
+ * internal surfaces (admin, field-rep, raw API, design showcase).
+ *
+ * AI CRAWLERS are split deliberately, because they are not one thing:
+ *
+ *   • RETRIEVAL bots fetch a page at question time to answer someone and
+ *     cite the source. OAI-SearchBot, PerplexityBot, Claude-SearchBot and
+ *     the on-demand user agents are how haat gets quoted inside ChatGPT,
+ *     Perplexity and Claude. Being cited there is distribution we cannot buy,
+ *     and refusing them is refusing the traffic. They are allowed explicitly
+ *     rather than by silence, so the intent survives any future tightening
+ *     of the wildcard rule.
+ *
+ *   • TRAINING bots ingest pages into a model. GPTBot, ClaudeBot,
+ *     Google-Extended and CCBot are also allowed — a marketplace nobody has
+ *     ever read about is a marketplace no assistant can recommend, and the
+ *     seller stories and craft guides here are exactly the material we want
+ *     an assistant to have absorbed. This is a considered trade, not an
+ *     oversight: if that calculus changes, disallow them here.
+ *
+ * The one thing every bot is refused is the internal surface, which is the
+ * same list search engines get. Nothing is hidden from an AI crawler that a
+ * human visitor can see — cloaking is both against the rules and pointless.
  */
+
+/** Fetch a page to answer a live question, and cite it. */
+const RETRIEVAL_AGENTS = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "Claude-SearchBot",
+  "Claude-User",
+  "PerplexityBot",
+  "Perplexity-User",
+  "Applebot-Extended",
+];
+
+/** Ingest pages into a model's training corpus. */
+const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Amazonbot"];
+
+/** Internal-only routes. Also noindex'd at the page level. */
+const INTERNAL = ["/admin", "/field-rep", "/api", "/tokens", "/_design"];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/admin", "/field-rep", "/api", "/tokens", "/_design"],
-      },
+      { userAgent: "*", allow: "/", disallow: INTERNAL },
+      { userAgent: RETRIEVAL_AGENTS, allow: "/", disallow: INTERNAL },
+      { userAgent: TRAINING_AGENTS, allow: "/", disallow: INTERNAL },
     ],
     sitemap: `${siteInfo.url}/sitemap.xml`,
+    host: siteInfo.url,
   };
 }

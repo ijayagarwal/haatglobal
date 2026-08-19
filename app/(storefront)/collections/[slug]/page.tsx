@@ -13,7 +13,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
-import { itemListJsonLd } from "@/lib/seo/json-ld";
+import { breadcrumbJsonLd, itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -202,6 +202,13 @@ export default async function CollectionPage({ params }: { params: Params }) {
     primaryPhoto: photoByProduct.get(r.id) ?? null,
   }));
 
+  // Breadcrumbs are still a live rich result, and the trail is what places
+  // this collection inside the site rather than leaving it a stray URL.
+  const breadcrumbLd = breadcrumbJsonLd([
+    { name: "Home", url: siteInfo.url },
+    { name: "Collections", url: `${siteInfo.url}/collections` },
+    { name: col.nameEn, url: `${siteInfo.url}/collections/${col.slug}` },
+  ]);
   const itemListLd = itemListJsonLd(
     items
       .filter((i) => i.slug)
@@ -219,6 +226,13 @@ export default async function CollectionPage({ params }: { params: Params }) {
 
   return (
     <article>
+      {breadcrumbLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload from typed input via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        />
+      )}
       {itemListLd && (
         <script
           type="application/ld+json"

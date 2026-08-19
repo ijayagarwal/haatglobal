@@ -13,6 +13,7 @@ import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { isStoryFresh } from "@/lib/seller/story-freshness";
+import { breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { storyPublicUrl } from "@/lib/storage/story";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
@@ -100,8 +101,40 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
       ?.map((code) => SELLER_LANGUAGES.find((l) => l.value === code)?.label ?? code)
       .filter(Boolean) ?? [];
 
+  // The story pages were the one editorial surface emitting no structured
+  // data at all — the pages carrying the provenance claim an assistant most
+  // needs to verify.
+  const canonical = `${siteInfo.url}/sellers/${story.slug}`;
+  const profileLd = profilePageJsonLd({
+    name: displayName,
+    url: canonical,
+    description: story.bio,
+    image: hero ?? null,
+    craft: story.craft,
+    city: seller.city,
+    state: seller.state,
+    dateModified: story.storyUpdatedAt?.toISOString() ?? null,
+  });
+  const breadcrumbLd = breadcrumbJsonLd([
+    { name: "Home", url: siteInfo.url },
+    { name: "Artisan stories", url: `${siteInfo.url}/stories` },
+    { name: displayName, url: canonical },
+  ]);
+
   return (
     <article>
+      <script
+        type="application/ld+json"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: typed payload via lib/seo/json-ld
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(profileLd) }}
+      />
+      {breadcrumbLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: typed payload via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        />
+      )}
       {/* Hero */}
       <section
         className="relative flex min-h-[60vh] items-end overflow-hidden"

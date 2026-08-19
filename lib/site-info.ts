@@ -39,6 +39,10 @@ export const siteInfo = {
     role: "Founder",
   },
 
+  // Emitted as Organization.foundingDate. Schema.org wants ISO 8601; a
+  // year-month is valid and is as precise as this needs to be.
+  foundingDate: "2026-01",
+
   // Used on /legal pages — the "last updated" stamp visible to readers and
   // also the date shown in the draft banner. Bump when copy changes.
   legalDraftedOn: "2026-05-29",

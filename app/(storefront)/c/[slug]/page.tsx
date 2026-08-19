@@ -19,7 +19,7 @@ import { loadSubcategoriesFor } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
-import { itemListJsonLd } from "@/lib/seo/json-ld";
+import { breadcrumbJsonLd, itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { loadRecentlyViewedInCategory } from "@/lib/view-history/read";
@@ -265,6 +265,13 @@ export default async function CategoryPage({
   // ItemList structured data — the products on this page as an ordered list,
   // so search engines read the category as a product listing (and may show a
   // carousel rich result).
+  // Breadcrumbs are a live rich result and the taxonomy path is what lets a
+  // retrieval engine place this category inside the catalogue.
+  const breadcrumbLd = breadcrumbJsonLd([
+    { name: "Home", url: siteInfo.url },
+    { name: "Categories", url: `${siteInfo.url}/c` },
+    { name: cat.nameEn, url: `${siteInfo.url}/c/${cat.slug}` },
+  ]);
   const itemListLd = itemListJsonLd(
     gridItems
       .filter((g) => g.slug)
@@ -273,6 +280,13 @@ export default async function CategoryPage({
 
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
+      {breadcrumbLd && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: typed payload via lib/seo/json-ld
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        />
+      )}
       {itemListLd && (
         <script
           type="application/ld+json"

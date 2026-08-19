@@ -12,6 +12,7 @@ import {
   itemListJsonLd,
   organizationJsonLd,
   productJsonLd,
+  profilePageJsonLd,
   websiteJsonLd,
 } from "@/lib/seo/json-ld";
 
@@ -109,7 +110,9 @@ describe("productJsonLd", () => {
 describe("organizationJsonLd", () => {
   it("publishes the brand identity", () => {
     const out = organizationJsonLd();
-    expect(out["@type"]).toBe("Organization");
+    // OnlineStore, not Organization/LocalBusiness — it is a subtype of
+    // Organization that says "sells online" without asserting a shopfront.
+    expect(out["@type"]).toBe("OnlineStore");
     expect(out.name).toBe("haat");
     expect(out.legalName).toBeTruthy();
     expect(out.url).toMatch(/^https?:\/\//);
@@ -133,6 +136,99 @@ describe("organizationJsonLd", () => {
     const address = out.address as Record<string, unknown>;
     expect(address["@type"]).toBe("PostalAddress");
     expect(address.addressCountry).toBe("IN");
+  });
+});
+
+describe("organizationJsonLd — entity disambiguation", () => {
+  // "haat" is a common Hindi/Bengali noun for a village market. Without these
+  // fields a retrieval engine cannot tell the brand from the noun, which is
+  // the difference between being cited and being ignored.
+  it("distinguishes the brand from the common noun", () => {
+    const out = organizationJsonLd();
+    expect(out.alternateName).toBeTruthy();
+    const disambiguation = String(out.disambiguatingDescription ?? "");
+    expect(disambiguation.length).toBeGreaterThan(40);
+    expect(disambiguation).toMatch(/export/i);
+  });
+
+  it("claims only the delivery area the platform actually enforces", () => {
+    const out = organizationJsonLd();
+    const area = out.areaServed as Record<string, unknown>;
+    // No code path blocks an Indian delivery address, so schema must not
+    // assert one. The export framing is prose, not a delivery exclusion.
+    expect(String(area.name)).toBe("Worldwide");
+  });
+
+  it("carries a stable @id other payloads can reference", () => {
+    expect(String(organizationJsonLd()["@id"])).toMatch(/#organization$/);
+  });
+
+  it("names the founder and founding date", () => {
+    const out = organizationJsonLd();
+    const founder = out.founder as Record<string, unknown>;
+    expect(founder["@type"]).toBe("Person");
+    expect(founder.name).toBeTruthy();
+    expect(String(out.foundingDate)).toMatch(/^\d{4}(-\d{2})?/);
+  });
+
+  it("declares topical authority via knowsAbout", () => {
+    const topics = organizationJsonLd().knowsAbout as string[];
+    expect(Array.isArray(topics)).toBe(true);
+    expect(topics.length).toBeGreaterThan(2);
+  });
+});
+
+describe("profilePageJsonLd", () => {
+  const full = {
+    name: "Ramesh Chhipa",
+    url: "https://haatglobal.com/sellers/ramesh-chhipa",
+    description: "Third-generation block printer working in natural dyes.",
+    image: "https://cdn.example.com/workshop.jpg",
+    craft: "Block printing",
+    city: "Bagru",
+    state: "Rajasthan",
+    dateModified: "2026-07-01T00:00:00.000Z",
+  };
+
+  it("wraps a Person, never a LocalBusiness", () => {
+    const out = profilePageJsonLd(full);
+    expect(out["@type"]).toBe("ProfilePage");
+    const person = out.mainEntity as Record<string, unknown>;
+    // A workshop is not a shop the public can visit. Asserting LocalBusiness
+    // here would be a false claim about a physical retail address.
+    expect(person["@type"]).toBe("Person");
+    expect(person.name).toBe("Ramesh Chhipa");
+  });
+
+  it("maps craft to an Occupation and location to an Indian address", () => {
+    const person = profilePageJsonLd(full).mainEntity as Record<string, unknown>;
+    const occupation = person.hasOccupation as Record<string, unknown>;
+    expect(occupation["@type"]).toBe("Occupation");
+    expect(occupation.name).toBe("Block printing");
+    const place = person.homeLocation as Record<string, unknown>;
+    const address = place.address as Record<string, unknown>;
+    expect(address.addressLocality).toBe("Bagru");
+    expect(address.addressCountry).toBe("IN");
+  });
+
+  it("omits every field the seller never filled in", () => {
+    // Padding absent seller data with plausible defaults is fabricated
+    // structured data — the fastest way to get all of it discounted.
+    const out = profilePageJsonLd({ name: "Anon", url: "https://haatglobal.com/sellers/anon" });
+    const person = out.mainEntity as Record<string, unknown>;
+    expect(person).not.toHaveProperty("description");
+    expect(person).not.toHaveProperty("image");
+    expect(person).not.toHaveProperty("hasOccupation");
+    expect(person).not.toHaveProperty("homeLocation");
+    expect(out).not.toHaveProperty("dateModified");
+  });
+
+  it("builds a location block from a state alone", () => {
+    const person = profilePageJsonLd({ ...full, city: null }).mainEntity as Record<string, unknown>;
+    const place = person.homeLocation as Record<string, unknown>;
+    const address = place.address as Record<string, unknown>;
+    expect(address).not.toHaveProperty("addressLocality");
+    expect(address.addressRegion).toBe("Rajasthan");
   });
 });
 
