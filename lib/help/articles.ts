@@ -13,6 +13,19 @@
  * Build Spec §17.2's editorial restraint applies here too.
  */
 
+/**
+ * When this corpus was last reviewed end-to-end, ISO yyyy-mm-dd.
+ *
+ * Corpus-level rather than per-article because that is the truth: these are
+ * maintained as one set and re-read together. It feeds Article.dateModified
+ * so a retrieval engine can judge how current an answer is — an undated page
+ * is one a cautious model will decline to quote on anything time-sensitive,
+ * and duty and shipping answers are exactly that.
+ *
+ * Bump this whenever you edit any article below.
+ */
+export const HELP_CORPUS_REVIEWED = "2026-08-19";
+
 export type HelpCategory = "buying" | "selling" | "payments" | "shipping" | "returns" | "b2b";
 
 export const HELP_CATEGORIES: Array<{ key: HelpCategory; label: string }> = [
@@ -197,10 +210,12 @@ For high-value B2B orders the same escrow flow applies up to $10K; above that, b
     category: "payments",
     tags: ["customs", "duties", "ddp"],
     summary:
-      "No. Every haat price includes duties and taxes. The carrier delivers without asking you for money.",
-    body: `Every haat checkout uses DDP (Delivered Duty Paid). The price you saw at checkout is the final total. Import duties, GST/VAT, and customs handling are pre-paid by haat from your purchase.
+      "Usually not. For supported destinations duties are included in your checkout total; where they can't be, checkout tells you before you pay.",
+    body: `For supported destinations haat ships DDP (Delivered Duty Paid): import duties, GST/VAT and customs handling are collected inside your checkout total and pre-paid on your behalf. The carrier delivers with nothing left to pay, and your order summary says so before you pay.
 
-If a carrier ever asks you for money on delivery, refuse the package and write to support — that's never legitimate on a haat order. We'll investigate immediately.`,
+Not every route can be shipped duty-paid. Where a bundle in your basket can't be, checkout says "duties may apply at delivery" on that bundle instead of the duties-included note — so you know which of the two applies before you commit, never afterwards.
+
+So: if your checkout said duties were included and a carrier still asks you for money, don't pay it. Write to support and we'll deal with the carrier. If your checkout flagged that duties may apply at delivery, a customs charge is legitimate and paying it releases your parcel.`,
   },
   // ---- Shipping ----
   {
