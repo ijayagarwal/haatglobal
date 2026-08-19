@@ -71,6 +71,9 @@ export function HeroSlideForm() {
             // correct a wrong Type choice instead of saving a video as an
             // image (which would render a broken <img> on the homepage).
             onKindDetected={setKind}
+            // Intrinsic size lets "show the whole image" size the frame to
+            // the artwork instead of cropping the artwork into a frame.
+            dimensionFields={{ width: "mediaWidth", height: "mediaHeight" }}
           />
         </div>
 
@@ -106,7 +109,20 @@ export function HeroSlideForm() {
             <option value="contain">Show the whole image (no cropping)</option>
           </select>
           <span className="text-caption text-stone mt-1 block">
-            Pick "show the whole image" for artwork, posters, or anything with text in it.
+            Pick "show the whole image" for artwork, posters, or anything with text in it — the
+            banner then sets its own height so nothing is cropped at any width.
+          </span>
+        </label>
+
+        <label className="text-body-sm text-ink flex cursor-pointer items-start gap-2.5 sm:col-span-2">
+          <input type="checkbox" name="showOverlay" defaultChecked className="accent-ink mt-1" />
+          <span>
+            Print the headline over the image
+            <span className="text-body-sm text-stone block">
+              Turn this OFF for a designed banner that already has its wording built in — otherwise
+              the same words appear twice. The headline is still used for the slide's accessible
+              name.
+            </span>
           </span>
         </label>
 

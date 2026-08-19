@@ -129,6 +129,12 @@ const heroSchema = z
     fit: z.enum(["cover", "contain"]).default("cover"),
     focalX: z.coerce.number().int().min(0).max(100).default(50),
     focalY: z.coerce.number().int().min(0).max(100).default(50),
+    /** Intrinsic size, measured in the browser. Blank when unknown (a pasted
+     *  link, or a measurement that failed) — the frame then falls back to the
+     *  fixed photographic box. */
+    mediaWidth: z.coerce.number().int().positive().max(20000).optional(),
+    mediaHeight: z.coerce.number().int().positive().max(20000).optional(),
+    showOverlay: z.boolean().default(true),
     startsAt: optionalDate,
     endsAt: optionalDate,
     position: z.coerce.number().int().min(0).max(999).default(0),
@@ -206,6 +212,11 @@ export async function createHeroSlide(
     fit: str("fit") || "cover",
     focalX: str("focalX") || "50",
     focalY: str("focalY") || "50",
+    // Empty string must become undefined, not 0 — z.coerce would turn "" into
+    // 0 and a zero dimension would produce an aspect-ratio of 0.
+    mediaWidth: str("mediaWidth") || undefined,
+    mediaHeight: str("mediaHeight") || undefined,
+    showOverlay: form.get("showOverlay") != null,
     startsAt: str("startsAt"),
     endsAt: str("endsAt"),
     position: str("position") || "0",
@@ -231,6 +242,9 @@ export async function createHeroSlide(
       fit: d.fit,
       focalX: d.focalX,
       focalY: d.focalY,
+      mediaWidth: d.mediaWidth ?? null,
+      mediaHeight: d.mediaHeight ?? null,
+      showOverlay: d.showOverlay,
       startsAt: d.startsAt ?? null,
       endsAt: d.endsAt ?? null,
       position: d.position,

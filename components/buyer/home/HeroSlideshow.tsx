@@ -31,16 +31,35 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
-/**
- * The hero is full-bleed, so the browser always needs the widest source —
- * but the rendered box is much shorter on a phone, hence the responsive
- * heights below rather than one fixed aspect ratio. A 16:9 crop that suits a
- * desktop banner leaves a phone showing a letterboxed sliver; taller boxes
- * on small screens keep the subject in frame.
- */
 const HERO_SIZES = "100vw";
-const FRAME =
+
+/**
+ * Two framing strategies, because a hero has two jobs.
+ *
+ * COVER — a photographic hero, where the FRAME is fixed and the photo fills
+ * it. The breakpoint heights give a tall panel on a phone and a wide band on
+ * a desktop; the focal point steers what survives the crop.
+ *
+ * CONTAIN — a DESIGNED banner, where the ARTWORK is fixed and the frame must
+ * follow it. Forcing such a banner into the cover box is what produced the
+ * reported bug: a 2.4:1 banner in a 390x440 phone box scales to 1056px wide,
+ * so only 37% of its width shows and 31% is cut from each side — enough to
+ * slice "National" down to "onal". Given the asset's intrinsic size we set
+ * the frame's aspect-ratio to the artwork instead, so the whole thing is
+ * visible at every width with neither crop nor letterbox. Short on a phone,
+ * which is exactly how a designed banner should behave.
+ *
+ * svh (not vh) keeps mobile browser chrome from pushing the hero out of view.
+ */
+const COVER_FRAME =
   "relative min-h-[440px] sm:min-h-[520px] md:min-h-[600px] lg:min-h-[660px] max-h-[86svh]";
+/** Floors a very wide banner so it can't become an unreadable strip. */
+const CONTAIN_FRAME = "relative w-full min-h-[180px] max-h-[86svh]";
+
+/** True when the slide is framed to its own artwork rather than to the box. */
+function usesNaturalFrame(slide: HeroSlideView | undefined): boolean {
+  return Boolean(slide && slide.fit === "contain" && slide.mediaWidth && slide.mediaHeight);
+}
 
 export type HeroSlideView = {
   id: string;
@@ -60,6 +79,9 @@ export type HeroSlideView = {
   fit: "cover" | "contain";
   focalX: number;
   focalY: number;
+  mediaWidth: number | null;
+  mediaHeight: number | null;
+  showOverlay: boolean;
 };
 
 /**
@@ -224,6 +246,15 @@ export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
 
   const current = slides[index];
 
+  // The frame follows the artwork only when the admin asked to see all of
+  // it AND we know its intrinsic size. Everything else keeps the fixed
+  // photographic box.
+  const naturalFrame = usesNaturalFrame(current);
+  const frameClass = naturalFrame ? CONTAIN_FRAME : COVER_FRAME;
+  const frameStyle = naturalFrame
+    ? { aspectRatio: `${current.mediaWidth} / ${current.mediaHeight}` }
+    : undefined;
+
   // Timer drives image slides; a video advances on its own `ended` event so
   // the clip is never truncated.
   useEffect(() => {
@@ -274,7 +305,7 @@ export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
     >
-      <div className={`${FRAME} isolate overflow-hidden`}>
+      <div className={`${frameClass} isolate overflow-hidden`} style={frameStyle}>
         {slides.map((slide, i) => {
           const active = i === index;
           return (
@@ -300,11 +331,15 @@ export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
               />
               {/* Ink scrim — the type sits on photography we don't control,
                   so contrast can't be left to whatever the image happens to
-                  be. Heavier at the bottom where the copy lives. */}
-              <div
-                aria-hidden
-                className="absolute inset-0 bg-gradient-to-t from-ink/75 via-ink/35 to-ink/10"
-              />
+                  be. Heavier at the bottom where the copy lives. Skipped when
+                  the slide has no overlay: darkening finished artwork that
+                  carries its own wording buys nothing and costs contrast. */}
+              {slide.showOverlay && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 bg-gradient-to-t from-ink/75 via-ink/35 to-ink/10"
+                />
+              )}
             </div>
           );
         })}
@@ -321,30 +356,33 @@ export function HeroSlideshow({ slides }: { slides: HeroSlideView[] }) {
         )}
 
         <div
-          className={`${FRAME} pointer-events-none z-20 mx-auto flex max-w-[1280px] flex-col justify-end px-6 pb-14 md:px-8 md:pb-20`}
+          className={`${frameClass} pointer-events-none z-20 mx-auto flex max-w-[1280px] flex-col justify-end px-6 pb-14 md:px-8 md:pb-20`}
+          style={frameStyle}
         >
-          <div className="pointer-events-auto max-w-2xl">
-            {current.kicker && (
-              <p className="text-label text-paper/80 mb-3 uppercase tracking-[2px]">
-                {current.kicker}
-              </p>
-            )}
-            <h1 className="font-serif text-paper text-h2 sm:text-h1 md:text-display leading-[1.05] tracking-[-1px]">
-              {current.headline}
-            </h1>
-            {current.subhead && (
-              <p className="text-paper/85 mt-4 max-w-xl font-serif text-[16px] italic leading-snug sm:text-[17px] md:text-[20px]">
-                {current.subhead}
-              </p>
-            )}
-            {current.ctaHref && current.ctaLabel && (
-              <div className="mt-6 md:mt-8">
-                <Button asChild size="lg">
-                  <Link href={current.ctaHref}>{current.ctaLabel}</Link>
-                </Button>
-              </div>
-            )}
-          </div>
+          {current.showOverlay && (
+            <div className="pointer-events-auto max-w-2xl">
+              {current.kicker && (
+                <p className="text-label text-paper/80 mb-3 uppercase tracking-[2px]">
+                  {current.kicker}
+                </p>
+              )}
+              <h1 className="font-serif text-paper text-h2 sm:text-h1 md:text-display leading-[1.05] tracking-[-1px]">
+                {current.headline}
+              </h1>
+              {current.subhead && (
+                <p className="text-paper/85 mt-4 max-w-xl font-serif text-[16px] italic leading-snug sm:text-[17px] md:text-[20px]">
+                  {current.subhead}
+                </p>
+              )}
+              {current.ctaHref && current.ctaLabel && (
+                <div className="mt-6 md:mt-8">
+                  <Button asChild size="lg">
+                    <Link href={current.ctaHref}>{current.ctaLabel}</Link>
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
           {(count > 1 || audioAvailable) && (
             <div className="pointer-events-auto mt-7 flex flex-wrap items-center gap-3">

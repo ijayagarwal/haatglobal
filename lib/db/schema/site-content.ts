@@ -85,6 +85,23 @@ export const heroSlides = pgTable(
      */
     focalX: integer("focal_x").notNull().default(50),
     focalY: integer("focal_y").notNull().default(50),
+
+    /**
+     * Intrinsic pixel size of the asset, read in the browser at upload.
+     * Without it the frame cannot know the image is a 2.4:1 banner, so it
+     * imposes its own portrait box on a phone and crops two thirds of the
+     * width away. With it, a "show the whole image" slide can size the frame
+     * to the artwork instead of the other way round.
+     */
+    mediaWidth: integer("media_width"),
+    mediaHeight: integer("media_height"),
+
+    /**
+     * Paint the kicker/headline/subhead/CTA over the media. Off for artwork
+     * that already carries its own wording — a designed banner plus our
+     * overlay prints the same words twice.
+     */
+    showOverlay: boolean("show_overlay").notNull().default(true),
     /** First frame for a video — shown while it loads, and to anyone on a
      *  connection or setting where the video never plays. */
     posterUrl: text("poster_url"),

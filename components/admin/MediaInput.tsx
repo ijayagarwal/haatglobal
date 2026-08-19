@@ -29,6 +29,7 @@ export function MediaInput({
   required = false,
   error,
   onKindDetected,
+  dimensionFields,
 }: {
   /** Form field name — receives the final URL either way. */
   name: string;
@@ -41,6 +42,12 @@ export function MediaInput({
   error?: string;
   /** Fires when an upload reveals whether the file was an image or a video. */
   onKindDetected?: (kind: "image" | "video") => void;
+  /**
+   * When set, the intrinsic pixel size of a picked image is submitted under
+   * these field names. The hero needs it to size its frame to the artwork
+   * instead of cropping the artwork to fit a frame.
+   */
+  dimensionFields?: { width: string; height: string };
 }) {
   const fieldId = useId();
   const [mode, setMode] = useState<"upload" | "link">("upload");
@@ -48,6 +55,7 @@ export function MediaInput({
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadedName, setUploadedName] = useState<string | null>(null);
+  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function handleFile(file: File | undefined) {
@@ -85,6 +93,9 @@ export function MediaInput({
       setValue(ticket.publicUrl);
       setUploadedName(file.name);
       onKindDetected?.(ticket.kind);
+      // Measured from the local File, not the uploaded URL — no second
+      // network round-trip, and it works before the CDN has the object.
+      setDims(ticket.kind === "image" ? await readImageSize(file) : null);
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
@@ -98,6 +109,7 @@ export function MediaInput({
     setValue("");
     setUploadedName(null);
     setUploadError(null);
+    setDims(null);
   }
 
   return (
@@ -121,8 +133,14 @@ export function MediaInput({
         </fieldset>
       </div>
 
-      {/* The only thing the form actually submits. */}
+      {/* The only things the form actually submits. */}
       <input type="hidden" name={name} value={value} />
+      {dimensionFields && (
+        <>
+          <input type="hidden" name={dimensionFields.width} value={dims?.w ?? ""} />
+          <input type="hidden" name={dimensionFields.height} value={dims?.h ?? ""} />
+        </>
+      )}
 
       {mode === "upload" ? (
         <div>
@@ -213,4 +231,27 @@ function ModeTab({
       {children}
     </button>
   );
+}
+
+/**
+ * Intrinsic size of a picked image file.
+ *
+ * Resolves null rather than rejecting: a missing measurement only costs the
+ * natural-frame optimisation, and must never block an upload that otherwise
+ * succeeded.
+ */
+function readImageSize(file: File): Promise<{ w: number; h: number } | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      resolve(null);
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  });
 }

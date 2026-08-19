@@ -393,6 +393,13 @@
       "when": 1787143223683,
       "tag": "0055_hero_fit_and_focal",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1787159256399,
+      "tag": "0056_hero_natural_size_and_overlay",
+      "breakpoints": true
     }
   ]
 }

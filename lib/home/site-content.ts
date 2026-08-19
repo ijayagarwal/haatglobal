@@ -35,6 +35,9 @@ export async function loadHeroSlides(): Promise<HeroSlideView[]> {
       fit: heroSlides.fit,
       focalX: heroSlides.focalX,
       focalY: heroSlides.focalY,
+      mediaWidth: heroSlides.mediaWidth,
+      mediaHeight: heroSlides.mediaHeight,
+      showOverlay: heroSlides.showOverlay,
     })
     .from(heroSlides)
     .where(
