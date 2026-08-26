@@ -1,7 +1,28 @@
-"use server";
+import "server-only";
 
 /**
  * Referrals — invite attribution and reward issuance.
+ *
+ * SERVER-ONLY, NOT SERVER ACTIONS. This module used to carry "use server",
+ * which in Next.js publishes every exported async function as a callable HTTP
+ * endpoint. Three of the four take an identity as their first argument, so
+ * that directive handed the internet:
+ *
+ *   rewardReferralForOrder({ refereeUserId: <mine>, orderId: <anyone's> })
+ *     → mint myself a discount code off a stranger's order
+ *   attachReferral(<victim's id>, <my code>)
+ *     → bind any account to my referral
+ *   ensureReferralCode(<anyone's id>)
+ *     → read or mint any user's invite code
+ *
+ * Nothing ever called these from a browser — every caller is a Server
+ * Component, lib/auth/session.ts, or lib/orders/create.ts — so the directive
+ * bought nothing and cost that. "server-only" is what was meant: these run on
+ * the server and are unreachable from a client bundle, without also being
+ * exposed as endpoints.
+ *
+ * The rule this encodes: "use server" is for functions a browser is meant to
+ * call. A helper that takes a user id it does not verify must never carry it.
  *
  * The loop:
  *   1. A buyer opens /account/referrals; `ensureReferralCode` mints their

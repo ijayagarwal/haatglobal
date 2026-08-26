@@ -1,58 +1,102 @@
 -- =============================================================================
--- haat — Row Level Security policy DRAFT (NOT YET APPLIED)
+-- haat — Row Level Security
 -- =============================================================================
--- Status: draft. Applied + refined in the security-hardening pass (P4.C081)
--- and when direct browser→Supabase reads land (e.g. Realtime notifications,
--- P5.C090).
+-- Apply with:  npm run db:rls:apply
+-- Audit with:  npm run db:rls
 --
--- Architecture note: our app accesses data server-side via Drizzle over the
--- direct Postgres connection (postgres role), which BYPASSES RLS. RLS is a
--- defense-in-depth layer for any access made with the anon/authenticated keys
--- from the browser (Supabase JS client). Today that's auth only — no direct
--- table reads — so these policies are forward-looking, default-deny.
+-- This file is REFERENCE AND POLICY. The ALTER ... ENABLE ROW LEVEL SECURITY
+-- statements are not listed here one table at a time on purpose: scripts/rls.mjs
+-- reads the live table list and enables RLS on everything it finds in `public`,
+-- so a table added next month is covered without anyone remembering to edit a
+-- list. A hand-maintained list is exactly the artefact that goes stale.
 --
--- Apply manually (psql / Supabase SQL editor) when ready; kept out of the
--- Drizzle migration journal so drizzle-kit never diffs/drops them.
+-- Kept out of the Drizzle migration journal so drizzle-kit never diffs or drops
+-- policies it did not create.
+--
+--
+-- WHY RLS IS ON, GIVEN THE APP BYPASSES IT
+-- -----------------------------------------------------------------------------
+-- The application reads and writes through Drizzle over a direct Postgres
+-- connection as the `postgres` role, which has BYPASSRLS. Every server query
+-- ignores every policy below. Enabling RLS therefore changes nothing about how
+-- haat behaves — which is precisely why it is safe to turn on everywhere.
+--
+-- What it closes is the other door. Supabase exposes the `public` schema over
+-- PostgREST and, by default, grants `anon` and `authenticated` on tables
+-- created in it. NEXT_PUBLIC_SUPABASE_ANON_KEY ships inside the client bundle
+-- by design, so it is public knowledge. Without RLS, that combination means
+-- any visitor can read any table directly:
+--
+--     GET https://<project>.supabase.co/rest/v1/bank_accounts
+--     apikey: <the key from the page source>
+--
+-- bank_accounts, users, orders, audit_logs — all of it. RLS with no policies
+-- is default-deny, which turns every one of those requests into an empty array.
+--
+--
+-- WHY THERE ARE NO POLICIES
+-- -----------------------------------------------------------------------------
+-- Nothing in this codebase reads a table from the browser. The Supabase JS
+-- client is used for authentication only (lib/auth/supabase-client.ts), and
+-- there is not a single `.from(...)` call in any client component. So the
+-- correct posture today is: RLS enabled, zero policies, nothing reachable.
+--
+-- A policy that grants access nothing needs is not defence in depth. It is
+-- attack surface with a comment on it.
+--
+-- Add policies here when — and only when — a browser genuinely needs to read a
+-- table directly (Realtime notifications is the likely first case). Templates
+-- for that day are below, deliberately inert.
+--
+--
+-- FORCE ROW LEVEL SECURITY IS NEVER USED
+-- -----------------------------------------------------------------------------
+-- FORCE applies policies to the table owner as well, and the table owner is the
+-- role the application connects as. Forcing it would take haat offline in the
+-- most confusing way available: every query returning zero rows, no error
+-- raised, no log line. `npm run db:rls` reports it as a warning if it ever
+-- appears.
+--
+--
+-- WHEN BROWSER READS ARRIVE — TEMPLATES (inert)
+-- -----------------------------------------------------------------------------
+-- Two things are needed, not one. RLS decides which ROWS a role may see;
+-- GRANT decides whether the role may touch the TABLE at all. A policy without
+-- a matching grant still denies, and debugging that combination is
+-- unpleasant. If `npm run db:rls:apply --revoke` was used, restore the grant
+-- alongside the policy.
+--
+-- -- Own profile row.
+-- grant select on public.users to authenticated;
+-- create policy "users_select_own" on public.users
+--   for select to authenticated using ((select auth.uid()) = id);
+--
+-- -- Own seller profile.
+-- grant select on public.sellers to authenticated;
+-- create policy "sellers_select_own" on public.sellers
+--   for select to authenticated using ((select auth.uid()) = user_id);
+--
+-- -- Own notifications, for a Realtime subscription.
+-- grant select on public.notifications to authenticated;
+-- create policy "notifications_select_own" on public.notifications
+--   for select to authenticated using ((select auth.uid()) = user_id);
+--
+-- Note the `(select auth.uid())` form rather than a bare `auth.uid()`. The
+-- subquery is evaluated once per statement instead of once per row, which is
+-- the difference between a policy that scales and one that does not.
+--
+--
+-- NEVER GRANT THESE TO anon OR authenticated
+-- -----------------------------------------------------------------------------
+--   bank_accounts   account numbers, encrypted at rest but still PII
+--   audit_logs      who did what; readable only by the service role
+--   payouts         seller earnings
+--   tax_ledger      financial records
+--   users           email, phone, name for every account on the platform
+--   escrow_holds    money in flight
+--   buyer_payment_methods
+--   founding_applications  contact details of every applicant
+--
+-- Admin and system reads of these go through the server, which bypasses RLS.
+-- There is no case where a browser should reach them directly.
 -- =============================================================================
-
--- Enable RLS (default-deny once enabled — no policy = no access for anon/auth)
-alter table public.users          enable row level security;
-alter table public.sellers        enable row level security;
-alter table public.bank_accounts  enable row level security;
-alter table public.audit_logs     enable row level security;
-
--- ---------------------------------------------------------------------------
--- users — a user may read/update only their own row
--- ---------------------------------------------------------------------------
-create policy "users_select_own" on public.users
-  for select using (auth.uid() = id);
-
-create policy "users_update_own" on public.users
-  for update using (auth.uid() = id) with check (auth.uid() = id);
-
--- ---------------------------------------------------------------------------
--- sellers — a seller may read/update only their own profile
--- ---------------------------------------------------------------------------
-create policy "sellers_select_own" on public.sellers
-  for select using (auth.uid() = user_id);
-
-create policy "sellers_update_own" on public.sellers
-  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
--- Public read of published seller stories (story pages are public). Restrict
--- to the columns needed via a VIEW in practice; full-table public select is a
--- placeholder to revisit.
--- create policy "sellers_public_story" on public.sellers
---   for select using (story_published = true);
-
--- ---------------------------------------------------------------------------
--- bank_accounts — owner only; NEVER publicly readable (PII)
--- ---------------------------------------------------------------------------
-create policy "bank_accounts_select_own" on public.bank_accounts
-  for select using (auth.uid() = user_id);
-
--- ---------------------------------------------------------------------------
--- audit_logs — no anon/authenticated access at all. Admin/system reads go
--- through the service role (which bypasses RLS). No policies = locked down.
--- ---------------------------------------------------------------------------
--- (intentionally no policies)

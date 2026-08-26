@@ -39,7 +39,9 @@
     "lighthouse": "lhci autorun",
     "prepare": "husky || true",
     "db:seed:recognition": "tsx scripts/seed-recognition.ts",
-    "db:seed:hero": "tsx scripts/seed-hero.ts"
+    "db:seed:hero": "tsx scripts/seed-hero.ts",
+    "db:rls": "node scripts/rls.mjs check",
+    "db:rls:apply": "node scripts/rls.mjs apply"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

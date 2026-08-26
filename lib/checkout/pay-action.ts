@@ -21,10 +21,15 @@
  *
  * Authentication: not required. Anonymous buyers can pay (escrow holds
  * to email + order_number until they sign in). Login-cart-merge already
- * tracked at P3.C041 BACKLOG.
+ * tracked at P3.C041 BACKLOG. The signed-in profile is read only to resolve
+ * per-user discount eligibility, never to gate the call.
+ *
+ * The buyer never states the price. See lib/checkout/authoritative-total.ts.
  */
 
 import { z } from "zod";
+import { getProfile } from "@/lib/auth/session";
+import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
 import { cardSchema } from "@/lib/checkout/card-schema";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
@@ -33,8 +38,26 @@ import { captureException } from "@/lib/observability/capture";
 
 const inputSchema = z.object({
   checkout: checkoutSchema,
-  amountMinor: z.number().int().min(1).max(1_000_000_000),
   currency: z.enum(SUPPORTED_CURRENCIES),
+  /**
+   * What is in the cart — NOT what it costs. The amount used to arrive here
+   * as `amountMinor` straight from the browser and was charged as given,
+   * while createOrder separately recomputed the real total and recorded that.
+   * Nothing compared them, so a tampered client could pay one rupee for an
+   * order booked at full price. The server now derives the figure from these
+   * lines and ignores any price the client offers.
+   */
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        variantId: z.string().uuid().nullish(),
+        qty: z.number().int().min(1).max(999),
+      }),
+    )
+    .min(1, "There's nothing to pay for."),
+  /** The code only. Its worth is recomputed server-side. */
+  discountCode: z.string().trim().max(64).optional(),
   card: cardSchema.optional(),
   wallet: z.enum(["apple_pay", "google_pay", "paypal"]).optional(),
 });
@@ -61,13 +84,38 @@ export async function payCheckout(input: unknown): Promise<PayResult> {
       message: parsed.error.issues[0]?.message ?? "Some checkout details look off.",
     };
   }
-  const { amountMinor, currency, card, wallet } = parsed.data;
+  const { currency, card, wallet } = parsed.data;
 
   if (!card && !wallet) {
     return {
       ok: false,
       reason: "method_missing",
       message: "Pick a card or wallet before paying.",
+    };
+  }
+
+  // Price the cart on the server. This is the only figure that gets charged.
+  const profile = await getProfile();
+  const authoritative = await computeAuthoritativeTotal({
+    lines: parsed.data.lines.map((l) => ({
+      productId: l.productId,
+      variantId: l.variantId ?? undefined,
+      qty: l.qty,
+    })),
+    buyerCountry: parsed.data.checkout.shipTo.country,
+    buyerCurrency: currency,
+    discountCode: parsed.data.discountCode ?? null,
+    userId: profile?.id ?? null,
+  });
+  if (!authoritative.ok) {
+    return { ok: false, reason: "invalid_input", message: authoritative.message };
+  }
+  const amountMinor = authoritative.totalMinor;
+  if (amountMinor < 1) {
+    return {
+      ok: false,
+      reason: "invalid_input",
+      message: "This order comes to nothing payable. Check your basket.",
     };
   }
 

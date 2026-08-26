@@ -334,10 +334,17 @@ export function CheckoutView({
     setCardErrors({});
 
     startPay(async () => {
+      // No amount is sent. The server prices the cart from these lines and
+      // charges what it computes — see lib/checkout/authoritative-total.ts.
       const result = await payCheckout({
         checkout: checkoutResult.data,
-        amountMinor: view.totalMinor,
         currency: view.currency,
+        lines: items.map((i) => ({
+          productId: i.productId,
+          variantId: i.variantId,
+          qty: i.quantity,
+        })),
+        discountCode: discount?.code,
         card: cardResult.data,
       });
       if (!result.ok) {
