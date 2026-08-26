@@ -3,12 +3,14 @@ import Link from "next/link";
 import { StoryDetailsForm } from "@/components/seller/StoryDetailsForm";
 import { StoryPhotoUploader } from "@/components/seller/StoryPhotoUploader";
 import { StoryPublishToggle } from "@/components/seller/StoryPublishToggle";
+import { StoryVideoUploader } from "@/components/seller/StoryVideoUploader";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellers } from "@/lib/db/schema";
 import { getSellerByUserId } from "@/lib/seller/onboarding";
 import { ensureSellerStorySetup } from "@/lib/seller/story";
 import { storyPublicUrl } from "@/lib/storage/story";
+import { storyVideoPublicUrl } from "@/lib/storage/story-video";
 
 export const metadata = { title: "Your story" };
 
@@ -18,6 +20,7 @@ export const metadata = { title: "Your story" };
  * Three independent sections, each saved by its own Server Action:
  *   • Details (bio / craft / origin / languages)
  *   • Workshop photos
+ *   • Workshop videos
  *   • Publish toggle
  *
  * Publishing flips sellers.story_published; the public /sellers/{slug}
@@ -44,6 +47,12 @@ export default async function SellerStorySettingsPage() {
   const photos = (story.workshopPhotos ?? []).map((p) => ({
     path: p.path,
     publicUrl: storyPublicUrl(p.path),
+  }));
+
+  const videos = (story.workshopVideos ?? []).map((v) => ({
+    path: v.path,
+    publicUrl: storyVideoPublicUrl(v.path),
+    caption: v.caption,
   }));
 
   return (
@@ -77,6 +86,16 @@ export default async function SellerStorySettingsPage() {
           finished products.
         </p>
         <StoryPhotoUploader photos={photos} />
+      </section>
+
+      <section className="mb-12">
+        <h2 className="font-serif text-h3 mb-2">Workshop videos</h2>
+        <p className="text-body-sm text-stone mb-4">
+          A photograph can't show a craft being practised. A few seconds of the loom running, the
+          block coming down, the kiln opening — that's what tells a buyer half a world away that
+          this is real work by real hands.
+        </p>
+        <StoryVideoUploader videos={videos} />
       </section>
 
       <section>

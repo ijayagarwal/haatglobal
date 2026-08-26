@@ -7,6 +7,8 @@
  *   • saveStoryDetails   — bio / craft / origin_story / languages
  *   • addStoryPhoto      — one photo at a time into Supabase Storage
  *   • removeStoryPhoto   — drop a photo from storage + the jsonb list
+ *   • startStoryVideoUpload / attachStoryVideo / removeStoryVideo — videos,
+ *     which upload direct-to-storage rather than through the action
  *   • setStoryPublished  — flip sellers.story_published
  *
  * Every action calls ensureSellerStorySetup so a brand-new seller can
@@ -21,6 +23,11 @@ import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers } from "@/lib/db/schema";
 import { deleteStoryPhoto, uploadStoryPhoto } from "@/lib/storage/story";
+import {
+  createStoryVideoUploadTicket,
+  deleteStoryVideo,
+  isOwnStoryPath,
+} from "@/lib/storage/story-video";
 import { ensureSellerSetup } from "./onboarding";
 import { storyDetailsSchema } from "./schemas";
 import { ensureSellerStorySetup } from "./story";
@@ -35,6 +42,19 @@ export type StoryPhotoActionState = {
   ok: boolean;
   message?: string;
 };
+
+export type StoryVideoTicketState =
+  | { ok: true; signedUrl: string; path: string; publicUrl: string }
+  | { ok: false; message: string };
+
+/**
+ * How many workshop videos one story can carry.
+ *
+ * Multiple is the point — one clip of the loom, one of the dyeing, one of the
+ * finishing — but a story page that autoloads a dozen videos is unusable on
+ * the mobile connections most of these sellers' buyers are on.
+ */
+export const MAX_STORY_VIDEOS = 6;
 
 function fieldErrorsFrom(error: { issues: { path: PropertyKey[]; message: string }[] }) {
   const out: Record<string, string> = {};
@@ -192,4 +212,130 @@ export async function setStoryPublished(
       ? `Live at /sellers/${story.slug}.`
       : "Story unpublished. You can re-publish whenever you like.",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Workshop videos
+// ---------------------------------------------------------------------------
+
+/**
+ * Step 1 of 2 — mint a signed URL so the browser can PUT the file straight to
+ * storage. The bytes never pass through this action; a serverless request
+ * body caps out around 4.5 MB and a workshop clip is far past that.
+ */
+export async function startStoryVideoUpload(input: {
+  mediaType: string;
+  bytes: number;
+}): Promise<StoryVideoTicketState> {
+  const { seller, story } = await requireSellerAndStory();
+
+  const existing = story.workshopVideos ?? [];
+  if (existing.length >= MAX_STORY_VIDEOS) {
+    return {
+      ok: false,
+      message: `Up to ${MAX_STORY_VIDEOS} videos — remove one first.`,
+    };
+  }
+
+  try {
+    const ticket = await createStoryVideoUploadTicket({
+      sellerId: seller.id,
+      mediaType: String(input?.mediaType ?? ""),
+      bytes: Number(input?.bytes ?? 0),
+    });
+    return {
+      ok: true,
+      signedUrl: ticket.signedUrl,
+      path: ticket.path,
+      publicUrl: ticket.publicUrl,
+    };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't start the upload." };
+  }
+}
+
+/**
+ * Step 2 of 2 — record a video the browser has already uploaded.
+ *
+ * The path arrives from the client, so it is re-checked against this seller's
+ * prefix. Without that, a seller could post any path in the shared bucket and
+ * mount another seller's video on their own story page.
+ */
+export async function attachStoryVideo(
+  _prev: StoryPhotoActionState,
+  formData: FormData,
+): Promise<StoryPhotoActionState> {
+  const { seller, story } = await requireSellerAndStory();
+
+  const path = formData.get("path");
+  if (typeof path !== "string" || !path) {
+    return { ok: false, message: "Missing video reference." };
+  }
+  if (!isOwnStoryPath(path, seller.id)) {
+    return { ok: false, message: "That video doesn't belong to your workshop." };
+  }
+
+  const existing = story.workshopVideos ?? [];
+  if (existing.length >= MAX_STORY_VIDEOS) {
+    return { ok: false, message: `Up to ${MAX_STORY_VIDEOS} videos — remove one first.` };
+  }
+  if (existing.some((v) => v.path === path)) {
+    return { ok: true };
+  }
+
+  const captionRaw = formData.get("caption");
+  const caption = typeof captionRaw === "string" ? captionRaw.trim().slice(0, 160) : "";
+  const durationRaw = Number(formData.get("durationSec"));
+  const durationSec =
+    Number.isFinite(durationRaw) && durationRaw > 0 ? Math.round(durationRaw) : undefined;
+
+  const next = [
+    ...existing,
+    { path, ...(caption ? { caption } : {}), ...(durationSec ? { durationSec } : {}) },
+  ];
+  await db
+    .update(sellerStories)
+    .set({ workshopVideos: next, storyUpdatedAt: new Date() })
+    .where(eq(sellerStories.id, story.id));
+
+  revalidatePath("/seller/settings/story");
+  revalidatePath(`/sellers/${story.slug}`);
+  return { ok: true };
+}
+
+export async function removeStoryVideo(
+  _prev: StoryPhotoActionState,
+  formData: FormData,
+): Promise<StoryPhotoActionState> {
+  const { seller, story } = await requireSellerAndStory();
+  const path = formData.get("path");
+  if (typeof path !== "string" || !path) {
+    return { ok: false, message: "Missing video reference." };
+  }
+  if (!isOwnStoryPath(path, seller.id)) {
+    return { ok: false, message: "That video doesn't belong to your workshop." };
+  }
+
+  const existing = story.workshopVideos ?? [];
+  const next = existing.filter((v) => v.path !== path);
+  if (next.length === existing.length) {
+    return { ok: false, message: "Video not found — already removed?" };
+  }
+
+  // Best-effort, same as photos: never leave the row pointing at a file the
+  // seller has asked us to forget just because storage was briefly unhappy.
+  try {
+    await deleteStoryVideo(path);
+  } catch {
+    // Orphan cleanup is tracked in BACKLOG.
+  }
+
+  await db
+    .update(sellerStories)
+    .set({ workshopVideos: next, storyUpdatedAt: new Date() })
+    .where(eq(sellerStories.id, story.id));
+
+  revalidatePath("/seller/settings/story");
+  revalidatePath(`/sellers/${story.slug}`);
+  return { ok: true };
 }

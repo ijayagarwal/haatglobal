@@ -39,6 +39,33 @@ export const sellerStories = pgTable(
         Array<{ path: string; alt?: string; widthPx?: number; heightPx?: number }>
       >(),
 
+    /**
+     * Workshop videos — the loom running, hands at the block, the kiln
+     * opening. A still photograph cannot show a craft being practised, which
+     * is the thing an export buyer is actually trying to assess.
+     *
+     * Same jsonb-array shape as workshopPhotos and for the same reason: the
+     * count is small and reads are always the full list.
+     *
+     * Unlike photos, these do NOT travel through a Server Action. A workshop
+     * clip is tens of megabytes and a serverless request body caps out around
+     * 4.5 MB, so the browser PUTs the file straight to Supabase Storage with
+     * a signed URL and only the resulting path is submitted. See
+     * lib/storage/story-video.ts.
+     */
+    workshopVideos:
+      jsonb("workshop_videos").$type<
+        Array<{
+          /** Canonical "story/{sellerId}/{file}" path. */
+          path: string;
+          /** Optional still frame shown before playback. */
+          posterPath?: string;
+          /** Seller-written caption, also used as the accessible label. */
+          caption?: string;
+          durationSec?: number;
+        }>
+      >(),
+
     storyUpdatedAt: timestamp("story_updated_at", { withTimezone: true }).defaultNow().notNull(),
 
     /**

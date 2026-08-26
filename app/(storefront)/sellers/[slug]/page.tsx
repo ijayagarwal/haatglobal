@@ -17,6 +17,7 @@ import { isStoryFresh } from "@/lib/seller/story-freshness";
 import { breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { storyPublicUrl } from "@/lib/storage/story";
+import { storyVideoPublicUrl } from "@/lib/storage/story-video";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
@@ -86,6 +87,7 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
   const { story, seller, sellerName } = row;
   if (!seller.storyPublished) notFound();
 
+  const videos = story.workshopVideos ?? [];
   const photos = story.workshopPhotos ?? [];
   const hero = photos[0] ? storyPublicUrl(photos[0].path) : null;
   const rest = photos.slice(1);
@@ -224,6 +226,38 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
                   sizes="(min-width: 1024px) 33vw, 50vw"
                   className="object-cover"
                 />
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Workshop videos — the craft in motion. Deliberately preload="none":
+          these sit below the fold on a page many buyers reach over mobile
+          data, and pulling six clips' worth of metadata before anyone presses
+          play is a cost paid by the person least able to afford it. */}
+      {videos.length > 0 && (
+        <section className="mx-auto max-w-[1280px] px-6 pb-16 md:px-8 md:pb-24">
+          <h2 className="font-serif text-h3 mb-2">The work in motion</h2>
+          <p className="text-body-sm text-stone mb-6 max-w-prose">
+            Filmed in the workshop by the maker.
+          </p>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {videos.map((v) => (
+              <figure key={v.path}>
+                <video
+                  src={storyVideoPublicUrl(v.path)}
+                  poster={v.posterPath ? storyVideoPublicUrl(v.posterPath) : undefined}
+                  controls
+                  playsInline
+                  preload="none"
+                  className="border-mist bg-bone-d aspect-video w-full rounded-card border object-cover"
+                >
+                  <track kind="captions" />
+                </video>
+                {v.caption && (
+                  <figcaption className="text-body-sm text-stone mt-2">{v.caption}</figcaption>
+                )}
               </figure>
             ))}
           </div>
