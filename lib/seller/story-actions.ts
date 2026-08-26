@@ -31,6 +31,10 @@ import {
 import { ensureSellerSetup } from "./onboarding";
 import { storyDetailsSchema } from "./schemas";
 import { ensureSellerStorySetup } from "./story";
+// Limits live in their own module: a "use server" file may export async
+// functions and nothing else, and a stray const there wipes the whole export
+// list rather than failing on its own line.
+import { MAX_STORY_PHOTOS, MAX_STORY_VIDEOS } from "./story-limits";
 
 export type StoryActionState = {
   ok: boolean;
@@ -46,15 +50,6 @@ export type StoryPhotoActionState = {
 export type StoryVideoTicketState =
   | { ok: true; signedUrl: string; path: string; publicUrl: string }
   | { ok: false; message: string };
-
-/**
- * How many workshop videos one story can carry.
- *
- * Multiple is the point — one clip of the loom, one of the dyeing, one of the
- * finishing — but a story page that autoloads a dozen videos is unusable on
- * the mobile connections most of these sellers' buyers are on.
- */
-export const MAX_STORY_VIDEOS = 6;
 
 function fieldErrorsFrom(error: { issues: { path: PropertyKey[]; message: string }[] }) {
   const out: Record<string, string> = {};
@@ -122,8 +117,6 @@ export async function saveStoryDetails(
 // Photos — one upload, one delete, both idempotent on retries
 // ---------------------------------------------------------------------------
 
-const MAX_PHOTOS = 8;
-
 export async function addStoryPhoto(
   _prev: StoryPhotoActionState,
   formData: FormData,
@@ -136,8 +129,8 @@ export async function addStoryPhoto(
   }
 
   const existing = story.workshopPhotos ?? [];
-  if (existing.length >= MAX_PHOTOS) {
-    return { ok: false, message: `Up to ${MAX_PHOTOS} photos — remove one first.` };
+  if (existing.length >= MAX_STORY_PHOTOS) {
+    return { ok: false, message: `Up to ${MAX_STORY_PHOTOS} photos — remove one first.` };
   }
 
   let upload: Awaited<ReturnType<typeof uploadStoryPhoto>>;

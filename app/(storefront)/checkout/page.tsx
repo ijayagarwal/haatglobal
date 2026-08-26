@@ -11,6 +11,8 @@ import { resolveCountry } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 
 export const metadata = {
+  // Checkout is per-buyer and behind a cart; never a landing page.
+  robots: { index: false, follow: false },
   title: "Checkout",
 };
 

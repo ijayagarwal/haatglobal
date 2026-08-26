@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/legal/returns` },
   title: "Returns Policy",
   description: `Damaged, wrong, or never arrived — how ${siteInfo.brandName} makes it right.`,
 };

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/sell/compliance` },
   title: "Compliance help for sellers",
   description: `What you need to start selling on ${siteInfo.brandName} — GST, IEC, FEMA-ready bank, and the documents we verify.`,
 };

@@ -74,5 +74,3 @@ export async function saveOnboarding(
   log.info({ userId: profile.id }, "b2b onboarding completed");
   redirect("/b2b");
 }
-
-export const B2B_QUANTITY_BANDS = QUANTITY_BANDS;

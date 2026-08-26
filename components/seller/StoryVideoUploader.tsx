@@ -20,11 +20,11 @@ import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   attachStoryVideo,
-  MAX_STORY_VIDEOS,
   removeStoryVideo,
   type StoryPhotoActionState,
   startStoryVideoUpload,
 } from "@/lib/seller/story-actions";
+import { MAX_STORY_VIDEOS } from "@/lib/seller/story-limits";
 
 const initial: StoryPhotoActionState = { ok: false };
 

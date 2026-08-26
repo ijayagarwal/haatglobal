@@ -45,8 +45,28 @@ const RETRIEVAL_AGENTS = [
 /** Ingest pages into a model's training corpus. */
 const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Amazonbot"];
 
-/** Internal-only routes. Also noindex'd at the page level. */
-const INTERNAL = ["/admin", "/field-rep", "/api", "/tokens", "/_design"];
+/**
+ * Routes no crawler should spend budget on.
+ *
+ * Two kinds. The first four are staff-only surfaces. The rest are per-buyer
+ * pages — a cart, a checkout, an order, an account — which are behind auth
+ * and so render a redirect to a crawler rather than content. Nothing is
+ * leaked by omitting them, but Google will happily burn crawl budget
+ * rediscovering that /account/addresses is a login wall, and a soft-404'd
+ * /checkout in the index is not a look worth having when a campaign is
+ * driving traffic at the site.
+ */
+const INTERNAL = [
+  "/admin",
+  "/field-rep",
+  "/api",
+  "/tokens",
+  "/_design",
+  "/account",
+  "/cart",
+  "/checkout",
+  "/orders",
+];
 
 export default function robots(): MetadataRoute.Robots {
   return {

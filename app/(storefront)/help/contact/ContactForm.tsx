@@ -123,7 +123,7 @@ export function ContactForm({
         />
       </label>
 
-      {deflect && deflect.ok && (deflect.answer || deflect.suggestions.length > 0) && (
+      {deflect?.ok && (deflect.answer || deflect.suggestions.length > 0) && (
         <div className="border-sage bg-sage/5 rounded-card border p-5">
           <p className="text-label text-sage mb-2 uppercase tracking-[1.5px]">
             From the help library
@@ -155,7 +155,7 @@ export function ContactForm({
         </div>
       )}
 
-      {deflect && deflect.ok && !deflect.answer && deflect.suggestions.length === 0 && (
+      {deflect?.ok && !deflect.answer && deflect.suggestions.length === 0 && (
         <p className="text-body-sm text-stone">
           Nothing in the library matched. The ticket goes straight to the team — submit below.
         </p>

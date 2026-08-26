@@ -17,7 +17,7 @@
     "guard:brass": "node scripts/check-brass.mjs",
     "guard:logical-css": "node scripts/check-logical-css.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "check": "biome check . && tsc --noEmit && node scripts/check-brass.mjs && node scripts/check-logical-css.mjs",
+    "check": "biome check . && tsc --noEmit && node scripts/check-brass.mjs && node scripts/check-logical-css.mjs && node scripts/check-use-server.mjs",
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -41,7 +41,9 @@
     "db:seed:recognition": "tsx scripts/seed-recognition.ts",
     "db:seed:hero": "tsx scripts/seed-hero.ts",
     "db:rls": "node scripts/rls.mjs check",
-    "db:rls:apply": "node scripts/rls.mjs apply"
+    "db:rls:apply": "node scripts/rls.mjs apply",
+    "guard:use-server": "node scripts/check-use-server.mjs",
+    "verify": "npm run check && npm run test && npm run build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
@@ -109,7 +111,8 @@
       "biome check --write --no-errors-on-unmatched"
     ],
     "**/*.{ts,tsx}": [
-      "bash -c 'tsc --noEmit'"
+      "bash -c 'tsc --noEmit'",
+      "bash -c 'node scripts/check-use-server.mjs'"
     ]
   }
 }

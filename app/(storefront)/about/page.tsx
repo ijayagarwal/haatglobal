@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/about` },
   title: "About",
   description: `Why ${siteInfo.brandName} exists and who's behind it.`,
 };

@@ -4,6 +4,7 @@ import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/journal` },
   title: "The haat journal",
   description:
     "Editorial dispatches from the makers behind haat — new pieces, craft origin stories, and the seasonal edit.",

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/legal/terms` },
   title: "Terms of Use",
   description: `The terms that govern your use of ${siteInfo.brandName}.`,
 };

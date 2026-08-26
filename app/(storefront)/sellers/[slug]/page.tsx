@@ -40,7 +40,7 @@ async function loadStory(slug: string) {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const row = await loadStory(slug);
-  if (!row || !row.seller.storyPublished) return { title: "Artisan story" };
+  if (!row?.seller.storyPublished) return { title: "Artisan story" };
   const name = sellerDisplayName({
     businessName: row.seller.businessName,
     personalName: row.sellerName,

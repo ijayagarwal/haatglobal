@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getProfile } from "@/lib/auth/session";
+import { siteInfo } from "@/lib/site-info";
 import { ContactForm } from "./ContactForm";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/help/contact` },
   title: "Contact support",
   robots: { index: false, follow: false },
 };

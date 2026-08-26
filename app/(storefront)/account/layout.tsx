@@ -1,5 +1,17 @@
+import type { Metadata } from "next";
 import { AccountNav } from "@/components/buyer/account/AccountNav";
 import { requireUser } from "@/lib/auth/session";
+
+/**
+ * Every page under /account is per-buyer and behind auth. The root layout
+ * declares index:true for the site, which children inherit — so without this
+ * the whole account subtree advertises itself as indexable. Layout metadata
+ * is inherited by every page beneath it, which is why this belongs here
+ * rather than repeated on a dozen pages where one would eventually be missed.
+ */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /**
  * /account/* shared layout — Build Spec §6 / Design System §07.

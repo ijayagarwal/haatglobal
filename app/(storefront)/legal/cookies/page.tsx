@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/legal/cookies` },
   title: "Cookie Policy",
   description: "The cookies haat sets, why, and how to control them.",
 };

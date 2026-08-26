@@ -3,6 +3,8 @@ import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 
 export const metadata = {
+  // A cart is one buyer's, and an indexed /cart is a soft-404 in the results.
+  robots: { index: false, follow: false },
   title: "Your cart",
 };
 

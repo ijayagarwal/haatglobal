@@ -5,6 +5,7 @@ import { SELLER_GUIDES } from "@/lib/guides/registry";
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/sell` },
   title: "Sell on haat",
   description:
     "Reach buyers in 75+ countries. We handle the language, compliance, and logistics — you make.",

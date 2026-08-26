@@ -11,6 +11,7 @@ import {
 import { siteInfo } from "@/lib/site-info";
 
 export const metadata: Metadata = {
+  alternates: { canonical: `${siteInfo.url}/help` },
   title: "Help",
   description: `Find answers, then reach the team if you still need one — ${siteInfo.brandName}.`,
 };
