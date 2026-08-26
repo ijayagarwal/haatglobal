@@ -138,7 +138,7 @@ export async function requireB2BBuyer(nextPath = "/b2b"): Promise<User> {
  */
 export async function ensureProfile(
   authUser: SupabaseAuthUser,
-  defaults?: { type?: UserType; name?: string },
+  defaults?: { type?: UserType; name?: string; phone?: string },
 ): Promise<{ created: boolean }> {
   const metaName =
     (authUser.user_metadata?.name as string | undefined) ??
@@ -151,6 +151,7 @@ export async function ensureProfile(
       type: defaults?.type ?? "buyer",
       email: authUser.email ?? null,
       name: defaults?.name ?? metaName ?? null,
+      phone: defaults?.phone ?? null,
     })
     // No target: skip on ANY unique conflict, not just the id PK. A row can
     // already exist under this email with a different id (e.g. a re-signup that

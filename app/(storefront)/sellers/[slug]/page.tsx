@@ -11,6 +11,7 @@ import { findSellerProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { isStoryFresh } from "@/lib/seller/story-freshness";
 import { breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
@@ -39,7 +40,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { slug } = await params;
   const row = await loadStory(slug);
   if (!row || !row.seller.storyPublished) return { title: "Artisan story" };
-  const name = row.sellerName ?? row.seller.businessName ?? "Artisan";
+  const name = sellerDisplayName({
+    businessName: row.seller.businessName,
+    personalName: row.sellerName,
+  });
   const craft = row.story.craft ? ` · ${row.story.craft}` : "";
   const title = `${name}${craft}`;
   const description =
@@ -85,7 +89,10 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
   const photos = story.workshopPhotos ?? [];
   const hero = photos[0] ? storyPublicUrl(photos[0].path) : null;
   const rest = photos.slice(1);
-  const displayName = sellerName ?? seller.businessName ?? "Artisan";
+  const displayName = sellerDisplayName({
+    businessName: seller.businessName,
+    personalName: sellerName,
+  });
 
   // Catalogue grid — every published piece by this seller, plus the
   // viewer's wishlist state so the heart renders correctly on each card.

@@ -9,6 +9,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { slugifyRegion } from "./regions";
 
@@ -113,7 +114,10 @@ export async function loadRegionProducts(states: string[], limit = 48): Promise<
     giTagRegion: r.giTagRegion,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     sellerLocation:
       r.sellerCity && r.sellerState
         ? `${r.sellerCity}, ${r.sellerState}`

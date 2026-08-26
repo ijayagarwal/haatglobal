@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 
 export const metadata = {
   title: "Seller stories — Admin",
@@ -98,7 +99,10 @@ export default async function AdminSellerStoriesPage({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h2 className="font-serif text-h4">
-                      {s.sellerName ?? s.sellerBusinessName ?? "Artisan"}
+                      {sellerDisplayName({
+                        businessName: s.sellerBusinessName,
+                        personalName: s.sellerName,
+                      })}
                     </h2>
                     {s.featuredAt && (
                       <span className="border-ink bg-ink text-paper text-caption rounded-full border px-2 py-0.5 uppercase tracking-[1.5px]">

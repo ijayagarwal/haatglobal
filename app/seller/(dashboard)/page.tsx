@@ -5,7 +5,7 @@ import { RecentOrdersTable } from "@/components/seller/RecentOrdersTable";
 import { TierProgressBanner } from "@/components/seller/TierProgressBanner";
 import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
-import { formatCurrency } from "@/lib/i18n/format";
+import { formatCurrency, formatDate } from "@/lib/i18n/format";
 import { getSampleStatsForSeller } from "@/lib/samples/stats";
 import { getAttentionItems } from "@/lib/seller/attention";
 import { loadSellerOrderSnapshot } from "@/lib/seller/dashboard-data";
@@ -55,9 +55,34 @@ export default async function SellerDashboardPage() {
   const sampleStats = seller?.tier === "trade" ? await getSampleStatsForSeller(seller.id) : null;
 
   const awaitingApproval = Boolean(seller && !seller.adminApprovedAt);
+  // A message the reviewer wrote for this seller. Until now these were
+  // written into the admin panel and never left it, so a seller whose
+  // application needed one small correction had no way to learn that.
+  const reviewNote = seller?.reviewNoteForSeller ?? null;
 
   return (
     <div>
+      {reviewNote && (
+        <div role="status" className="border-indigo/40 bg-indigo/5 rounded-card mb-8 border p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-body text-ink font-medium">A note from the haat team</p>
+            {seller?.reviewNoteForSellerAt && (
+              <p className="text-caption text-stone">{formatDate(seller.reviewNoteForSellerAt)}</p>
+            )}
+          </div>
+          <p className="text-body-sm text-ink mt-2 max-w-2xl whitespace-pre-line leading-relaxed">
+            {reviewNote}
+          </p>
+          <p className="text-body-sm text-stone mt-3">
+            Sorted it, or need a hand?{" "}
+            <Link href="/help" className="text-ink underline underline-offset-4">
+              Get in touch
+            </Link>{" "}
+            and we'll take another look.
+          </p>
+        </div>
+      )}
+
       {awaitingApproval && (
         <div role="status" className="border-amber/40 bg-amber-l/30 rounded-card mb-8 border p-5">
           <p className="text-body text-ink font-medium">Your shop is under review.</p>

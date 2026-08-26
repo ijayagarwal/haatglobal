@@ -15,6 +15,7 @@ import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users, wishlistItems, wishlists } from "@/lib/db/schema";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 export async function getWishlistProductIds(userId: string | null): Promise<Set<string>> {
@@ -93,7 +94,10 @@ export async function loadWishlistItems(userId: string): Promise<WishlistItemFor
     productTitle: r.productTitle,
     basePriceInr: r.basePriceInr,
     sellerId: r.sellerId,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     primaryPhotoUrl: photoByProduct.get(r.productId) ?? null,
     addedAt: r.addedAt,
   }));

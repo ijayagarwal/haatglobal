@@ -1,5 +1,7 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
+import { GstForm } from "@/components/seller/GstForm";
+import { IecForm } from "@/components/seller/IecForm";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { requireSeller } from "@/lib/auth/session";
@@ -84,7 +86,14 @@ export default async function SellerCompliancePage() {
       <ul className="flex flex-col gap-4">
         {snapshot.items.map((item) => (
           <li key={item.key}>
-            <Row item={item} adCodeCurrent={seller.adCode} />
+            <Row
+              item={item}
+              adCodeCurrent={seller.adCode}
+              gstNumber={seller.gstNumber}
+              gstVerified={seller.gstVerified}
+              iecCode={seller.iecCode}
+              iecVerified={seller.iecVerified}
+            />
           </li>
         ))}
       </ul>
@@ -92,7 +101,21 @@ export default async function SellerCompliancePage() {
   );
 }
 
-function Row({ item, adCodeCurrent }: { item: ComplianceItem; adCodeCurrent: string | null }) {
+function Row({
+  item,
+  adCodeCurrent,
+  gstNumber,
+  gstVerified,
+  iecCode,
+  iecVerified,
+}: {
+  item: ComplianceItem;
+  adCodeCurrent: string | null;
+  gstNumber: string | null;
+  gstVerified: boolean;
+  iecCode: string | null;
+  iecVerified: boolean;
+}) {
   return (
     <Card>
       <header className="mb-2 flex flex-wrap items-baseline justify-between gap-3">
@@ -125,17 +148,18 @@ function Row({ item, adCodeCurrent }: { item: ComplianceItem; adCodeCurrent: str
         </div>
       )}
 
+      {/* GST and IEC are verified against a government registry rather than
+          self-attested, so they get the real verification form rather than a
+          checkbox. This used to be a link back into seller signup, which
+          bounced any onboarded seller straight to their dashboard — the
+          signup step redirects once onboarding is complete. A seller who
+          skipped GST at signup had no route back to it at all, despite the
+          signup copy promising they could "always add them later". */}
       {item.externallyVerified && !item.met && (
-        <p className="text-body-sm text-amber mt-3">
-          Finish this step in{" "}
-          <Link
-            href="/seller/signup/identity"
-            className="text-ink underline-offset-4 hover:underline"
-          >
-            seller signup
-          </Link>
-          .
-        </p>
+        <div className="border-mist mt-4 border-t pt-4">
+          {item.key === "gst" && <GstForm alreadyVerified={gstVerified} existingGst={gstNumber} />}
+          {item.key === "iec" && <IecForm alreadyVerified={iecVerified} existingIec={iecCode} />}
+        </div>
       )}
     </Card>
   );

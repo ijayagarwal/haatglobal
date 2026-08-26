@@ -19,6 +19,7 @@ import { loadSubcategoriesFor } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { breadcrumbJsonLd, itemListJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -244,7 +245,10 @@ export default async function CategoryPage({
     giTagRegion: r.giTagRegion,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     sellerLocation:
       r.sellerCity && r.sellerState
         ? `${r.sellerCity}, ${r.sellerState}`

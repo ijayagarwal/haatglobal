@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { ImageResponse } from "next/og";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 /**
@@ -57,7 +58,10 @@ export default async function ProductOgImage({ params }: { params: Params }) {
     .limit(1);
   const photoUrl = photo?.url ?? (photo ? productPhotoPublicUrl(photo.storagePath) : null);
 
-  const sellerLabel = row.sellerName ?? row.sellerBusinessName ?? "Artisan";
+  const sellerLabel = sellerDisplayName({
+    businessName: row.sellerBusinessName,
+    personalName: row.sellerName,
+  });
   const location =
     row.city && row.state ? `${row.city}, ${row.state}` : (row.city ?? row.state ?? "India");
 

@@ -50,6 +50,8 @@ const baseSeller: Seller = {
   onboardingCompletedAt: null,
   adminApprovedAt: null,
   adminReviewNote: null,
+  reviewNoteForSeller: null,
+  reviewNoteForSellerAt: null,
   trustScore: null,
   onTimeDeliveryRate: null,
   refundRate: null,

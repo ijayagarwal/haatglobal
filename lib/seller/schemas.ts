@@ -9,19 +9,6 @@ import { z } from "zod";
 import { emailSchema, passwordSchema } from "@/lib/auth/schemas";
 
 // ---------------------------------------------------------------------------
-// Step 1 — Account
-// ---------------------------------------------------------------------------
-
-export const sellerAccountSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  acceptTerms: z.literal(true, {
-    message: "Please accept the Seller Terms to continue",
-  }),
-});
-export type SellerAccountInput = z.infer<typeof sellerAccountSchema>;
-
-// ---------------------------------------------------------------------------
 // Step 4 — GST / IEC (optional)
 // ---------------------------------------------------------------------------
 
@@ -162,6 +149,30 @@ export const panSchema = z
   .trim()
   .toUpperCase()
   .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN format is five letters, four digits, one letter");
+
+// ---------------------------------------------------------------------------
+// Step 1 — Account
+//
+// Out of step order in this file on purpose: it reads indianPhoneSchema from
+// the identity section above, which has to be evaluated first.
+// ---------------------------------------------------------------------------
+
+export const sellerAccountSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  /**
+   * Required. Every operational conversation with a seller — a stuck
+   * shipment, a failed payout, a KYC document that will not read — happens
+   * by phone, and collecting it three steps later (or not at all, if they
+   * dropped out of the Aadhaar path) meant support had no way to reach the
+   * people who most needed reaching.
+   */
+  phone: indianPhoneSchema,
+  acceptTerms: z.literal(true, {
+    message: "Please accept the Seller Terms to continue",
+  }),
+});
+export type SellerAccountInput = z.infer<typeof sellerAccountSchema>;
 
 export const aadhaarInitSchema = z.object({
   aadhaar: aadhaarSchema,

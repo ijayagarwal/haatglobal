@@ -183,13 +183,18 @@ export async function unsuspendSeller(formData: FormData): Promise<void> {
   redirect(`/admin/sellers/${sellerId}`);
 }
 
+const optionalNote = z
+  .string()
+  .max(500)
+  .optional()
+  .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined));
+
 const approveSchema = z.object({
   sellerId: z.string().uuid(),
-  note: z
-    .string()
-    .max(500)
-    .optional()
-    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  /** Internal — admin eyes only. */
+  note: optionalNote,
+  /** Shown to the seller on their dashboard. */
+  sellerNote: optionalNote,
 });
 
 /**
@@ -201,20 +206,30 @@ export async function approveSeller(formData: FormData): Promise<void> {
   const parsed = approveSchema.safeParse({
     sellerId: formData.get("sellerId"),
     note: formData.get("note") ?? undefined,
+    sellerNote: formData.get("sellerNote") ?? undefined,
   });
   if (!parsed.success) redirect("/admin/sellers");
-  const { sellerId, note } = parsed.data;
+  const { sellerId, note, sellerNote } = parsed.data;
 
   try {
     await db
       .update(sellers)
-      .set({ adminApprovedAt: new Date(), adminReviewNote: note ?? null })
+      .set({
+        adminApprovedAt: new Date(),
+        adminReviewNote: note ?? null,
+        // Only stamp the seller-facing note when there is one. Writing null
+        // here on every approval would wipe a message left during an earlier
+        // hold that the seller has not read yet.
+        ...(sellerNote
+          ? { reviewNoteForSeller: sellerNote, reviewNoteForSellerAt: new Date() }
+          : {}),
+      })
       .where(eq(sellers.id, sellerId));
     await recordSellerEvent({
       actorId: admin.id,
       sellerId,
       action: "seller.admin_approved",
-      payload: { note: note ?? null },
+      payload: { note: note ?? null, sellerNote: sellerNote ?? null },
     });
   } catch (err) {
     captureException(err, { area: "admin", action: "approve-seller", sellerId });
@@ -226,8 +241,99 @@ export async function approveSeller(formData: FormData): Promise<void> {
   redirect(`/admin/sellers/${sellerId}`);
 }
 
+const sellerNoteSchema = z.object({
+  sellerId: z.string().uuid(),
+  sellerNote: z
+    .string()
+    .trim()
+    .min(8, "Write a sentence the seller can act on.")
+    .max(500)
+    .transform((v) => v.trim()),
+});
+
+/**
+ * Send the seller a message without changing their approval state.
+ *
+ * This is the gap that made review unworkable: an admin could tell that
+ * something was wrong with an application — a cut-off PAN scan, a GST
+ * certificate in the wrong name — write it down, and have no way to get it in
+ * front of the person who could fix it. The note sat on the admin detail page
+ * while the seller saw only "your shop is under review" and waited.
+ *
+ * Deliberately does NOT touch adminApprovedAt: asking a question is not a
+ * decision, and a seller mid-correction should stay exactly where they are.
+ */
+export async function sendSellerReviewNote(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const parsed = sellerNoteSchema.safeParse({
+    sellerId: formData.get("sellerId"),
+    sellerNote: formData.get("sellerNote") ?? "",
+  });
+  if (!parsed.success) redirect("/admin/sellers");
+  const { sellerId, sellerNote } = parsed.data;
+
+  try {
+    await db
+      .update(sellers)
+      .set({ reviewNoteForSeller: sellerNote, reviewNoteForSellerAt: new Date() })
+      .where(eq(sellers.id, sellerId));
+    await recordSellerEvent({
+      actorId: admin.id,
+      sellerId,
+      action: "seller.review_note_sent",
+      payload: { sellerNote },
+    });
+  } catch (err) {
+    captureException(err, { area: "admin", action: "send-seller-review-note", sellerId });
+  }
+
+  log.info({ actorId: admin.id, sellerId }, "review note sent to seller");
+  revalidatePath(`/admin/sellers/${sellerId}`);
+  revalidatePath("/seller");
+  redirect(`/admin/sellers/${sellerId}`);
+}
+
+/**
+ * Clear the seller-facing note once the seller has fixed the thing it asked
+ * about, so a resolved request stops shouting from their dashboard.
+ */
+export async function clearSellerReviewNote(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const sellerId = z.string().uuid().safeParse(formData.get("sellerId"));
+  if (!sellerId.success) redirect("/admin/sellers");
+
+  try {
+    await db
+      .update(sellers)
+      .set({ reviewNoteForSeller: null, reviewNoteForSellerAt: null })
+      .where(eq(sellers.id, sellerId.data));
+    await recordSellerEvent({
+      actorId: admin.id,
+      sellerId: sellerId.data,
+      action: "seller.review_note_cleared",
+      payload: {},
+    });
+  } catch (err) {
+    captureException(err, {
+      area: "admin",
+      action: "clear-seller-review-note",
+      sellerId: sellerId.data,
+    });
+  }
+
+  revalidatePath(`/admin/sellers/${sellerId.data}`);
+  revalidatePath("/seller");
+  redirect(`/admin/sellers/${sellerId.data}`);
+}
+
 const holdSchema = z.object({
   sellerId: z.string().uuid(),
+  /**
+   * The hold reason was always written to be seller-readable (the validation
+   * message said so), it just never reached them. It now populates the
+   * seller-facing column as well as the internal one — a seller whose shop is
+   * put back on hold has to be told why, or the block is unactionable.
+   */
   reason: z
     .string()
     .min(8, "Reason is too short — write a sentence the seller could read.")
@@ -251,7 +357,12 @@ export async function revokeSellerApproval(formData: FormData): Promise<void> {
   try {
     await db
       .update(sellers)
-      .set({ adminApprovedAt: null, adminReviewNote: reason })
+      .set({
+        adminApprovedAt: null,
+        adminReviewNote: reason,
+        reviewNoteForSeller: reason,
+        reviewNoteForSellerAt: new Date(),
+      })
       .where(eq(sellers.id, sellerId));
     await recordSellerEvent({
       actorId: admin.id,

@@ -70,6 +70,23 @@ export function SellerAccountForm() {
           <FieldError message={state.fieldErrors?.email} />
         </div>
         <div>
+          <Label htmlFor="phone" required>
+            Mobile number
+          </Label>
+          <Input
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel"
+            placeholder="10-digit mobile"
+          />
+          <span className="text-caption text-stone mt-1 block">
+            How we reach you about orders, payouts, and verification. Indian mobile only.
+          </span>
+          <FieldError message={state.fieldErrors?.phone} />
+        </div>
+        <div>
           <Label htmlFor="password" required>
             Password
           </Label>

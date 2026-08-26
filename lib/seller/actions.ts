@@ -57,6 +57,7 @@ export async function registerSeller(
   const parsed = sellerAccountSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
+    phone: formData.get("phone"),
     acceptTerms: formData.get("acceptTerms") === "on",
   });
   if (!parsed.success) {
@@ -69,6 +70,27 @@ export async function registerSeller(
   }
 
   const { email, password } = parsed.data;
+  // Normalise to a bare 10-digit number so "+919509612425" and "9509612425"
+  // can never occupy two rows of a UNIQUE column and read as two sellers.
+  const phone = parsed.data.phone.replace(/^\+91/, "");
+
+  // users.phone is UNIQUE. Checking first turns what would be a 500 from a
+  // constraint violation into the field error it actually is — and tells the
+  // seller the useful thing, which is that this number is already registered.
+  const [phoneTaken] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.phone, phone))
+    .limit(1);
+  if (phoneTaken) {
+    return {
+      ok: false,
+      fieldErrors: {
+        phone: "That mobile number is already on a haat account. Sign in instead?",
+      },
+    };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -83,7 +105,7 @@ export async function registerSeller(
   if (error) return { ok: false, message: error.message };
   if (!data.user) return { ok: false, message: "Could not create your account. Try again." };
 
-  await ensureProfile(data.user, { type: "seller" });
+  await ensureProfile(data.user, { type: "seller", phone });
   await ensureSellerSetup(data.user.id);
   await sendWelcomeSellerEmail(email);
 

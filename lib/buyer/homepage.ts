@@ -34,6 +34,7 @@ import {
   sellers,
   users,
 } from "@/lib/db/schema";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { storyPublicUrl } from "@/lib/storage/story";
 
@@ -174,7 +175,10 @@ export async function loadHomepageData(): Promise<HomepageData> {
         slug: heroRaw.slug ?? "",
         titleEn: heroRaw.titleEn,
         giRegion: heroRaw.giRegion,
-        sellerName: heroRaw.sellerName ?? heroRaw.sellerBusinessName ?? "Artisan",
+        sellerName: sellerDisplayName({
+          businessName: heroRaw.sellerBusinessName,
+          personalName: heroRaw.sellerName,
+        }),
         sellerCity: heroRaw.sellerCity,
         sellerState: heroRaw.sellerState,
         photoUrl:
@@ -209,7 +213,7 @@ export async function loadHomepageData(): Promise<HomepageData> {
     justLanded: justLandedRaw.map((r) => toCardItem(r, photoByProduct)),
     artisans: artisansRaw.map((r) => ({
       slug: r.slug,
-      name: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+      name: sellerDisplayName({ businessName: r.sellerBusinessName, personalName: r.sellerName }),
       craft: r.craft,
       city: r.sellerCity,
       state: r.sellerState,
@@ -283,7 +287,10 @@ function toCardItem(
     giTagRegion: r.giTagRegion,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     sellerLocation:
       r.sellerCity && r.sellerState
         ? `${r.sellerCity}, ${r.sellerState}`

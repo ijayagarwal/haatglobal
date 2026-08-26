@@ -19,6 +19,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
 import { storyPublicUrl } from "@/lib/storage/story";
 
@@ -116,7 +117,10 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
     const path = item.sellerWorkshopPhotos?.[0]?.path ?? null;
     bySeller.set(sellerId, {
       sellerId,
-      sellerName: item.sellerName ?? item.sellerBusinessName ?? "Artisan",
+      sellerName: sellerDisplayName({
+        businessName: item.sellerBusinessName,
+        personalName: item.sellerName,
+      }),
       sellerLocation:
         item.sellerCity && item.sellerState
           ? `${item.sellerCity}, ${item.sellerState}`

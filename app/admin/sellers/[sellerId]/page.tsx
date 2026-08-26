@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import {
   approveSeller,
+  clearSellerReviewNote,
   clearTierOverride,
   overrideSellerTier,
   revokeSellerApproval,
+  sendSellerReviewNote,
   suspendSeller,
   unsuspendSeller,
 } from "@/lib/admin/seller-actions";
@@ -151,7 +153,7 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
               <input type="hidden" name="sellerId" value={seller.id} />
               <label className="block">
                 <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
-                  Note (optional, audit-logged)
+                  Internal note (optional, audit-logged)
                 </span>
                 <textarea
                   name="note"
@@ -160,6 +162,24 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
                   placeholder="Anything worth recording about this approval"
                   className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
                 />
+                <span className="text-caption text-stone mt-1 block">
+                  The seller never sees this.
+                </span>
+              </label>
+              <label className="block">
+                <span className="text-label text-stone mb-1 block uppercase tracking-[1.5px]">
+                  Message to the seller (optional)
+                </span>
+                <textarea
+                  name="sellerNote"
+                  maxLength={500}
+                  rows={2}
+                  placeholder="A welcome note, or anything they should do first"
+                  className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+                />
+                <span className="text-caption text-stone mt-1 block">
+                  Shown on their dashboard. Write it to be read by them.
+                </span>
               </label>
               <button
                 type="submit"
@@ -169,6 +189,58 @@ export default async function AdminSellerDetailPage({ params }: { params: Params
               </button>
             </form>
           )}
+        </Card>
+
+        <Card>
+          <h2 className="font-serif text-h3 mb-2">Message to the seller</h2>
+          <p className="text-body-sm text-stone mb-4">
+            Ask for a correction without approving or rejecting. This appears on the seller's
+            dashboard the moment you send it, and stays there until you clear it.
+          </p>
+
+          {seller.reviewNoteForSeller ? (
+            <div className="border-amber/40 bg-amber-l/20 rounded-card mb-4 border p-4">
+              <p className="text-label text-stone uppercase tracking-[1.5px]">
+                Currently showing to the seller
+                {seller.reviewNoteForSellerAt && ` · ${formatDate(seller.reviewNoteForSellerAt)}`}
+              </p>
+              <p className="text-body-sm text-ink mt-2 whitespace-pre-line">
+                {seller.reviewNoteForSeller}
+              </p>
+              <form action={clearSellerReviewNote} className="mt-3">
+                <input type="hidden" name="sellerId" value={seller.id} />
+                <button
+                  type="submit"
+                  className="text-body-sm text-stone hover:text-ink underline-offset-4 hover:underline"
+                >
+                  Clear this message
+                </button>
+              </form>
+            </div>
+          ) : (
+            <p className="text-body-sm text-stone mb-4 italic">
+              No message showing on their dashboard right now.
+            </p>
+          )}
+
+          <form action={sendSellerReviewNote} className="flex flex-col gap-2">
+            <input type="hidden" name="sellerId" value={seller.id} />
+            <textarea
+              name="sellerNote"
+              required
+              minLength={8}
+              maxLength={500}
+              rows={3}
+              placeholder="e.g. Your PAN scan is cut off on the right edge — please re-upload it with all four corners visible."
+              className="border-mist bg-paper focus:border-ink text-body-sm w-full rounded-card border px-3 py-2 outline-none"
+            />
+            <button
+              type="submit"
+              className="border-ink text-ink text-body-sm hover:bg-ink hover:text-paper self-start rounded-card border px-4 py-2 transition-colors"
+            >
+              Send to seller
+            </button>
+          </form>
         </Card>
 
         <Card>

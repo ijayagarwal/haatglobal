@@ -42,6 +42,7 @@ import {
   type ReviewFilters,
   type ReviewSort,
 } from "@/lib/reviews/query";
+import { sellerDisplayName, sellerDisplayNameOrNull } from "@/lib/seller/display-name";
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo/json-ld";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
@@ -275,7 +276,10 @@ export default async function PublicProductPage({
     !product.madeToOrder &&
     product.stockQty !== null &&
     product.stockQty <= 0;
-  const displaySellerName = sellerName ?? sellerBusinessName ?? "Artisan";
+  const displaySellerName = sellerDisplayName({
+    businessName: sellerBusinessName,
+    personalName: sellerName,
+  });
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
   const primaryPhotoUrl = photos[0]?.url ?? null;
   const workshopPortraitPath = row.sellerWorkshopPhotos?.[0]?.path ?? null;
@@ -328,7 +332,10 @@ export default async function PublicProductPage({
     currency: priceCurrency,
     price: priceMajor,
     inStock: true,
-    brandName: sellerBusinessName ?? sellerName,
+    brandName: sellerDisplayNameOrNull({
+      businessName: sellerBusinessName,
+      personalName: sellerName,
+    }),
     rating:
       reviewAggregate && reviewAggregate.count > 0
         ? { ratingValue: reviewAggregate.avg, reviewCount: reviewAggregate.count }

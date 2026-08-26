@@ -118,7 +118,20 @@ export const sellers = pgTable(
     // gate so live shops aren't disrupted (migration 0041). adminReviewNote
     // holds the admin's note on approve / hold.
     adminApprovedAt: timestamp("admin_approved_at", { withTimezone: true }),
+    /** INTERNAL. Admin-to-admin commentary. Never rendered on a seller
+     *  surface — notes written before the seller-facing field existed were
+     *  composed on the assumption nobody outside the team would read them,
+     *  and retroactively publishing them would break that assumption. */
     adminReviewNote: text("admin_review_note"),
+    /** SELLER-VISIBLE. What the reviewer wants the seller to do or know —
+     *  "your PAN scan is cut off at the edge", "we need the GST certificate
+     *  in the business name". Rendered on the seller dashboard. Kept as a
+     *  separate column from adminReviewNote precisely so that internal and
+     *  external audiences can never be confused for one another. */
+    reviewNoteForSeller: text("review_note_for_seller"),
+    /** When reviewNoteForSeller was last written — the seller sees the date
+     *  so a stale note is recognisable as stale. */
+    reviewNoteForSellerAt: timestamp("review_note_for_seller_at", { withTimezone: true }),
 
     // Rollup metrics (recomputed by jobs/events)
     trustScore: integer("trust_score"), // 0–100

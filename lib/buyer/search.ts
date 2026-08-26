@@ -36,6 +36,7 @@ import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { getEmbeddingProvider } from "@/lib/ai/embeddings/index";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
+import { sellerDisplayName, sellerDisplayNameOrNull } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { rankByLexicalScore } from "./search-lexical";
 import type { SearchQuery } from "./search-query";
@@ -139,7 +140,10 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
         title: r.titleEn,
         description: r.descriptionEn,
         region: r.giTagRegion,
-        sellerName: r.sellerName ?? r.sellerBusinessName,
+        sellerName: sellerDisplayNameOrNull({
+          businessName: r.sellerBusinessName,
+          personalName: r.sellerName,
+        }),
         location: [r.sellerCity, r.sellerState].filter(Boolean).join(" "),
       }))
     : filtered;
@@ -189,7 +193,10 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
     giTagRegion: r.giTagRegion,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     sellerLocation:
       r.sellerCity && r.sellerState
         ? `${r.sellerCity}, ${r.sellerState}`

@@ -32,6 +32,7 @@ import type { Currency } from "@/lib/fx/types";
 import { getLogisticsProvider } from "@/lib/integrations/logistics";
 import type { LogisticsRateResult } from "@/lib/integrations/logistics/types";
 import { calculateBundleLandedCost } from "@/lib/pricing/cart-landed";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import type { CartBundleView, CartLineInput, CartLineView, CartView } from "./view-types";
 
@@ -188,7 +189,10 @@ export async function loadCartView(input: {
     const sellerKey = product.sellerId;
     const group = sellerGroups.get(sellerKey) ?? {
       sellerId: sellerKey,
-      sellerName: product.sellerName ?? product.sellerBusinessName ?? "Artisan",
+      sellerName: sellerDisplayName({
+        businessName: product.sellerBusinessName,
+        personalName: product.sellerName,
+      }),
       lines: [],
     };
     group.lines.push({

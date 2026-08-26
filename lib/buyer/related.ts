@@ -21,6 +21,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
+import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 type RawRow = {
@@ -181,7 +182,10 @@ async function hydrate(rows: RawRow[]): Promise<ProductCardItem[]> {
     giTagRegion: r.giTagRegion,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
-    sellerName: r.sellerName ?? r.sellerBusinessName ?? "Artisan",
+    sellerName: sellerDisplayName({
+      businessName: r.sellerBusinessName,
+      personalName: r.sellerName,
+    }),
     sellerLocation:
       r.sellerCity && r.sellerState
         ? `${r.sellerCity}, ${r.sellerState}`
