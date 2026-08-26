@@ -83,6 +83,7 @@ export function GET(): Response {
       `- [Search](${base}/search): the whole catalogue, filterable.`,
       `- [About haat](${base}/about): who runs it and why.`,
       `- [Sell on haat](${base}/sell): for Indian makers and exporters.`,
+      `- [The First Hundred](${base}/first-hundred): haat is selecting a founding cohort of 100 Indian makers — artisans, family workshops, D2C brands and exporters — and handling export paperwork, customs, currency and returns for them. Applications are open, free, and need no account.`,
     ]),
     section("Categories", categories),
     section("Shipping from India to", destinations),

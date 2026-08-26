@@ -74,6 +74,7 @@ const linkGroups: LinkGroup[] = [
   {
     heading: "Sell on haat",
     items: [
+      { label: "The First Hundred", href: "/first-hundred" },
       { label: "Become a seller", href: "/sell" },
       { label: "Seller resources", href: "/sell/resources" },
       { label: "Compliance help", href: "/sell/compliance" },

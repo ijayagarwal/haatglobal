@@ -56,6 +56,10 @@ const STATIC_ROUTES: Array<{
   { path: "/journal", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/guides", priority: 0.7, changeFrequency: "weekly" },
   { path: "/crafts", priority: 0.7, changeFrequency: "weekly" },
+  // The founding-cohort recruitment page. Highest static priority on the
+  // site: it is the only surface aimed at the supply side of a marketplace
+  // that has no supply yet.
+  { path: "/first-hundred", priority: 0.9, changeFrequency: "weekly" },
   { path: "/sell", priority: PRIORITY.static, changeFrequency: "weekly" },
   { path: "/sell/compliance", priority: PRIORITY.static, changeFrequency: "monthly" },
   { path: "/sell/resources", priority: PRIORITY.static, changeFrequency: "monthly" },

@@ -414,6 +414,13 @@
       "when": 1787748113339,
       "tag": "0058_story_workshop_videos",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1787748743123,
+      "tag": "0059_founding_hundred_applications",
+      "breakpoints": true
     }
   ]
 }
