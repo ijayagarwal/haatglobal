@@ -28,12 +28,25 @@ export const gstVerifySchema = z.object({
 });
 export type GstVerifyInput = z.infer<typeof gstVerifySchema>;
 
-// IEC: 10 digits. (Some legacy IECs are PAN-based 10-char alphanumeric; the
-// mock + spec use the purely numeric form.)
+// IEC — 10 characters issued by DGFT. Two formats are in circulation and both
+// are valid:
+//
+//   • PAN-based (AAAAA1234A) — since DGFT aligned IEC with PAN, a code issued
+//     today IS the holder's PAN. This is what a seller registering now has,
+//     and it was being rejected outright.
+//   • Legacy numeric (1234567890) — issued before the alignment. Still on real
+//     export paperwork, so still accepted.
+//
+// Uppercased before matching: a seller who types their PAN in lower case has
+// entered a correct IEC and must not be told they haven't.
 export const iecSchema = z
   .string()
   .trim()
-  .regex(/^[0-9]{10}$/, "IEC is a 10-digit code from DGFT");
+  .toUpperCase()
+  .regex(
+    /^(?:[A-Z]{5}[0-9]{4}[A-Z]|[0-9]{10})$/,
+    "IEC is 10 characters — usually your PAN (AAAAA1234A), or 10 digits if issued before 2016",
+  );
 
 export const iecVerifySchema = z.object({
   iecCode: iecSchema,

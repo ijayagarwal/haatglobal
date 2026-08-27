@@ -60,16 +60,22 @@ export function IecForm({
         <Label htmlFor="iecCode" required>
           IEC
         </Label>
+        {/* Not inputMode="numeric": a PAN-format IEC is mostly letters, and a
+            numeric keypad on mobile makes the common case unenterable. */}
         <Input
           id="iecCode"
           name="iecCode"
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
           maxLength={10}
-          placeholder="1234567890"
-          className="font-mono"
+          placeholder="AAAAA1234A"
+          className="font-mono uppercase"
         />
-        <FieldHint>10 digits, issued by DGFT.</FieldHint>
+        <FieldHint>
+          10 characters from DGFT — usually the same as your PAN. Older codes are 10 digits.
+        </FieldHint>
         <FieldError message={state.fieldErrors?.iecCode} />
       </div>
 
