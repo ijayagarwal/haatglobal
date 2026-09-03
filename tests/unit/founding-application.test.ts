@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LIMITS } from "@/lib/founding/limits";
 import { buildApplicationFilterHref, parseApplicationFilters } from "@/lib/founding/review";
 import {
   APPLICANT_KINDS,
@@ -85,13 +86,63 @@ describe("foundingApplicationSchema", () => {
     ).toBe(false);
   });
 
-  it("rejects a filled honeypot", () => {
-    // Nothing a human can reach fills this field.
+  it("does NOT reject a filled honeypot — it is a flag, not a verdict", () => {
+    // The regression this pins. The honeypot used to be a hard schema failure,
+    // and the action turned that failure into a fake { ok: true } with no row
+    // written. So any browser that autofilled the hidden field — it was named
+    // "companyWebsiteUrl" and labelled "Company website", which is exactly what
+    // Chrome's address autofill matches — silently destroyed a real seller's
+    // application while showing them a success screen.
+    //
+    // Validation must now pass. Whether the value means anything is a judgement
+    // for a human reading the row, which only exists if we saved it.
     const parsed = foundingApplicationSchema.safeParse({
       ...VALID,
-      companyWebsiteUrl: "http://spam.example",
+      botField: "http://spam.example",
     });
-    expect(parsed.success).toBe(false);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.botField).toBe("http://spam.example");
+  });
+
+  it("accepts a submission where every optional field is the empty string", () => {
+    // What a browser actually posts for untouched inputs and unselected
+    // <select>s. If this fails, nobody can submit the form at all.
+    const parsed = foundingApplicationSchema.safeParse({
+      ...VALID,
+      yearsMaking: undefined,
+      teamSize: undefined,
+      website: "",
+      instagram: "",
+      otherPlatforms: "",
+      revenueBand: "",
+      whyHaat: "",
+      referralSource: "",
+      botField: "",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("enforces the same ceilings the form advertises", () => {
+    // The form's maxLength attributes read from LIMITS, and so does the
+    // schema. A counter that promises room the server refuses is a trap.
+    expect(
+      foundingApplicationSchema.safeParse({
+        ...VALID,
+        productStory: "x".repeat(LIMITS.productStory.max + 1),
+      }).success,
+    ).toBe(false);
+    expect(
+      foundingApplicationSchema.safeParse({
+        ...VALID,
+        productStory: "x".repeat(LIMITS.productStory.max),
+      }).success,
+    ).toBe(true);
+    expect(
+      foundingApplicationSchema.safeParse({
+        ...VALID,
+        fullName: "x".repeat(LIMITS.fullName.max + 1),
+      }).success,
+    ).toBe(false);
   });
 });
 

@@ -22,6 +22,32 @@ export type FoundingApplicationState = {
   fieldErrors?: Record<string, string>;
 };
 
+/**
+ * Field name → the words the applicant actually saw. Used to turn a set of
+ * validation keys into a sentence they can act on.
+ */
+const FIELD_LABELS: Record<string, string> = {
+  fullName: "your name",
+  email: "email",
+  phone: "mobile number",
+  brandName: "brand or workshop name",
+  applicantKind: "which describes you best",
+  city: "city or town",
+  state: "state",
+  categoryPrimary: "what you make",
+  yearsMaking: "years making this",
+  teamSize: "people in your workshop",
+  website: "website",
+  instagram: "Instagram",
+  otherPlatforms: "anywhere else you sell",
+  productionBand: "pieces per month",
+  revenueBand: "monthly sales",
+  exportExperience: "sold outside India",
+  productStory: "tell us about what you make",
+  whyHaat: "why haat",
+  referralSource: "how you heard about this",
+};
+
 /** Applications allowed from one IP per hour. Generous for a human, tight for a script. */
 const MAX_PER_IP_PER_HOUR = 5;
 
@@ -74,26 +100,41 @@ export async function submitFoundingApplication(
     productStory: str(formData, "productStory"),
     whyHaat: str(formData, "whyHaat"),
     referralSource: str(formData, "referralSource"),
-    companyWebsiteUrl: str(formData, "companyWebsiteUrl"),
+    botField: str(formData, "botField"),
   });
 
   if (!parsed.success) {
     const fieldErrors = fieldErrorsFrom(parsed.error);
-    // The honeypot has no visible field to attach an error to, so a bot that
-    // trips it gets the same success shape a human gets. Telling it what it
-    // got wrong is how it learns to get it right.
-    if (fieldErrors.companyWebsiteUrl) {
-      log.warn({ area: "founding" }, "founding application honeypot tripped");
-      return { ok: true };
-    }
+    // Name the fields rather than only saying "something is wrong". The form
+    // is long, an error can sit far above the submit button, and "a few
+    // answers need another look" with nothing else to go on is how an
+    // applicant gives up on a form they were willing to fill in.
+    const labelled = Object.keys(fieldErrors)
+      .map((k) => FIELD_LABELS[k] ?? k)
+      .filter((v, i, a) => a.indexOf(v) === i);
     return {
       ok: false,
       fieldErrors,
-      message: "A few answers need another look.",
+      message:
+        labelled.length > 0
+          ? `Please check: ${labelled.join(", ")}.`
+          : "A few answers need another look.",
     };
   }
 
   const data = parsed.data;
+
+  // A filled honeypot is a hint, not a verdict. It used to abort the save and
+  // return a fake success, which meant any browser that autofilled the field
+  // silently destroyed a real application. Now it is written into the admin
+  // note so a reviewer can judge, and the row is saved either way.
+  const botFieldTripped = Boolean(data.botField && data.botField.trim().length > 0);
+  const spamNote = botFieldTripped
+    ? "Auto-flagged: hidden anti-spam field was filled. Could be a bot, could be a browser autofilling. Read it and decide."
+    : null;
+  if (botFieldTripped) {
+    log.warn({ area: "founding", email: data.email }, "founding application honeypot tripped");
+  }
 
   let ip: string | null = null;
   let userAgent: string | null = null;
@@ -195,6 +236,7 @@ export async function submitFoundingApplication(
       productStory: data.productStory,
       whyHaat: data.whyHaat ?? null,
       referralSource: data.referralSource ?? null,
+      adminNote: spamNote,
     });
 
     log.info({ area: "founding", userAgent }, "founding application received");

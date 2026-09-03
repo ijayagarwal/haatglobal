@@ -13,13 +13,14 @@
  * than spending fifteen minutes finding out from us.
  */
 
-import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
-import { useActionState } from "react";
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { useActionState, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { type FoundingApplicationState, submitFoundingApplication } from "@/lib/founding/actions";
+import { LIMITS, PHONE_MAX_LENGTH } from "@/lib/founding/limits";
 import {
   APPLICANT_KINDS,
   EXPORT_EXPERIENCE,
@@ -35,6 +36,57 @@ const SELECT_CLASS =
 
 const TEXTAREA_CLASS =
   "border-mist bg-paper focus:border-ink text-ink w-full rounded-input border px-3 py-2.5 text-[15px] outline-none transition-colors";
+
+/**
+ * Textarea that states its own limits and counts as you type.
+ *
+ * The counter reads from the same LIMITS object the validator does, so it can
+ * never promise room the server will refuse. Below the minimum it says how
+ * many more characters are needed rather than just going red — "40 characters
+ * minimum" answered before submitting beats a rejection afterwards.
+ */
+function CountedTextarea({
+  id,
+  name,
+  rows,
+  min,
+  max,
+}: {
+  id: string;
+  name: string;
+  rows: number;
+  min?: number;
+  max: number;
+}) {
+  const [value, setValue] = useState("");
+  const countId = useId();
+  const length = value.trim().length;
+  const short = min !== undefined && length > 0 && length < min;
+  const nearLimit = length > max * 0.9;
+
+  return (
+    <div>
+      <textarea
+        id={id}
+        name={name}
+        rows={rows}
+        maxLength={max}
+        aria-describedby={countId}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className={TEXTAREA_CLASS}
+      />
+      <p
+        id={countId}
+        className={`text-caption mt-1 ${short || nearLimit ? "text-madder" : "text-stone"}`}
+      >
+        {short
+          ? `${min - length} more character${min - length === 1 ? "" : "s"} needed`
+          : `${length} / ${max}${min !== undefined && length === 0 ? ` · ${min} minimum` : ""}`}
+      </p>
+    </div>
+  );
+}
 
 export function FoundingApplicationForm({
   categories,
@@ -56,17 +108,73 @@ export function FoundingApplicationForm({
     );
   }
 
+  // Named, linked list of what failed. The form is long enough that an error
+  // twenty fields above the submit button is invisible, and a generic "check
+  // your answers" is how someone willing to fill this in gives up on it.
+  const errorFields = Object.entries(state.fieldErrors ?? {});
+
   return (
     <form action={action} className="flex flex-col gap-10" noValidate>
+      {errorFields.length > 0 && (
+        <div role="alert" className="border-madder/40 bg-madder-l rounded-card border p-5">
+          <p className="text-body text-ink flex items-center gap-2 font-medium">
+            <WarningCircle size={18} weight="fill" className="text-madder" aria-hidden />
+            {errorFields.length === 1
+              ? "One answer needs another look."
+              : `${errorFields.length} answers need another look.`}
+          </p>
+          <ul className="mt-3 flex flex-col gap-1.5">
+            {errorFields.map(([field, message]) => (
+              <li key={field} className="text-body-sm text-ink">
+                <a href={`#${field}`} className="underline underline-offset-4">
+                  {message}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Fieldset legend="You" hint="So we know who we're talking to.">
-        <Field label="Your name" name="fullName" error={state.fieldErrors?.fullName} required>
-          <Input id="fullName" name="fullName" variant="boxed" autoComplete="name" />
+        <Field
+          label="Your name"
+          name="fullName"
+          error={state.fieldErrors?.fullName}
+          required
+          hint="As you'd like us to address you."
+        >
+          <Input
+            id="fullName"
+            name="fullName"
+            variant="boxed"
+            autoComplete="name"
+            maxLength={LIMITS.fullName.max}
+          />
         </Field>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="Email" name="email" error={state.fieldErrors?.email} required>
-            <Input id="email" name="email" type="email" variant="boxed" autoComplete="email" />
+          <Field
+            label="Email"
+            name="email"
+            error={state.fieldErrors?.email}
+            required
+            hint="Where our reply goes. Check it twice."
+          >
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              variant="boxed"
+              autoComplete="email"
+              maxLength={LIMITS.email.max}
+              placeholder="you@example.com"
+            />
           </Field>
-          <Field label="Mobile" name="phone" error={state.fieldErrors?.phone} required>
+          <Field
+            label="Mobile"
+            name="phone"
+            error={state.fieldErrors?.phone}
+            required
+            hint="Indian mobile, 10 digits starting 6, 7, 8 or 9. +91 optional."
+          >
             <Input
               id="phone"
               name="phone"
@@ -75,6 +183,7 @@ export function FoundingApplicationForm({
               variant="boxed"
               autoComplete="tel"
               placeholder="10-digit mobile"
+              maxLength={PHONE_MAX_LENGTH}
             />
           </Field>
         </div>
@@ -86,8 +195,15 @@ export function FoundingApplicationForm({
           name="brandName"
           error={state.fieldErrors?.brandName}
           required
+          hint="Your workshop, brand, or your own name if you trade under it."
         >
-          <Input id="brandName" name="brandName" variant="boxed" />
+          <Input
+            id="brandName"
+            name="brandName"
+            variant="boxed"
+            maxLength={LIMITS.brandName.max}
+            placeholder="The name buyers will see"
+          />
         </Field>
 
         <Field
@@ -144,27 +260,44 @@ export function FoundingApplicationForm({
         </Field>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="City or town" name="city" error={state.fieldErrors?.city} required>
-            <Input id="city" name="city" variant="boxed" />
+          <Field
+            label="City or town"
+            name="city"
+            error={state.fieldErrors?.city}
+            required
+            hint="Where the work is made."
+          >
+            <Input id="city" name="city" variant="boxed" maxLength={LIMITS.city.max} />
           </Field>
           <Field label="State" name="state" error={state.fieldErrors?.state} required>
-            <Input id="state" name="state" variant="boxed" />
+            <Input id="state" name="state" variant="boxed" maxLength={LIMITS.state.max} />
           </Field>
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="Years making this" name="yearsMaking" optional>
+          <Field label="Years making this" name="yearsMaking" optional hint="A whole number.">
             <Input
               id="yearsMaking"
               name="yearsMaking"
               type="number"
-              min={0}
-              max={200}
+              inputMode="numeric"
+              min={LIMITS.yearsMaking.min}
+              max={LIMITS.yearsMaking.max}
               variant="boxed"
+              placeholder="e.g. 12"
             />
           </Field>
-          <Field label="People in your workshop" name="teamSize" optional>
-            <Input id="teamSize" name="teamSize" type="number" min={1} variant="boxed" />
+          <Field label="People in your workshop" name="teamSize" optional hint="Including you.">
+            <Input
+              id="teamSize"
+              name="teamSize"
+              type="number"
+              inputMode="numeric"
+              min={LIMITS.teamSize.min}
+              max={LIMITS.teamSize.max}
+              variant="boxed"
+              placeholder="e.g. 4"
+            />
           </Field>
         </div>
       </Fieldset>
@@ -248,11 +381,23 @@ export function FoundingApplicationForm({
         hint="All optional. No website is not a mark against you."
       >
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="Website" name="website" optional>
-            <Input id="website" name="website" variant="boxed" placeholder="yourbrand.in" />
+          <Field label="Website" name="website" optional hint="No https:// needed.">
+            <Input
+              id="website"
+              name="website"
+              variant="boxed"
+              placeholder="yourbrand.in"
+              maxLength={LIMITS.website.max}
+            />
           </Field>
-          <Field label="Instagram" name="instagram" optional>
-            <Input id="instagram" name="instagram" variant="boxed" placeholder="@yourbrand" />
+          <Field label="Instagram" name="instagram" optional hint="Handle or full link — either.">
+            <Input
+              id="instagram"
+              name="instagram"
+              variant="boxed"
+              placeholder="@yourbrand"
+              maxLength={LIMITS.instagram.max}
+            />
           </Field>
         </div>
         <Field label="Anywhere else you sell" name="otherPlatforms" optional>
@@ -261,6 +406,7 @@ export function FoundingApplicationForm({
             name="otherPlatforms"
             variant="boxed"
             placeholder="Amazon, a shop in town, exhibitions…"
+            maxLength={LIMITS.otherPlatforms.max}
           />
         </Field>
       </Fieldset>
@@ -273,11 +419,22 @@ export function FoundingApplicationForm({
           required
           hint="What it is, how it's made, what makes it worth a buyer's while. Write it the way you'd tell a visitor to your workshop."
         >
-          <textarea id="productStory" name="productStory" rows={6} className={TEXTAREA_CLASS} />
+          <CountedTextarea
+            id="productStory"
+            name="productStory"
+            rows={6}
+            min={LIMITS.productStory.min}
+            max={LIMITS.productStory.max}
+          />
         </Field>
 
-        <Field label="Why haat?" name="whyHaat" optional>
-          <textarea id="whyHaat" name="whyHaat" rows={3} className={TEXTAREA_CLASS} />
+        <Field
+          label="Why haat?"
+          name="whyHaat"
+          optional
+          hint="What you're hoping this changes for you."
+        >
+          <CountedTextarea id="whyHaat" name="whyHaat" rows={3} max={LIMITS.whyHaat.max} />
         </Field>
 
         <Field label="How did you hear about this?" name="referralSource" optional>
@@ -297,17 +454,25 @@ export function FoundingApplicationForm({
         </Field>
       </Fieldset>
 
-      {/* Honeypot. Hidden from sight and from screen readers, and skipped in
-          the tab order — a human should never be able to reach it, so anything
-          that fills it in is not one. */}
-      <div aria-hidden className="absolute h-0 w-0 overflow-hidden opacity-0">
-        <label htmlFor="companyWebsiteUrl">Company website</label>
+      {/* Honeypot.
+          The previous version of this was named "companyWebsiteUrl" and
+          carried a <label>Company website</label> — which is precisely what
+          Chrome's address autofill matches on, and Chrome ignores
+          autocomplete="off" for organisation-shaped fields. Browsers filled
+          it, the server treated that as a bot, and real applications were
+          silently discarded.
+          So: no label, a name with no semantic meaning for any autofill
+          heuristic to latch onto, and the whole thing behind display:none.
+          A filled value is now only a flag for the reviewer — never a
+          rejection — so even if a browser still manages it, nobody is lost. */}
+      <div style={{ display: "none" }} aria-hidden>
         <input
-          id="companyWebsiteUrl"
-          name="companyWebsiteUrl"
+          id="botField"
+          name="botField"
           type="text"
           tabIndex={-1}
           autoComplete="off"
+          defaultValue=""
         />
       </div>
 
@@ -368,7 +533,9 @@ function Field({
   hint?: string;
 }) {
   return (
-    <div>
+    // scroll-mt keeps the field clear of the sticky header when the error
+    // summary jumps to it.
+    <div id={name} className="scroll-mt-24">
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
         <Label htmlFor={name} required={required}>
           {label}

@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { LIMITS } from "./limits";
 
 // ---------------------------------------------------------------------------
 // Option lists — the labels are the questions as a maker would answer them,
@@ -99,26 +100,49 @@ const optionalLink = z
   .transform((v) => (v && v.length > 0 ? v : undefined));
 
 export const foundingApplicationSchema = z.object({
-  fullName: z.string().trim().min(2, "Tell us your name").max(120),
-  email: z.string().trim().toLowerCase().email("That email doesn't look right").max(200),
+  fullName: z
+    .string()
+    .trim()
+    .min(LIMITS.fullName.min, "Tell us your name")
+    .max(LIMITS.fullName.max, `Keep this under ${LIMITS.fullName.max} characters`),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("That email doesn't look right")
+    .max(LIMITS.email.max),
   phone,
 
-  brandName: z.string().trim().min(2, "What do you call your work?").max(120),
+  brandName: z
+    .string()
+    .trim()
+    .min(LIMITS.brandName.min, "What do you call your work?")
+    .max(LIMITS.brandName.max, `Keep this under ${LIMITS.brandName.max} characters`),
   applicantKind: z.enum(values(APPLICANT_KINDS), {
     message: "Pick the one that fits closest",
   }),
-  city: z.string().trim().min(2, "Which city or town?").max(80),
-  state: z.string().trim().min(2, "Which state?").max(80),
-  categoryPrimary: z.string().trim().min(1, "Choose what you make").max(80),
-  yearsMaking: z.coerce.number().int().min(0).max(200).optional(),
-  teamSize: z.coerce.number().int().min(1).max(100_000).optional(),
+  city: z.string().trim().min(LIMITS.city.min, "Which city or town?").max(LIMITS.city.max),
+  state: z.string().trim().min(LIMITS.state.min, "Which state?").max(LIMITS.state.max),
+  categoryPrimary: z.string().trim().min(1, "Choose what you make").max(LIMITS.categoryPrimary.max),
+  yearsMaking: z.coerce
+    .number()
+    .int()
+    .min(LIMITS.yearsMaking.min)
+    .max(LIMITS.yearsMaking.max, `That would be a record — up to ${LIMITS.yearsMaking.max}`)
+    .optional(),
+  teamSize: z.coerce
+    .number()
+    .int()
+    .min(LIMITS.teamSize.min, "At least one person")
+    .max(LIMITS.teamSize.max)
+    .optional(),
 
   website: optionalLink,
   instagram: optionalLink,
   otherPlatforms: z
     .string()
     .trim()
-    .max(300)
+    .max(LIMITS.otherPlatforms.max)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
 
@@ -139,26 +163,39 @@ export const foundingApplicationSchema = z.object({
   productStory: z
     .string()
     .trim()
-    .min(40, "A few sentences, please — this is the part we actually read.")
-    .max(2000),
+    .min(
+      LIMITS.productStory.min,
+      `A few sentences, please — at least ${LIMITS.productStory.min} characters. This is the part we actually read.`,
+    )
+    .max(LIMITS.productStory.max, `Keep it under ${LIMITS.productStory.max} characters`),
   whyHaat: z
     .string()
     .trim()
-    .max(1000)
+    .max(LIMITS.whyHaat.max, `Keep it under ${LIMITS.whyHaat.max} characters`)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
   referralSource: z
     .string()
     .trim()
-    .max(120)
+    .max(LIMITS.referralSource.max)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
 
   /**
-   * Honeypot. Real applicants never see this field; bots fill everything.
-   * Named plausibly rather than "honeypot" so a naive scraper takes the bait.
+   * Honeypot.
+   *
+   * Deliberately NOT rejected here. The previous version named this field
+   * "companyWebsiteUrl" and gave it a <label>Company website</label>, which is
+   * exactly the shape Chrome's address autofill looks for — and Chrome ignores
+   * autocomplete="off" for organisation-like fields. A browser filling it made
+   * the schema fail, the action returned a fake success, and a real seller's
+   * application vanished with a "That's with us." on screen.
+   *
+   * So it is now a signal, not a verdict: anything in here is recorded for a
+   * reviewer and the application is saved regardless. Losing one genuine
+   * applicant to an autofill quirk costs more than reading one spam row.
    */
-  companyWebsiteUrl: z.string().max(0, "").optional(),
+  botField: z.string().max(500).optional(),
 });
 
 export type FoundingApplicationInput = z.infer<typeof foundingApplicationSchema>;
