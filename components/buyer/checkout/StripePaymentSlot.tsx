@@ -40,8 +40,10 @@
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useState, useTransition } from "react";
+import { checkoutLinesFrom } from "@/components/buyer/checkout/book-order";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
+import { useCart } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
 import { type CheckoutInput, checkoutSchema } from "@/lib/checkout/schema";
 import { createStripeIntent } from "@/lib/checkout/stripe-actions";
@@ -61,16 +63,23 @@ function getStripePromise(publishableKey: string): Promise<Stripe | null> {
 export function StripePaymentSlot({
   view,
   values,
+  discountCode,
+  payableMinor,
   validate,
   onConfirmed,
 }: {
   view: CartView | null;
   values: CheckoutInput;
+  /** Applied discount code — the server re-prices with it. */
+  discountCode?: string;
+  /** What the summary shows as payable (total − discount) — for the label. */
+  payableMinor: number;
   /** Asks the parent to surface form-level errors when validation fails. */
   validate: () => boolean;
   /** Fires once Stripe confirms the PaymentIntent; parent calls createOrder. */
   onConfirmed: (paymentIntentId: string) => void;
 }) {
+  const items = useCart((s) => s.items);
   const [intent, setIntent] = useState<{
     paymentIntentId: string;
     clientSecret: string;
@@ -84,9 +93,11 @@ export function StripePaymentSlot({
     const parsed = checkoutSchema.safeParse(values);
     if (!parsed.success) return;
     startCreate(async () => {
+      // Lines + code only; the server computes what Stripe collects.
       const result = await createStripeIntent({
         checkout: parsed.data,
-        amountMinor: view.totalMinor,
+        lines: checkoutLinesFrom(items),
+        discountCode,
         currency: view.currency,
       });
       if (!result.ok) {
@@ -102,9 +113,7 @@ export function StripePaymentSlot({
   }
 
   if (!intent) {
-    const totalLabel = view
-      ? formatCurrency(view.totalMinor, view.currency, { fromMinor: true })
-      : "";
+    const totalLabel = view ? formatCurrency(payableMinor, view.currency, { fromMinor: true }) : "";
     return (
       <div className="flex flex-col gap-4">
         <Button
@@ -148,6 +157,7 @@ export function StripePaymentSlot({
       <StripeConfirmForm
         view={view}
         values={values}
+        payableMinor={payableMinor}
         paymentIntentId={intent.paymentIntentId}
         onConfirmed={onConfirmed}
       />
@@ -158,11 +168,13 @@ export function StripePaymentSlot({
 function StripeConfirmForm({
   view,
   values,
+  payableMinor,
   paymentIntentId,
   onConfirmed,
 }: {
   view: CartView | null;
   values: CheckoutInput;
+  payableMinor: number;
   paymentIntentId: string;
   onConfirmed: (paymentIntentId: string) => void;
 }) {
@@ -218,9 +230,7 @@ function StripeConfirmForm({
     setSubmitting(false);
   }
 
-  const totalLabel = view
-    ? formatCurrency(view.totalMinor, view.currency, { fromMinor: true })
-    : "";
+  const totalLabel = view ? formatCurrency(payableMinor, view.currency, { fromMinor: true }) : "";
 
   return (
     <div className="flex flex-col gap-5">

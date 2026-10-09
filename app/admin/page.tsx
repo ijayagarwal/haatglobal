@@ -1,6 +1,7 @@
 import { and, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import {
   categoryRequests,
@@ -33,6 +34,9 @@ export const metadata = { title: "Admin · Today" };
  * we don't pretend a number we don't have.
  */
 export default async function AdminTodayPage() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin");
   const now = new Date();
   const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const startOfTomorrow = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);

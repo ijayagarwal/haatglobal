@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { restoreUser, softDeleteUser } from "@/lib/admin/user-actions";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orders, reviews, supportTickets, users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
@@ -23,6 +24,9 @@ type Params = Promise<{ userId: string }>;
  * after the soft-delete (see lib/admin/user-hard-delete-cron.ts).
  */
 export default async function AdminUserDetailPage({ params }: { params: Params }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/users");
   const { userId } = await params;
 
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);

@@ -43,6 +43,7 @@ import type {
   PaymentProvider,
   RefundIntentInput,
   RefundIntentResult,
+  RetrievedPayment,
   WebhookVerification,
 } from "./types";
 
@@ -57,6 +58,8 @@ type StripePaymentIntent = {
   id: string;
   object: "payment_intent";
   amount: number;
+  /** Captured so far, minor units. */
+  amount_received?: number;
   currency: string;
   client_secret: string;
   status:
@@ -146,6 +149,37 @@ export class StripeProvider implements PaymentProvider {
     throw new Error(
       "StripeProvider.confirmIntent is not supported — Stripe confirms client-side via Stripe Elements. Use the webhook to react to payment_intent.succeeded events.",
     );
+  }
+
+  /** Stripe's own record of the PaymentIntent — only `succeeded` is money. */
+  async retrievePayment(intentId: string): Promise<RetrievedPayment> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const res = await f(`${STRIPE_BASE_URL}/v1/payment_intents/${encodeURIComponent(intentId)}`, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${this.opts.secretKey}`,
+        "stripe-version": STRIPE_API_VERSION,
+      },
+    });
+    if (!res.ok) {
+      if (res.status === 404) {
+        return { ok: false, reason: "not_found", message: "Stripe has no such PaymentIntent." };
+      }
+      const text = await res.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `Stripe PaymentIntent lookup failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    const intent = (await res.json()) as StripePaymentIntent;
+    return {
+      ok: true,
+      paid: intent.status === "succeeded",
+      amountMinor: intent.amount_received ?? (intent.status === "succeeded" ? intent.amount : 0),
+      currency: intent.currency.toUpperCase(),
+      status: intent.status,
+    };
   }
 
   async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {

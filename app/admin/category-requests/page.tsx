@@ -1,6 +1,7 @@
 import { CategoryDemandSummary } from "@/components/admin/CategoryDemandSummary";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { requireAdmin } from "@/lib/auth/session";
 import { loadCategoryRequestSummary } from "@/lib/category-requests/queries";
 import { formatDate } from "@/lib/i18n/format";
 
@@ -14,6 +15,9 @@ export const metadata = { title: "Admin · Category demand" };
  * next (lib/categories/live.ts).
  */
 export default async function AdminCategoryRequestsPage() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/category-requests");
   const { tallies, suggestions, totalVotes, totalSuggestions } = await loadCategoryRequestSummary();
   const maxVotes = Math.max(1, ...tallies.map((t) => t.votes));
 

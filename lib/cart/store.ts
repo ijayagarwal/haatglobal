@@ -35,6 +35,13 @@ export type CartItem = {
   displaySlug?: string;
   /** Variant label snapshot (e.g. "Maroon · M"); shown beside the title. */
   displayVariantLabel?: string;
+  /**
+   * Set when the line was added from an ambassador's resale page
+   * (/r/[code]). The server re-validates it and prices the line at that
+   * link's price; adding the same piece from the normal product page clears
+   * it, so the most recent context wins.
+   */
+  resaleLinkId?: string;
   addedAt: number;
 };
 
@@ -72,8 +79,15 @@ export const useCart = create<CartState>()(
             ? state.items.map((i) =>
                 sameLine(i, input.productId, input.variantId)
                   ? // Keep the latest display snapshot — the seller may have
-                    // updated the hero/title/price since first add.
-                    { ...i, ...input, quantity: i.quantity + qty }
+                    // updated the hero/title/price since first add. The
+                    // resale link follows the latest add too: adding from
+                    // the normal product page clears a reseller's price.
+                    {
+                      ...i,
+                      ...input,
+                      resaleLinkId: input.resaleLinkId,
+                      quantity: i.quantity + qty,
+                    }
                   : i,
               )
             : [...state.items, { ...input, quantity: qty, addedAt: Date.now() }];

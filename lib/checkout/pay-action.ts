@@ -31,6 +31,7 @@ import { z } from "zod";
 import { getProfile } from "@/lib/auth/session";
 import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
 import { cardSchema } from "@/lib/checkout/card-schema";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
 import { getPaymentProvider } from "@/lib/integrations/payment";
@@ -47,15 +48,7 @@ const inputSchema = z.object({
    * order booked at full price. The server now derives the figure from these
    * lines and ignores any price the client offers.
    */
-  lines: z
-    .array(
-      z.object({
-        productId: z.string().uuid(),
-        variantId: z.string().uuid().nullish(),
-        qty: z.number().int().min(1).max(999),
-      }),
-    )
-    .min(1, "There's nothing to pay for."),
+  lines: checkoutLinesSchema,
   /** The code only. Its worth is recomputed server-side. */
   discountCode: z.string().trim().max(64).optional(),
   card: cardSchema.optional(),
@@ -97,11 +90,7 @@ export async function payCheckout(input: unknown): Promise<PayResult> {
   // Price the cart on the server. This is the only figure that gets charged.
   const profile = await getProfile();
   const authoritative = await computeAuthoritativeTotal({
-    lines: parsed.data.lines.map((l) => ({
-      productId: l.productId,
-      variantId: l.variantId ?? undefined,
-      qty: l.qty,
-    })),
+    lines: parsed.data.lines,
     buyerCountry: parsed.data.checkout.shipTo.country,
     buyerCurrency: currency,
     discountCode: parsed.data.discountCode ?? null,

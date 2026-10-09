@@ -44,6 +44,7 @@ import type {
   PaymentProvider,
   RefundIntentInput,
   RefundIntentResult,
+  RetrievedPayment,
   WebhookVerification,
 } from "./types";
 
@@ -57,6 +58,8 @@ type RazorpayOrder = {
   id: string;
   entity: "order";
   amount: number;
+  /** Captured so far, minor units. Equals `amount` once status is "paid". */
+  amount_paid?: number;
   currency: string;
   receipt: string | null;
   status: "created" | "attempted" | "paid";
@@ -150,6 +153,32 @@ export class RazorpayProvider implements PaymentProvider {
     throw new Error(
       "RazorpayProvider.confirmIntent is not supported — Razorpay confirms client-side via hosted Checkout. Use verifyCheckoutSignature() with the widget's response.",
     );
+  }
+
+  /**
+   * The order as Razorpay records it. `status: "paid"` (with amount_paid)
+   * is Razorpay's own statement that the money was captured — the widget
+   * signature only proves *a* payment happened against this order id, and
+   * the order id's amount was whatever the creating call asked for.
+   */
+  async retrievePayment(intentId: string): Promise<RetrievedPayment> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const res = await f(`${RAZORPAY_BASE_URL}/v1/orders/${encodeURIComponent(intentId)}`, {
+      method: "GET",
+      headers: { authorization: basicAuth(this.opts.keyId, this.opts.keySecret) },
+    });
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 400) {
+        return { ok: false, reason: "not_found", message: "Razorpay has no such order." };
+      }
+      const text = await res.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `Razorpay order lookup failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    return mapRazorpayOrderToPayment((await res.json()) as RazorpayOrder);
   }
 
   async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
@@ -328,6 +357,23 @@ export function mapRazorpayEvent(event: RazorpayWebhookEvent): {
   // refund.processed lands in P4.C056-060 when the refund path wires
   // through the same webhook. For now we acknowledge but don't map.
   return null;
+}
+
+/** Razorpay order → the provider-neutral RetrievedPayment shape. */
+export function mapRazorpayOrderToPayment(order: {
+  status: string;
+  amount: number;
+  amount_paid?: number;
+  currency: string;
+}): RetrievedPayment {
+  const captured = order.amount_paid ?? (order.status === "paid" ? order.amount : 0);
+  return {
+    ok: true,
+    paid: order.status === "paid" && captured > 0,
+    amountMinor: captured,
+    currency: order.currency.toUpperCase(),
+    status: order.status,
+  };
 }
 
 /**

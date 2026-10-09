@@ -100,6 +100,18 @@ export type WebhookVerification =
     }
   | { ok: false; reason: "bad_signature" | "stale" | "malformed" };
 
+/**
+ * What the PSP itself says was collected against an intent. createOrder
+ * asks for this before booking an order as paid — the browser telling us
+ * "it went through" is not proof, the provider's own record is.
+ *
+ * `paid` is true only when the money is captured (not merely authorised or
+ * approved). `amountMinor` is the captured amount in `currency` minor units.
+ */
+export type RetrievedPayment =
+  | { ok: true; paid: boolean; amountMinor: number; currency: string; status: string }
+  | { ok: false; reason: "not_found" | "provider_error"; message: string };
+
 export type RefundIntentInput = {
   intentId: string;
   /** Partial refund amount in minor units; omit for full refund. */
@@ -171,6 +183,13 @@ export interface PaymentProvider {
    * alone.
    */
   refundIntent?(input: RefundIntentInput): Promise<RefundIntentResult>;
+  /**
+   * Read the PSP's own record of an intent — status, captured amount and
+   * currency. The authoritative check createOrder runs before it writes a
+   * paid order. Every real provider implements it; the mock doesn't (the
+   * mock never moves money, so there is nothing to prove).
+   */
+  retrievePayment?(intentId: string): Promise<RetrievedPayment>;
   /**
    * Vault a card with the PSP + return a saved-method descriptor.
    * Optional because not every provider supports vaulting at MVP

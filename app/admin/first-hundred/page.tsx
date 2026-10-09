@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { foundingApplications } from "@/lib/db/schema";
 import { reviewFoundingApplication } from "@/lib/founding/admin-actions";
@@ -40,6 +41,9 @@ export default async function AdminFirstHundredPage({
 }: {
   searchParams: SearchParams;
 }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/first-hundred");
   const raw = await searchParams;
   const q = typeof raw.q === "string" ? raw.q.trim() : "";
   const filters = parseApplicationFilters(raw);

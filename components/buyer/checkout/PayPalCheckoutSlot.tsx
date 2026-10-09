@@ -36,17 +36,19 @@
  */
 
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
+import { bookOrder, checkoutLinesFrom } from "@/components/buyer/checkout/book-order";
 import { toast } from "@/components/ui/Toaster";
 import { useCart } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
 import { capturePayPalOrder, createPayPalOrder } from "@/lib/checkout/paypal-actions";
 import { type CheckoutInput, checkoutSchema } from "@/lib/checkout/schema";
 import { formatCurrency } from "@/lib/i18n/format";
-import { createOrder } from "@/lib/orders/create";
 
 export function PayPalCheckoutSlot({
   view,
   values,
+  discountCode,
+  payableMinor,
   validate,
   publicClientId,
   paypalEnv,
@@ -54,6 +56,11 @@ export function PayPalCheckoutSlot({
 }: {
   view: CartView | null;
   values: CheckoutInput;
+  /** Applied discount code, if any. The server re-prices with it; it used to
+   *  be dropped here, so PayPal buyers were charged the undiscounted total. */
+  discountCode?: string;
+  /** What the summary shows as payable (total − discount) — for the label. */
+  payableMinor: number;
   /** Asks the parent to surface form-level errors when validation fails. */
   validate: () => boolean;
   /** NEXT_PUBLIC_PAYPAL_CLIENT_ID — passed in from the SSR page so the
@@ -69,7 +76,7 @@ export function PayPalCheckoutSlot({
   const items = useCart((s) => s.items);
 
   if (!view) return null;
-  const totalLabel = formatCurrency(view.totalMinor, view.currency, { fromMinor: true });
+  const totalLabel = formatCurrency(payableMinor, view.currency, { fromMinor: true });
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,9 +104,12 @@ export function PayPalCheckoutSlot({
             }
             const parsed = checkoutSchema.safeParse(values);
             if (!parsed.success) throw new Error("Checkout form invalid.");
+            // Lines + code only; the server computes the amount PayPal is
+            // asked to collect (lib/checkout/paypal-actions.ts).
             const result = await createPayPalOrder({
               checkout: parsed.data,
-              amountMinor: view.totalMinor,
+              lines: checkoutLinesFrom(items),
+              discountCode,
               currency: view.currency,
             });
             if (!result.ok) {
@@ -116,7 +126,7 @@ export function PayPalCheckoutSlot({
             }
             const parsed = checkoutSchema.safeParse(values);
             if (!parsed.success) return;
-            const orderResult = await createOrder({
+            const orderResult = await bookOrder({
               paymentIntentId: captured.paymentIntentId,
               paymentProvider: "paypal",
               buyerCountry: parsed.data.shipTo.country,
@@ -124,11 +134,8 @@ export function PayPalCheckoutSlot({
               buyerEmail: parsed.data.contact.email,
               buyerPhone: parsed.data.contact.phone || undefined,
               shipTo: parsed.data.shipTo,
-              lines: items.map((i) => ({
-                productId: i.productId,
-                variantId: i.variantId,
-                qty: i.quantity,
-              })),
+              discountCode,
+              lines: checkoutLinesFrom(items),
             });
             if (!orderResult.ok) {
               toast.error(orderResult.message);

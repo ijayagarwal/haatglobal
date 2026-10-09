@@ -14,6 +14,9 @@ export type CartLineInput = {
   productId: string;
   variantId?: string;
   qty: number;
+  /** Set when the line was added from an ambassador's resale page. The
+   *  server re-validates the link and prices the line at the link's price. */
+  resaleLinkId?: string;
 };
 
 export type CartLineView = {

@@ -5,9 +5,10 @@
  *
  * Three calls move a Razorpay payment from cart → order:
  *
- *   1. createRazorpayOrder({ checkout, amountMinor, currency })
+ *   1. createRazorpayOrder({ checkout, lines, discountCode, currency })
  *      Validates the address form server-side (the client copy is the
- *      buyer's machine), then opens a Razorpay Order via the provider.
+ *      buyer's machine), prices the cart server-side, then opens a
+ *      Razorpay Order for exactly that amount via the provider.
  *      Returns the order_id + the public key id the hosted Checkout
  *      widget needs to render. The client uses this to launch the modal.
  *
@@ -34,6 +35,9 @@
  */
 
 import { z } from "zod";
+import { getProfile } from "@/lib/auth/session";
+import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { env } from "@/lib/env";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
@@ -45,9 +49,14 @@ import { captureException } from "@/lib/observability/capture";
 // createRazorpayOrder
 // ---------------------------------------------------------------------------
 
+// The amount is NOT an input. It used to be — taken from the browser and
+// passed straight to Razorpay — so a tampered client could open a ₹1 order
+// for a ₹50,000 cart. The server prices the lines (+ the discount code) the
+// same way createOrder does, and that figure is what Razorpay is asked for.
 const createOrderInputSchema = z.object({
   checkout: checkoutSchema,
-  amountMinor: z.number().int().min(1).max(1_000_000_000),
+  lines: checkoutLinesSchema,
+  discountCode: z.string().trim().max(64).optional(),
   currency: z.enum(SUPPORTED_CURRENCIES),
 });
 
@@ -98,10 +107,29 @@ export async function createRazorpayOrder(input: unknown): Promise<CreateRazorpa
     };
   }
 
+  const profile = await getProfile();
+  const authoritative = await computeAuthoritativeTotal({
+    lines: parsed.data.lines,
+    buyerCountry: parsed.data.checkout.shipTo.country,
+    buyerCurrency: parsed.data.currency,
+    discountCode: parsed.data.discountCode ?? null,
+    userId: profile?.id ?? null,
+  });
+  if (!authoritative.ok) {
+    return { ok: false, reason: "invalid_input", message: authoritative.message };
+  }
+  if (authoritative.totalMinor < 1) {
+    return {
+      ok: false,
+      reason: "invalid_input",
+      message: "This order comes to nothing payable. Check your basket.",
+    };
+  }
+
   try {
     const intent = await provider.createIntent({
-      amountMinor: parsed.data.amountMinor,
-      currency: parsed.data.currency,
+      amountMinor: authoritative.totalMinor,
+      currency: authoritative.currency,
       statementDescriptor: "HAAT",
       metadata: {
         buyer_email: parsed.data.checkout.contact.email,
@@ -113,7 +141,7 @@ export async function createRazorpayOrder(input: unknown): Promise<CreateRazorpa
       razorpayOrderId: intent.intentId,
       razorpayKeyId: publicKeyId,
       amountMinor: intent.amountMinor,
-      currency: parsed.data.currency,
+      currency: authoritative.currency,
       buyerEmail: parsed.data.checkout.contact.email,
       buyerPhone: parsed.data.checkout.contact.phone || null,
       buyerName: parsed.data.checkout.shipTo.fullName,

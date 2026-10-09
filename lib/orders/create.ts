@@ -30,7 +30,9 @@ import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth/session";
 import { loadCartView } from "@/lib/cart/server-view";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { CHECKOUT_COUNTRIES } from "@/lib/checkout/schema";
+import { mockPaymentsAllowed, verifyPaymentForOrder } from "@/lib/checkout/verify-payment";
 import { db } from "@/lib/db/client";
 import {
   cartItems,
@@ -47,9 +49,10 @@ import {
   taxLedger,
 } from "@/lib/db/schema";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
-import { getEnabledPaymentMethods } from "@/lib/integrations/payment";
+import { getEnabledPaymentMethods, getPaymentProvider } from "@/lib/integrations/payment";
 import { isMethodAllowedForDestination } from "@/lib/integrations/payment/routing";
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
+import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { resolveDiscountForCart } from "@/lib/offers/queries";
@@ -58,12 +61,6 @@ import { tcsMinor } from "@/lib/tax/tcs";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
 import { notifyLowStockAfterOrder } from "./stock";
-
-const cartLineInput = z.object({
-  productId: z.string().uuid(),
-  variantId: z.string().uuid().optional(),
-  qty: z.number().int().min(1).max(99),
-});
 
 const inputSchema = z.object({
   paymentIntentId: z.string().min(1),
@@ -83,9 +80,9 @@ const inputSchema = z.object({
     country: z.string().min(2).max(20),
     countryName: z.string().max(80).optional(),
   }),
-  lines: z.array(cartLineInput).min(1).max(50),
+  lines: checkoutLinesSchema,
   // The code only — never the amount. The server recomputes what it's worth.
-  discountCode: z.string().trim().max(32).optional(),
+  discountCode: z.string().trim().max(64).optional(),
 });
 
 export type CreateOrderResult =
@@ -98,9 +95,41 @@ export type CreateOrderResult =
         | "cart_unavailable"
         | "out_of_stock"
         | "duplicate_payment"
+        /** The PSP couldn't be reached to confirm — safe to retry with the
+         *  same intent id (createOrder is idempotent on it). */
+        | "payment_unconfirmed"
+        /** The PSP answered and the payment doesn't cover this order. */
+        | "payment_rejected"
         | "internal_error";
       message: string;
     };
+
+/**
+ * Best-effort refund of a payment that arrived but didn't cover the order it
+ * was presented for. Never throws — a failed refund is logged for ops, who
+ * can finish it from the PSP dashboard with the intent id.
+ */
+async function refundUnmatchedPayment(
+  rail: "mock" | "razorpay" | "stripe" | "paypal",
+  intentId: string,
+): Promise<void> {
+  if (rail === "mock") return;
+  try {
+    const provider = getPaymentProvider(rail);
+    const result = await provider.refundIntent?.({ intentId, reason: "other" });
+    if (!result?.ok) {
+      log.error(
+        { intentId, rail, result },
+        "createOrder: automatic refund of an unmatched payment failed — refund manually",
+      );
+    }
+  } catch (err) {
+    captureException(err, {
+      tags: { area: "orders", action: "refund-unmatched" },
+      extra: { intentId },
+    });
+  }
+}
 
 /** Thrown inside the order transaction when a guarded stock decrement
  *  matches zero rows — rolls back every insert before the buyer gets a
@@ -126,8 +155,11 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
   // Destination routing, enforced server-side. The checkout picker already
   // hides the wrong gateways, but that's presentation — this is the rule.
   // India settles through Razorpay on domestic rails; a request that pairs
-  // an Indian destination with a foreign gateway is rejected here.
+  // an Indian destination with a foreign gateway is rejected here. The mock
+  // rail is only a rail on a mock deployment (verifyPaymentForOrder enforces
+  // the same thing; checking here too fails fast with a clear message).
   if (
+    (data.paymentProvider === "mock" && !mockPaymentsAllowed()) ||
     !isMethodAllowedForDestination(
       data.buyerCountry,
       data.paymentProvider,
@@ -190,6 +222,56 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         }).then((r) => (r.ok ? r.discount : null))
       : null;
 
+    // ---- Proof of payment. ----------------------------------------------
+    // Ask the PSP what it actually captured against this intent, and check
+    // it covers the total computed above. Until this existed, any request
+    // naming an intent id — invented, reused from a cheaper cart, or "mock"
+    // on a live deployment — booked a PAID order that sellers would ship.
+    const expectedTotalMinor = Math.max(0, view.totalMinor - (discount?.amountMinor ?? 0));
+    const payment = await verifyPaymentForOrder({
+      rail: data.paymentProvider,
+      intentId: data.paymentIntentId,
+      expectedMinor: expectedTotalMinor,
+      currency: view.currency,
+    });
+    if (!payment.ok) {
+      const retryable = payment.reason === "lookup_failed";
+      log.error(
+        {
+          intentId: data.paymentIntentId,
+          rail: data.paymentProvider,
+          reason: payment.reason,
+          detail: payment.message,
+          expectedTotalMinor,
+          currency: view.currency,
+        },
+        "createOrder: payment did not verify — order not booked",
+      );
+      captureException(new Error(`payment verification failed: ${payment.reason}`), {
+        tags: { area: "orders", action: "verify-payment", reason: payment.reason },
+        extra: { intentId: data.paymentIntentId, rail: data.paymentProvider, expectedTotalMinor },
+      });
+      // Money that arrived but doesn't cover this cart goes back. The buyer
+      // (or an attacker) gets their partial payment refunded rather than
+      // either an order they didn't pay for or a silent loss.
+      if (payment.reason === "underpaid" || payment.reason === "currency_mismatch") {
+        void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
+      }
+      return {
+        ok: false,
+        reason: retryable ? "payment_unconfirmed" : "payment_rejected",
+        message: retryable
+          ? "We couldn't confirm your payment with the provider just now. Please don't pay again — we'll retry in a moment."
+          : `Your payment didn't match this order, so we haven't booked it. If you were charged, it's being refunded — contact support with reference ${data.paymentIntentId}.`,
+      };
+    }
+    if (payment.overpaidMinor > 0) {
+      log.warn(
+        { intentId: data.paymentIntentId, overpaidMinor: payment.overpaidMinor },
+        "createOrder: buyer paid more than the recomputed total — review for a partial refund",
+      );
+    }
+
     // ---- Transaction. Every insert in here or none of them. ----------
     let createdOrderId = "";
     await db.transaction(async (tx) => {
@@ -207,7 +289,7 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           shippingMinor: view.shippingMinor,
           dutyMinor: view.dutyMinor,
           taxMinor: view.taxMinor,
-          totalMinor: view.totalMinor - (discount?.amountMinor ?? 0),
+          totalMinor: expectedTotalMinor,
           currency: view.currency,
           status: "paid",
           paymentProvider: data.paymentProvider,
