@@ -705,21 +705,55 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       trackingPath: orderTrackingPath(orderNumber),
     };
   } catch (err) {
+    // Every failure below happens AFTER the payment was verified as
+    // captured, so the buyer has paid. Leaving that money with us and no
+    // order is the one outcome we can't accept: refund it, unless the order
+    // did land (an error after commit).
     if (err instanceof OutOfStockError) {
+      void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
       return {
         ok: false,
         reason: "out_of_stock",
-        message: `"${err.productTitle}" just sold out while you were checking out. Your card was not charged for a confirmed order — remove the item and try again.`,
+        message: `"${err.productTitle}" sold out while you were paying, so we couldn't book your order. Your payment is being refunded in full — banks usually show it within 5–10 business days. Remove the piece from your cart to check out the rest.`,
       };
     }
     captureException(err, {
       tags: { area: "orders", action: "createOrder" },
       extra: { paymentIntentId: data.paymentIntentId },
     });
+    const landed = await db
+      .select({ id: orders.id, orderNumber: orders.orderNumber })
+      .from(orders)
+      .where(eq(orders.paymentIntentId, data.paymentIntentId))
+      .limit(1)
+      .then((rows) => ({ known: true as const, row: rows[0] }))
+      .catch(() => ({ known: false as const, row: undefined }));
+    if (landed.row) {
+      return {
+        ok: true,
+        orderNumber: landed.row.orderNumber,
+        orderId: landed.row.id,
+        trackingPath: orderTrackingPath(landed.row.orderNumber),
+      };
+    }
+    if (landed.known) {
+      void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
+      return {
+        ok: false,
+        reason: "internal_error",
+        message: `Something went wrong booking your order, so we've refunded your payment in full (reference ${data.paymentIntentId}). Please try again in a moment.`,
+      };
+    }
+    // Can't even tell whether the order exists — leave the money for a
+    // person to reconcile rather than refunding a real order.
+    log.error(
+      { intentId: data.paymentIntentId, rail: data.paymentProvider },
+      "createOrder: failed after payment and the order lookup failed — reconcile manually",
+    );
     return {
       ok: false,
       reason: "internal_error",
-      message: "Couldn't finalise your order. Hold tight — your payment is recorded.",
+      message: `Couldn't finalise your order. Please don't pay again — your payment is recorded under reference ${data.paymentIntentId} and our team will sort it out.`,
     };
   }
 }
