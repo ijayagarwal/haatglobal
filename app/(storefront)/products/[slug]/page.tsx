@@ -14,6 +14,7 @@ import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
 import { PriceMiss } from "@/components/buyer/product/PriceMiss";
 import { PriceWithBreakdown } from "@/components/buyer/product/PriceWithBreakdown";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
+import { ProductSpecs } from "@/components/buyer/product/ProductSpecs";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ReviewSection } from "@/components/buyer/product/ReviewSection";
 import { RfqRequestButton } from "@/components/buyer/product/RfqRequestButton";
@@ -115,6 +116,14 @@ async function loadProduct(slug: string) {
         rfqEnabled: products.rfqEnabled,
         rfqMinQty: products.rfqMinQty,
         bulkOnly: products.bulkOnly,
+        // Shown in the Details block, in the unit the seller measured in.
+        weightG: products.weightG,
+        weightValue: products.weightValue,
+        weightUnit: products.weightUnit,
+        lengthCm: products.lengthCm,
+        widthCm: products.widthCm,
+        heightCm: products.heightCm,
+        dimensionUnit: products.dimensionUnit,
       },
       sellerName: users.name,
       sellerBusinessName: sellers.businessName,
@@ -315,6 +324,17 @@ export default async function PublicProductPage({
     personalName: sellerName,
   });
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
+  const specsInput = {
+    weightValue: product.weightValue,
+    weightUnit: product.weightUnit,
+    weightG: product.weightG,
+    lengthCm: product.lengthCm,
+    widthCm: product.widthCm,
+    heightCm: product.heightCm,
+    dimensionUnit: product.dimensionUnit,
+    sellerCity: row.sellerCity ?? null,
+    sellerState: row.sellerState ?? null,
+  };
   const primaryPhotoUrl = photos[0]?.url ?? null;
   const workshopPortraitPath = row.sellerWorkshopPhotos?.[0]?.path ?? null;
   // Workshop photos store Supabase Storage PATHS (story/{sellerId}/...),
@@ -420,6 +440,7 @@ export default async function PublicProductPage({
               </p>
             </section>
           )}
+          <ProductSpecs input={specsInput} className="mt-8 hidden md:block" />
         </div>
 
         {/*
@@ -580,6 +601,7 @@ export default async function PublicProductPage({
               {product.descriptionEn}
             </p>
           )}
+          <ProductSpecs input={specsInput} className="mt-8 md:hidden" />
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <ShareButton url={shareUrl} title={product.titleEn} />

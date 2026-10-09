@@ -29,6 +29,7 @@ import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
+import { toCm } from "@/lib/listing/measurements";
 import { productPriceColumns } from "./pricing";
 
 const USD_INR = 83; // BACKLOG: replace with lib/fx/rates (P3.C034)
@@ -123,10 +124,15 @@ export async function generateListing(productId: string): Promise<GenerateListin
       titleEn: out.titleEn,
       descriptionEn: out.descriptionEn,
       hsCode: out.suggestedHsCode,
+      // AI estimates in grams and cm; the seller corrects them (in any unit)
+      // on the review step. Dimensions keep their decimals now.
       weightG: out.suggestedWeightG,
-      lengthCm: Math.round(out.suggestedDimsCm.lengthCm),
-      widthCm: Math.round(out.suggestedDimsCm.widthCm),
-      heightCm: Math.max(1, Math.round(out.suggestedDimsCm.heightCm)),
+      weightValue: out.suggestedWeightG,
+      weightUnit: "g",
+      lengthCm: Math.max(0.1, toCm(out.suggestedDimsCm.lengthCm, "cm")),
+      widthCm: Math.max(0.1, toCm(out.suggestedDimsCm.widthCm, "cm")),
+      heightCm: Math.max(0.1, toCm(out.suggestedDimsCm.heightCm, "cm")),
+      dimensionUnit: "cm",
       ...prices,
       restrictedGoodsFlag: out.restrictedGoodsFlag,
       flaggedReasons:

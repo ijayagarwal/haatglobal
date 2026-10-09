@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  DIMENSION_UNITS,
+  MAX_DIMENSION_CM,
+  MAX_WEIGHT_G,
+  shippingGrams,
+  toCm,
+  toGrams,
+  WEIGHT_UNITS,
+} from "@/lib/listing/measurements";
 
 /**
  * Schemas for the AI Listing Creator forms.
@@ -62,10 +71,18 @@ export const saveListingEditsSchema = z
       .string()
       .trim()
       .regex(/^[0-9]{4,8}$/, "HS code is 4–8 digits."),
-    weightG: z.coerce.number().int().positive().max(100_000),
-    lengthCm: z.coerce.number().positive().max(1000),
-    widthCm: z.coerce.number().positive().max(1000),
-    heightCm: z.coerce.number().positive().max(1000),
+    // Weight as the seller measures it — decimals and a unit (a 1.25 ct
+    // stone, a 4.75 g ring). Shipping grams are derived below.
+    weightValue: z.coerce
+      .number({ message: "Enter the weight." })
+      .positive("Weight must be more than 0.")
+      .max(10_000_000),
+    weightUnit: z.enum(WEIGHT_UNITS).default("g"),
+    // Dimensions in the seller's unit (cm, mm or inches), decimals allowed.
+    length: z.coerce.number({ message: "Enter the length." }).positive("Must be more than 0."),
+    width: z.coerce.number({ message: "Enter the width." }).positive("Must be more than 0."),
+    height: z.coerce.number({ message: "Enter the height." }).positive("Must be more than 0."),
+    dimensionUnit: z.enum(DIMENSION_UNITS).default("cm"),
     // The SELLER'S price in whole rupees — what they receive per unit. The
     // field keeps its historical name; the buyer's list price (seller price
     // + haat's margin) is derived from it on write (lib/seller/pricing.ts).
@@ -162,5 +179,37 @@ export const saveListingEditsSchema = z
         message: "Set the minimum quantity for a bulk quote.",
       });
     }
-  });
+    if (toGrams(data.weightValue, data.weightUnit) > MAX_WEIGHT_G) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["weightValue"],
+        message: `That's over ${MAX_WEIGHT_G / 1000} kg — the most a single parcel can carry.`,
+      });
+    }
+    for (const side of ["length", "width", "height"] as const) {
+      if (toCm(data[side], data.dimensionUnit) > MAX_DIMENSION_CM) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [side],
+          message: `Keep each side under ${MAX_DIMENSION_CM / 100} m.`,
+        });
+      }
+      if (toCm(data[side], data.dimensionUnit) < 0.01) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [side],
+          message: "Too small to record — use mm for very small pieces.",
+        });
+      }
+    }
+  })
+  // Canonical numbers the rest of the system runs on (lib/listing/measurements):
+  // whole shipping grams (rounded up, min 1) and centimetres to 2 decimals.
+  .transform((d) => ({
+    ...d,
+    weightG: shippingGrams(d.weightValue, d.weightUnit),
+    lengthCm: toCm(d.length, d.dimensionUnit),
+    widthCm: toCm(d.width, d.dimensionUnit),
+    heightCm: toCm(d.height, d.dimensionUnit),
+  }));
 export type SaveListingEditsInput = z.infer<typeof saveListingEditsSchema>;

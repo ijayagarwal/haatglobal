@@ -96,11 +96,15 @@ export async function bulkCreateListings(
       titleEn: d.title,
       descriptionEn: d.description,
       hsCode: d.hsCode,
+      // Shipping grams + cm are derived in the row schema; the as-entered
+      // value and units are kept for display (lib/listing/measurements.ts).
       weightG: d.weightG,
-      // Dimension columns are integers; CSVs may carry a stray decimal.
-      lengthCm: Math.round(d.lengthCm),
-      widthCm: Math.round(d.widthCm),
-      heightCm: Math.round(d.heightCm),
+      weightValue: d.weightValue,
+      weightUnit: d.weightUnit,
+      lengthCm: d.lengthCm,
+      widthCm: d.widthCm,
+      heightCm: d.heightCm,
+      dimensionUnit: d.dimensionUnit,
       // The sheet's price is the SELLER'S price in whole rupees; the buyer's
       // list price adds haat's margin (lib/pricing/markup.ts).
       sellerPriceInr: d.priceInr * 100,

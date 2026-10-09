@@ -215,6 +215,35 @@ export function BulkListingUploader({
 
         <details className="mt-3">
           <summary className="text-body-sm text-ink cursor-pointer select-none">
+            Weight &amp; size — decimals and units
+          </summary>
+          <ul className="text-caption text-stone mt-2 flex flex-col gap-1.5">
+            <li>
+              <code className="text-ink font-mono">weight</code> with{" "}
+              <code className="text-ink font-mono">weight_unit</code> —{" "}
+              <code className="font-mono">g</code>, <code className="font-mono">kg</code>,{" "}
+              <code className="font-mono">mg</code>, <code className="font-mono">ct</code> (carats),{" "}
+              <code className="font-mono">oz</code> or <code className="font-mono">lb</code>.
+              Decimals are fine: <code className="font-mono">1.25</code> +{" "}
+              <code className="font-mono">ct</code> for a gemstone. Blank unit means grams.
+            </li>
+            <li>
+              <code className="text-ink font-mono">length</code>,{" "}
+              <code className="text-ink font-mono">width</code>,{" "}
+              <code className="text-ink font-mono">height</code> with{" "}
+              <code className="text-ink font-mono">dimension_unit</code> —{" "}
+              <code className="font-mono">cm</code>, <code className="font-mono">mm</code> or{" "}
+              <code className="font-mono">in</code>. Blank unit means cm.
+            </li>
+            <li>
+              Files from the older template (<code className="font-mono">weight_g</code>,{" "}
+              <code className="font-mono">length_cm</code>…) still import as grams and cm.
+            </li>
+          </ul>
+        </details>
+
+        <details className="mt-3">
+          <summary className="text-body-sm text-ink cursor-pointer select-none">
             Wholesale &amp; private notes (optional columns)
           </summary>
           <ul className="text-caption text-stone mt-2 flex flex-col gap-1.5">

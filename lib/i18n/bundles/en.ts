@@ -146,6 +146,13 @@ export const en = {
     statusPausedBody:
       "Your links still work for buyers, but new orders aren't earning right now. Contact support if you'd like to talk it through.",
   },
+  product: {
+    specsTitle: "Details",
+    specsWeight: "Weight",
+    specsSize: "Size",
+    specsShipsFrom: "Ships from",
+    specsShipsFromValue: "{place}, India",
+  },
 } as const;
 
 export type Bundle = typeof en;

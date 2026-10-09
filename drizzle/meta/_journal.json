@@ -442,6 +442,13 @@
       "when": 1791557286323,
       "tag": "0062_ambassadors_resale_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1791572407080,
+      "tag": "0063_product_measurements",
+      "breakpoints": true
     }
   ]
 }
