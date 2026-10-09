@@ -116,7 +116,7 @@ export const PROCESS = [
 export const QUESTIONS = [
   {
     q: "What does it cost?",
-    a: "Nothing to apply and nothing to join. haat takes a commission on what sells, disclosed before you list a single item. There is no listing fee, no subscription, and no charge for the export paperwork we handle.",
+    a: "Nothing to apply and nothing to join. You set your price and receive all of it — haat adds its marketplace margin on top for the buyer, shown to you before you list a single item. There is no listing fee, no subscription, and no charge for the export paperwork we handle.",
   },
   {
     q: "Do I need GST or an IEC already?",

@@ -31,7 +31,7 @@ export default function SellPage() {
     },
     {
       title: "Paid in INR, securely",
-      body: "Buyers pay upfront; the money sits safely in escrow until delivery, then settles to your Indian bank — ten days for New sellers, seven for Verified, three for Trade. A low, transparent commission and no surprise deductions, so you keep more of what you make.",
+      body: "Buyers pay upfront; the money sits safely in escrow until delivery, then settles to your Indian bank — ten days for New sellers, seven for Verified, three for Trade. You set your price and receive all of it — no commission taken out, no surprise deductions. Buyers see your price plus haat's margin.",
     },
     {
       title: "AI helps you list",
