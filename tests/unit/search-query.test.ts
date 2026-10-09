@@ -6,11 +6,15 @@ describe("parseSearchQuery", () => {
     expect(parseSearchQuery({})).toEqual({
       q: "",
       giOnly: false,
-      priceMinInr: null,
-      priceMaxInr: null,
+      priceMin: null,
+      priceMax: null,
+      priceCurrency: "INR",
       tiers: [],
       shipTo: null,
       orderMode: null,
+      moqMax: null,
+      availability: null,
+      origin: null,
       sort: "recent",
       page: 1,
     });
@@ -30,8 +34,9 @@ describe("parseSearchQuery", () => {
   });
 
   it("falls back to default sort when sort is unknown", () => {
-    expect(parseSearchQuery({ q: "shawl", sort: "popular" }).sort).toBe("relevance");
-    expect(parseSearchQuery({ sort: "popular" }).sort).toBe("recent");
+    expect(parseSearchQuery({ q: "shawl", sort: "trending" }).sort).toBe("relevance");
+    expect(parseSearchQuery({ sort: "trending" }).sort).toBe("recent");
+    expect(parseSearchQuery({ sort: "popular" }).sort).toBe("popular");
   });
 
   it("parses tier as comma-list", () => {
@@ -46,8 +51,8 @@ describe("parseSearchQuery", () => {
   });
 
   it("clamps price band like the category parser", () => {
-    expect(parseSearchQuery({ pmin: "500", pmax: "abc" }).priceMaxInr).toBeNull();
-    expect(parseSearchQuery({ pmax: "999999999999" }).priceMaxInr).toBe(100_000_000);
+    expect(parseSearchQuery({ pmin: "500", pmax: "abc" }).priceMax).toBeNull();
+    expect(parseSearchQuery({ pmax: "999999999999" }).priceMax).toBe(100_000_000);
   });
 
   it("parses the order-mode filter against its allow-list", () => {
@@ -78,11 +83,15 @@ describe("buildSearchHref", () => {
     const start = {
       q: "banarasi silk",
       giOnly: true,
-      priceMinInr: 5000,
-      priceMaxInr: 30000,
+      priceMin: 5000,
+      priceMax: 30000,
+      priceCurrency: "USD" as const,
       tiers: ["verified" as const],
       shipTo: "US" as const,
       orderMode: "simple" as const,
+      moqMax: null,
+      availability: "ready" as const,
+      origin: "uttar-pradesh",
       sort: "ers" as const,
       page: 2,
     };

@@ -22,6 +22,7 @@ import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
+import { INDIAN_STATES, normalizeIndianState } from "@/lib/geo/india-states";
 import type { SellerActionState } from "@/lib/seller/actions";
 import { BUSINESS_TYPES, OTHER_CATEGORY_SENTINEL, SELLER_LANGUAGES } from "@/lib/seller/schemas";
 import { cn } from "@/lib/utils";
@@ -158,13 +159,28 @@ export function SellerBusinessForm({
               <Label htmlFor="state" required>
                 State
               </Label>
-              <Input
+              {/* A picker, not free text: buyers filter by where pieces are
+                  made, so "RJ" and "Rajasthan" must be the same place. An
+                  unrecognised value already on file stays selectable. */}
+              <select
                 id="state"
                 name="state"
                 autoComplete="address-level1"
-                defaultValue={defaults.state ?? ""}
-                placeholder="Rajasthan"
-              />
+                defaultValue={normalizeIndianState(defaults.state)?.name ?? defaults.state ?? ""}
+                className="border-mist bg-paper text-body text-ink h-11 w-full rounded-xs border px-3"
+              >
+                <option value="" disabled>
+                  Choose your state
+                </option>
+                {defaults.state && !normalizeIndianState(defaults.state) && (
+                  <option value={defaults.state}>{defaults.state}</option>
+                )}
+                {INDIAN_STATES.map((s) => (
+                  <option key={s.slug} value={s.name}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
               <FieldError message={errors.state} />
             </div>
             <div>

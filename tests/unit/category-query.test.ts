@@ -6,12 +6,16 @@ describe("parseCategoryQuery", () => {
     const q = parseCategoryQuery({});
     expect(q).toEqual({
       giOnly: false,
-      priceMinInr: null,
-      priceMaxInr: null,
+      priceMin: null,
+      priceMax: null,
+      priceCurrency: "INR",
       tiers: [],
       shipTo: null,
       sub: null,
       orderMode: null,
+      moqMax: null,
+      availability: null,
+      origin: null,
       sort: "recent",
       page: 1,
     });
@@ -25,18 +29,18 @@ describe("parseCategoryQuery", () => {
 
   it("parses the price band in rupees", () => {
     const q = parseCategoryQuery({ pmin: "500", pmax: "12000" });
-    expect(q.priceMinInr).toBe(500);
-    expect(q.priceMaxInr).toBe(12_000);
+    expect(q.priceMin).toBe(500);
+    expect(q.priceMax).toBe(12_000);
   });
 
   it("drops negative or unparseable prices to null", () => {
-    expect(parseCategoryQuery({ pmin: "-1" }).priceMinInr).toBeNull();
-    expect(parseCategoryQuery({ pmin: "abc" }).priceMinInr).toBeNull();
-    expect(parseCategoryQuery({ pmin: "" }).priceMinInr).toBeNull();
+    expect(parseCategoryQuery({ pmin: "-1" }).priceMin).toBeNull();
+    expect(parseCategoryQuery({ pmin: "abc" }).priceMin).toBeNull();
+    expect(parseCategoryQuery({ pmin: "" }).priceMin).toBeNull();
   });
 
   it("clamps absurd price ceilings to ₹10 cr", () => {
-    expect(parseCategoryQuery({ pmax: "999999999999" }).priceMaxInr).toBe(100_000_000);
+    expect(parseCategoryQuery({ pmax: "999999999999" }).priceMax).toBe(100_000_000);
   });
 
   it("filters tier values against the allow-list", () => {
@@ -53,12 +57,14 @@ describe("parseCategoryQuery", () => {
   it("parses the order-mode filter against its allow-list", () => {
     expect(parseCategoryQuery({ order: "bulk" }).orderMode).toBe("bulk");
     expect(parseCategoryQuery({ order: "simple" }).orderMode).toBe("simple");
-    expect(parseCategoryQuery({ order: "wholesale" }).orderMode).toBeNull();
+    expect(parseCategoryQuery({ order: "wholesale" }).orderMode).toBe("wholesale");
+    expect(parseCategoryQuery({ order: "nonsense" }).orderMode).toBeNull();
     expect(parseCategoryQuery({}).orderMode).toBeNull();
   });
 
   it("falls back to 'recent' for unknown sort", () => {
-    expect(parseCategoryQuery({ sort: "popular" }).sort).toBe("recent");
+    expect(parseCategoryQuery({ sort: "trending" }).sort).toBe("recent");
+    expect(parseCategoryQuery({ sort: "popular" }).sort).toBe("popular");
     expect(parseCategoryQuery({ sort: "price-asc" }).sort).toBe("price-asc");
     expect(parseCategoryQuery({ sort: "ers" }).sort).toBe("ers");
   });
@@ -117,12 +123,16 @@ describe("buildCategoryHref", () => {
   it("round-trips through parse → build → parse cleanly", () => {
     const start = {
       giOnly: true,
-      priceMinInr: 500,
-      priceMaxInr: 8000,
+      priceMin: 500,
+      priceMax: 8000,
+      priceCurrency: "INR" as const,
       tiers: ["verified" as const],
       shipTo: "US" as const,
       sub: "sarees",
       orderMode: "bulk" as const,
+      moqMax: 50,
+      availability: "made-to-order" as const,
+      origin: "gujarat",
       sort: "price-asc" as const,
       page: 2,
     };

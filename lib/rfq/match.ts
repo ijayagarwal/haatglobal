@@ -173,8 +173,12 @@ async function loadCandidates(rfq: Rfq): Promise<SellerCandidate[]> {
       lastPublishedAt: max(products.publishedAt),
       // shipsToDestination is "≥1 product whose ship_to includes the dest".
       // We approximate via aggregate `bool_or(ANY(...))`.
+      // A listing with no ship-to list ships everywhere haat serves — the
+      // list is optional and no seller flow writes it yet.
       shipsToDestination: sql<boolean>`bool_or(
-        ${rfq.destinationCountry} = ANY(${products.shipToCountryCodes})
+        ${products.shipToCountryCodes} IS NULL
+        OR cardinality(${products.shipToCountryCodes}) = 0
+        OR ${rfq.destinationCountry} = ANY(${products.shipToCountryCodes})
       )`,
     })
     .from(sellers)

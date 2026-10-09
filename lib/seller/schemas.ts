@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { emailSchema, passwordSchema } from "@/lib/auth/schemas";
+import { normalizeIndianState } from "@/lib/geo/india-states";
 
 // ---------------------------------------------------------------------------
 // Step 4 — GST / IEC (optional)
@@ -221,7 +222,14 @@ export const sellerBusinessSchema = z.object({
     .max(120, "Keep the business name under 120 characters"),
   businessType: businessTypeSchema,
   city: z.string().trim().min(2, "City is required").max(80),
-  state: z.string().trim().min(2, "State is required").max(80),
+  // Stored by its canonical name when recognised ("RJ", "rajasthan" →
+  // "Rajasthan") so buyers' "Made in" filter groups makers correctly.
+  state: z
+    .string()
+    .trim()
+    .min(2, "State is required")
+    .max(80)
+    .transform((v) => normalizeIndianState(v)?.name ?? v),
   pincode: pincodeSchema,
   categoryPrimary: z.string().trim().min(1, "Choose your primary category"),
   categoryPrimaryOther: z.string().trim().max(60).optional().default(""),
