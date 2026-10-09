@@ -29,6 +29,8 @@ export type HoldForLedger = {
   sellerPayoutInrMinor: number | null;
   /** Buyer-currency amount held (legacy settlement reads this). */
   amountMinor: number;
+  /** Partial refunds already returned to the buyer from this hold. */
+  refundedMinor?: number;
   currency: string;
   /** Σ unit price × qty for this seller's lines on the order, INR paise.
    *  Only read for legacy holds (the commission base). */
@@ -43,16 +45,35 @@ export type HoldPayout = {
   commissionInrMinor: number;
 };
 
+/**
+ * Share of a hold the buyer kept, 0..1. A partial refund (one line of a
+ * bundle, a goodwill "keep it" refund) reduces what the seller is paid by
+ * the same proportion — the seller is paid for what the buyer kept.
+ */
+export function keptShare(hold: { amountMinor: number; refundedMinor?: number }): number {
+  if (hold.amountMinor <= 0) return 0;
+  const refunded = Math.min(Math.max(0, hold.refundedMinor ?? 0), hold.amountMinor);
+  return (hold.amountMinor - refunded) / hold.amountMinor;
+}
+
 export function holdPayout(hold: HoldForLedger, fx: FxRateSnapshot): HoldPayout {
+  const kept = keptShare(hold);
   if (hold.pricingModel === "seller_price" && hold.sellerPayoutInrMinor !== null) {
     return {
       model: "seller_price",
-      payoutInrMinor: Math.max(0, hold.sellerPayoutInrMinor),
+      payoutInrMinor: Math.max(0, Math.floor(hold.sellerPayoutInrMinor * kept)),
       commissionInrMinor: 0,
     };
   }
-  const gross = foreignMinorToInrMinor(hold.amountMinor, hold.currency as Currency, fx);
-  const commission = commissionMinor(Math.max(0, hold.legacyGoodsInrMinor), LEGACY_COMMISSION_BPS);
+  const gross = foreignMinorToInrMinor(
+    hold.amountMinor - Math.min(hold.refundedMinor ?? 0, hold.amountMinor),
+    hold.currency as Currency,
+    fx,
+  );
+  const commission = commissionMinor(
+    Math.max(0, Math.floor(hold.legacyGoodsInrMinor * kept)),
+    LEGACY_COMMISSION_BPS,
+  );
   return {
     model: "legacy",
     payoutInrMinor: Math.max(0, gross - commission),

@@ -29,6 +29,8 @@ export type LedgerHold = {
   payoutId: string | null;
   /** Buyer-currency amount the buyer paid for this bundle. */
   amountMinor: number;
+  /** Refunded back to the buyer so far (partial refunds). */
+  refundedMinor: number;
   currency: string;
   /** INR settlement breakdown (null on legacy holds). */
   goodsSellerInrMinor: number | null;
@@ -86,6 +88,7 @@ export async function loadLedgerHolds(filter: {
         frozenReason: escrowHolds.frozenReason,
         payoutId: escrowHolds.payoutId,
         amountMinor: escrowHolds.amountMinor,
+        refundedMinor: escrowHolds.refundedMinor,
         currency: escrowHolds.currency,
         pricingModel: escrowHolds.pricingModel,
         sellerPayoutInrMinor: escrowHolds.sellerPayoutInrMinor,
@@ -119,6 +122,7 @@ export async function loadLedgerHolds(filter: {
       frozenReason: r.frozenReason,
       payoutId: r.payoutId,
       amountMinor: r.amountMinor,
+      refundedMinor: r.refundedMinor,
       currency: r.currency,
       goodsSellerInrMinor: r.goodsSellerInrMinor,
       shippingInrMinor: r.shippingInrMinor,
@@ -129,6 +133,7 @@ export async function loadLedgerHolds(filter: {
           pricingModel: r.pricingModel,
           sellerPayoutInrMinor: r.sellerPayoutInrMinor,
           amountMinor: r.amountMinor,
+          refundedMinor: r.refundedMinor,
           currency: r.currency,
           legacyGoodsInrMinor: Number(r.legacyGoodsInrMinor ?? 0),
         },

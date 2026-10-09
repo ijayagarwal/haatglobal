@@ -56,6 +56,9 @@ export function CartLineRow({ line, currency }: { line: CartLineView; currency: 
           </Link>
         </h3>
         {line.variantLabel && <p className="text-caption text-stone">{line.variantLabel}</p>}
+        {line.resellerName && (
+          <p className="text-caption text-sage">Picked for you by {line.resellerName}</p>
+        )}
 
         <div className="mt-2 flex items-center gap-3">
           <div className="border-mist inline-flex items-center rounded-xs border">

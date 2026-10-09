@@ -24,8 +24,14 @@ export function mergeCartItems(local: CartItem[], server: CartItem[]): CartItem[
     byKey.set(
       key,
       existing
-        ? // Shared line: server display + the larger quantity.
-          { ...existing, quantity: Math.max(existing.quantity, l.quantity) }
+        ? // Shared line: server display + the larger quantity. A resale link
+          // on either side survives (this device may have just come from a
+          // reseller's page).
+          {
+            ...existing,
+            quantity: Math.max(existing.quantity, l.quantity),
+            resaleLinkId: l.resaleLinkId ?? existing.resaleLinkId,
+          }
         : // Local-only line (e.g. anonymous add before login): keep it.
           l,
     );

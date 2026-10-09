@@ -20,7 +20,8 @@
  * Returns a typed union; the caller decides what to render.
  */
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { reverseEarnings } from "@/lib/ambassadors/lifecycle";
 import { db } from "@/lib/db/client";
 import { escrowHolds, orders } from "@/lib/db/schema";
 import { getPaymentProvider } from "@/lib/integrations/payment";
@@ -57,6 +58,8 @@ export async function refundEscrowHold(input: {
       paymentProvider: orders.paymentProvider,
       currency: escrowHolds.currency,
       holdAmount: escrowHolds.amountMinor,
+      alreadyRefunded: escrowHolds.refundedMinor,
+      sellerId: escrowHolds.sellerId,
     })
     .from(escrowHolds)
     .innerJoin(orders, eq(orders.id, escrowHolds.orderId))
@@ -85,6 +88,22 @@ export async function refundEscrowHold(input: {
     };
   }
 
+  // Partial vs full. What's still held is the hold minus earlier partial
+  // refunds; a request for that much (or no amount) is a full refund.
+  const remaining = Math.max(0, row.holdAmount - (row.alreadyRefunded ?? 0));
+  if (remaining === 0) {
+    return {
+      ok: false,
+      reason: "already_refunded",
+      message: "Everything held for this bundle has already been refunded.",
+    };
+  }
+  const requested =
+    input.amountMinor === undefined
+      ? remaining
+      : Math.min(Math.max(1, input.amountMinor), remaining);
+  const isFull = requested >= remaining;
+
   // 2. Call provider refund — routed to the SAME provider the order was
   // paid with (critical in multi mode; a refund must hit the gateway that
   // holds the charge). The column is free text; coerce known names.
@@ -105,7 +124,10 @@ export async function refundEscrowHold(input: {
   try {
     result = await provider.refundIntent({
       intentId: row.paymentIntentId,
-      amountMinor: input.amountMinor,
+      // Always explicit: the PSP charge covers the WHOLE order (every
+      // seller's bundle), so "refund everything" at the provider would
+      // refund other sellers' goods too. We refund exactly this hold's part.
+      amountMinor: requested,
       reason: input.reason,
     });
   } catch (err) {
@@ -129,8 +151,13 @@ export async function refundEscrowHold(input: {
       // it anyway to keep state honest, then surface success.
       await db
         .update(escrowHolds)
-        .set({ status: "refunded", refundedAt: new Date() })
+        .set({ status: "refunded", refundedAt: new Date(), refundedMinor: row.holdAmount })
         .where(eq(escrowHolds.id, row.holdId));
+      void reverseEarnings({
+        orderId: row.orderId,
+        sellerId: row.sellerId,
+        reason: "order refunded",
+      });
       log.warn(
         { holdId: row.holdId },
         "escrow refund: provider says already-refunded; reconciling local state",
@@ -148,11 +175,27 @@ export async function refundEscrowHold(input: {
     };
   }
 
-  // 3. Provider returned ok → flip hold state.
-  await db
-    .update(escrowHolds)
-    .set({ status: "refunded", refundedAt: new Date() })
-    .where(eq(escrowHolds.id, row.holdId));
+  // 3. Provider returned ok → record it. A full refund closes the hold; a
+  //    partial one accumulates and leaves the hold live, so the seller is
+  //    still paid for what the buyer kept (lib/payouts/ledger-pure.ts).
+  const refundedNow = Math.min(result.refundedMinor || requested, remaining);
+  if (isFull) {
+    await db
+      .update(escrowHolds)
+      .set({ status: "refunded", refundedAt: new Date(), refundedMinor: row.holdAmount })
+      .where(eq(escrowHolds.id, row.holdId));
+    // Nothing left to earn on: unpaid ambassador earnings on this bundle go.
+    void reverseEarnings({
+      orderId: row.orderId,
+      sellerId: row.sellerId,
+      reason: "order refunded",
+    });
+  } else {
+    await db
+      .update(escrowHolds)
+      .set({ refundedMinor: sql`${escrowHolds.refundedMinor} + ${refundedNow}` })
+      .where(eq(escrowHolds.id, row.holdId));
+  }
   log.info(
     {
       holdId: row.holdId,
@@ -160,8 +203,11 @@ export async function refundEscrowHold(input: {
       refundId: result.refundId,
       refundedMinor: result.refundedMinor,
       currency: row.currency,
+      full: isFull,
     },
-    "escrow refund: provider ok + hold marked refunded",
+    isFull
+      ? "escrow refund: provider ok + hold refunded"
+      : "escrow refund: partial refund recorded",
   );
   return { ok: true, refundId: result.refundId, refundedMinor: result.refundedMinor };
 }

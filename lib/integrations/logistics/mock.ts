@@ -16,6 +16,11 @@
  */
 
 import { randomUUID } from "node:crypto";
+import {
+  DEFAULT_SHIPPING,
+  type ShippingSettings,
+  type ShippingTariff,
+} from "@/lib/settings/schema";
 import type {
   BookShipmentInput,
   BookShipmentResult,
@@ -26,52 +31,37 @@ import type {
   TrackResult,
 } from "./types";
 
-const MAX_WEIGHT_G = 30_000;
-
-/** Per-destination tariff. baseInr covers the first 500g; per500g for the rest. */
-type Tariff = {
-  baseInr: number; // rupees, not paise
-  per500gInr: number;
-  etaBusinessDays: [number, number];
-};
-
-const TARIFFS: Record<string, Tariff> = {
-  US: { baseInr: 1000, per500gInr: 670, etaBusinessDays: [5, 9] },
-  GB: { baseInr: 1050, per500gInr: 630, etaBusinessDays: [4, 8] },
-  AE: { baseInr: 700, per500gInr: 450, etaBusinessDays: [3, 6] },
-  CA: { baseInr: 1150, per500gInr: 740, etaBusinessDays: [6, 10] },
-  AU: { baseInr: 1550, per500gInr: 970, etaBusinessDays: [7, 12] },
-  SG: { baseInr: 800, per500gInr: 500, etaBusinessDays: [4, 7] },
-  DE: { baseInr: 1000, per500gInr: 640, etaBusinessDays: [5, 9] },
-  FR: { baseInr: 1000, per500gInr: 640, etaBusinessDays: [5, 9] },
-  // Domestic India — a flat ₹100 regardless of weight (per500g = 0 makes
-  // the rate weight-independent). Made-in-India pieces ship within India
-  // on this single low rate.
-  IN: { baseInr: 100, per500gInr: 0, etaBusinessDays: [2, 5] },
-};
-
 /**
- * Fallback for "Other" (out-of-list) destinations — a conservative
- * worldwide rate so a buyer anywhere can still check out. Duties + taxes
- * aren't quoted (no profile), so these orders are non-DDP: the buyer pays
- * import charges at delivery. Replaced by the real carrier's per-country
- * rate when Xindus/DHL light up.
+ * The rate card checkout charges while sellers book their own couriers.
+ * Its values live in admin settings (/admin/settings/shipping, stored in
+ * platform_settings → "shipping"); DEFAULT_SHIPPING in lib/settings/schema
+ * is the card haat launched with and the fallback when nothing is stored.
+ *
+ *   price = base (first 500 g) + per-500 g × each extra 500 g or part of it
+ *
+ * Destinations without their own row ("Other" at checkout) use the
+ * rest-of-world row; those orders are non-DDP (no duty profile), so the
+ * buyer settles import charges at delivery.
  */
-const DEFAULT_INTL_TARIFF: Tariff = { baseInr: 1700, per500gInr: 1000, etaBusinessDays: [8, 18] };
+export function tariffFor(card: ShippingSettings, country: string): ShippingTariff {
+  return card.rates[country] ?? card.restOfWorld;
+}
 
-export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
-  if (input.weightG > MAX_WEIGHT_G) {
+/** Shipping for one parcel against a given rate card — pure. */
+export function quoteRateFromCard(
+  card: ShippingSettings,
+  input: LogisticsRateInput,
+): LogisticsRateResult {
+  if (input.weightG > card.maxWeightG) {
     return {
       ok: false,
       miss: {
         reason: "weight_exceeds_max",
-        message: `Shipments over ${MAX_WEIGHT_G / 1000} kg need a freight quote — split into smaller packages.`,
+        message: `Shipments over ${card.maxWeightG / 1000} kg need a freight quote — split into smaller packages.`,
       },
     };
   }
-  // Out-of-list destinations fall back to a flat worldwide rate so any buyer
-  // can check out (duties settle at delivery — see DEFAULT_INTL_TARIFF).
-  const tariff = TARIFFS[input.toCountry] ?? DEFAULT_INTL_TARIFF;
+  const tariff = tariffFor(card, input.toCountry);
   // First 500g is in `base`; round up so 501g costs the same as 999g.
   const weight = Math.max(0, input.weightG);
   const billable500gPackets = weight <= 500 ? 0 : Math.ceil((weight - 500) / 500);
@@ -80,19 +70,32 @@ export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
     ok: true,
     rate: {
       amountInrMinor: inr * 100,
-      etaBusinessDays: tariff.etaBusinessDays,
+      etaBusinessDays: [tariff.etaMin, tariff.etaMax],
       carrier: "mock",
       serviceLevel: "standard",
     },
   };
 }
 
+/** The launch rate card (no admin overrides). Pure fallback for tests and
+ *  the pure landed-cost modules. */
+export function quoteMockRate(input: LogisticsRateInput): LogisticsRateResult {
+  return quoteRateFromCard(DEFAULT_SHIPPING, input);
+}
+
 export class MockLogisticsProvider implements LogisticsProvider {
   readonly name = "mock" as const;
   readonly supportedQuoteCurrencies = ["INR"] as const;
 
+  /**
+   * @param loadRateCard the admin-configured card (server code passes
+   *   getSettings("shipping")); omitted → the launch defaults.
+   */
+  constructor(private readonly loadRateCard?: () => Promise<ShippingSettings>) {}
+
   async getRate(input: LogisticsRateInput): Promise<LogisticsRateResult> {
-    return quoteMockRate(input);
+    const card = this.loadRateCard ? await this.loadRateCard() : DEFAULT_SHIPPING;
+    return quoteRateFromCard(card, input);
   }
 
   async bookShipment(input: BookShipmentInput): Promise<BookShipmentResult> {
@@ -138,5 +141,6 @@ export class MockLogisticsProvider implements LogisticsProvider {
   }
 }
 
-export const MOCK_LOGISTICS_TARIFFS = TARIFFS;
-export const MOCK_LOGISTICS_MAX_WEIGHT_G = MAX_WEIGHT_G;
+/** The launch card's tariffs and weight ceiling, for tests + references. */
+export const MOCK_LOGISTICS_TARIFFS = DEFAULT_SHIPPING.rates;
+export const MOCK_LOGISTICS_MAX_WEIGHT_G = DEFAULT_SHIPPING.maxWeightG;

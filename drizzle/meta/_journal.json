@@ -435,6 +435,13 @@
       "when": 1791555281683,
       "tag": "0061_payout_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1791557286323,
+      "tag": "0062_ambassadors_resale_refunds",
+      "breakpoints": true
     }
   ]
 }

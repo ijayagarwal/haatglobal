@@ -26,6 +26,7 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
+import { approvePendingForReleasedHolds } from "@/lib/ambassadors/lifecycle";
 import { env } from "@/lib/env";
 import { releaseEligibleHolds } from "@/lib/escrow/release";
 import { log } from "@/lib/log";
@@ -69,7 +70,10 @@ async function handle(req: NextRequest) {
   results.push(
     await run("escrow-release", async () => {
       const released = await releaseEligibleHolds();
-      return { released: released.length };
+      // Safety net: approve any ambassador earning whose seller hold is
+      // already released but whose approval hook was missed.
+      const approved = await approvePendingForReleasedHolds();
+      return { released: released.length, earningsApproved: approved };
     }),
   );
   results.push(await run("payouts", () => runPayoutBatch()));

@@ -87,6 +87,13 @@ export const orders = pgTable(
      *  the seller-price model existed. */
     markupBps: integer("markup_bps"),
 
+    /** Ambassador this order is attributed to (link click or resale link),
+     *  for reporting. Plain uuid — no FK, to keep the schema graph acyclic;
+     *  the earnings ledger (ambassador_earnings) carries the real FKs. */
+    ambassadorId: uuid("ambassador_id"),
+    /** "link" | "resale" — how the attribution was made. */
+    attributionSource: text("attribution_source"),
+
     placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
 
     /** B2B $1 sample orders bypass the normal cart + landed-cost pipe.

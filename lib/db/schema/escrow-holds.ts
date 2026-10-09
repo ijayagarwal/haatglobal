@@ -51,6 +51,17 @@ export const escrowHolds = pgTable(
      *  logistics pass-through while sellers book their own couriers. */
     sellerPayoutInrMinor: bigint("seller_payout_inr_minor", { mode: "number" }),
 
+    /**
+     * Cumulative amount refunded to the buyer from this hold, in the hold's
+     * (buyer) currency. A PARTIAL refund — one line of a multi-item bundle,
+     * a "keep it" goodwill refund — used to flip the whole hold to
+     * `refunded`, so the seller was paid nothing for the pieces the buyer
+     * kept. Now partial refunds accumulate here, the hold stays live, and
+     * the payout ledger pays the seller the unrefunded share. Only a refund
+     * of everything still held flips status to `refunded`.
+     */
+    refundedMinor: bigint("refunded_minor", { mode: "number" }).notNull().default(0),
+
     /** Admin freeze — a disputed hold is skipped by release + payout until
      *  cleared. Set with a reason; cleared by nulling both. */
     frozenAt: timestamp("frozen_at", { withTimezone: true }),

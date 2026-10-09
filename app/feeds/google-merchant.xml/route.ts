@@ -3,8 +3,9 @@ import { findSubcategory } from "@/lib/categories/subcategories";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, productVariants, sellers } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
-import { quoteMockRate } from "@/lib/integrations/logistics/mock";
+import { quoteRateFromCard } from "@/lib/integrations/logistics/mock";
 import { buildGoogleMerchantXml, type ProductFeedItem } from "@/lib/seo/product-feed";
+import { getSettings } from "@/lib/settings";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
@@ -36,6 +37,8 @@ export const dynamic = "force-dynamic";
 const MAX_ITEMS = 5000;
 
 export async function GET() {
+  // The admin rate card — the same one checkout charges.
+  const shippingCard = await getSettings("shipping");
   const rows = await db
     .select({
       id: products.id,
@@ -102,7 +105,7 @@ export async function GET() {
     // file → omit the attribute (account-level settings apply).
     let shippingUsMajor: number | undefined;
     if (r.weightG && r.weightG > 0) {
-      const rate = quoteMockRate({
+      const rate = quoteRateFromCard(shippingCard, {
         fromCountry: "IN",
         toCountry: "US",
         weightG: r.weightG,

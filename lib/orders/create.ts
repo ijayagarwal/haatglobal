@@ -28,13 +28,19 @@
 
 import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import {
+  buildOrderEarnings,
+  notifyNewEarnings,
+  resolveLinkAttribution,
+} from "@/lib/ambassadors/lifecycle";
 import { getProfile } from "@/lib/auth/session";
-import { loadCartView } from "@/lib/cart/server-view";
+import { buildCartView, cartLineKey } from "@/lib/cart/build-view";
 import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { CHECKOUT_COUNTRIES } from "@/lib/checkout/schema";
 import { mockPaymentsAllowed, verifyPaymentForOrder } from "@/lib/checkout/verify-payment";
 import { db } from "@/lib/db/client";
 import {
+  ambassadorEarnings,
   cartItems,
   carts,
   discountRedemptions,
@@ -63,7 +69,7 @@ import { tcsMinor } from "@/lib/tax/tcs";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
 import { loadSellerUnitPrices, sellerPriceKey } from "./seller-prices";
-import { type BundleSettlement, settleBundle } from "./settlement";
+import { type BundleSettlement, discountShareOf, settleBundle } from "./settlement";
 import { notifyLowStockAfterOrder } from "./stock";
 
 const inputSchema = z.object({
@@ -191,8 +197,10 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     }
 
     // Re-fetch the cart view server-side so totals are computed against
-    // current stock + FX, not whatever the client passed up.
-    const view = await loadCartView({
+    // current stock + FX, not whatever the client passed up. The private
+    // half (list price + any reseller margin per line) never leaves the
+    // server; settlement reads it below.
+    const { view, privateLines } = await buildCartView({
       lines: data.lines,
       buyerCountry: data.buyerCountry,
       buyerCurrency: data.buyerCurrency,
@@ -285,6 +293,18 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       getSettings("payouts"),
       loadSellerUnitPrices(view.bundles.flatMap((b) => b.lines)),
     ]);
+    // haat's list price per unit (excluding any reseller margin) and the
+    // reseller margin, from the server-only half of the cart view.
+    const privateFor = (line: {
+      productId: string;
+      variantId?: string;
+      unitPriceInrMinor: number;
+    }) =>
+      privateLines.get(cartLineKey(line)) ?? {
+        listUnitInrMinor: line.unitPriceInrMinor,
+        resaleMarginUnitInrMinor: 0,
+        resale: null,
+      };
     const sellerUnitFor = (line: {
       productId: string;
       variantId?: string;
@@ -293,7 +313,7 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       sellerUnitPrices.get(sellerPriceKey(line.productId, line.variantId)) ??
       // Product vanished mid-checkout — never pay more than the list price
       // could have carried.
-      sellerPriceFromListPrice(line.unitPriceInrMinor, pricingSettings.markupBps);
+      sellerPriceFromListPrice(privateFor(line).listUnitInrMinor, pricingSettings.markupBps);
     const settlementBySeller = new Map<string, BundleSettlement>();
     for (const bundle of view.bundles) {
       if (!bundle.cost) continue;
@@ -302,8 +322,9 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         settleBundle({
           lines: bundle.lines.map((l) => ({
             qty: l.qty,
-            listUnitInrMinor: l.unitPriceInrMinor,
+            listUnitInrMinor: privateFor(l).listUnitInrMinor,
             sellerUnitInrMinor: sellerUnitFor(l),
+            resaleMarginUnitInrMinor: privateFor(l).resaleMarginUnitInrMinor,
           })),
           shippingInrMinor: bundle.cost.inr.shippingMinor,
           dutyInrMinor: bundle.cost.inr.dutyMinor,
@@ -313,9 +334,22 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       );
     }
 
+    // ---- Ambassador attribution. -----------------------------------------
+    // A resale line belongs to its reseller; everything else to whoever's
+    // link the buyer last clicked (cookie), if anyone. Self-referrals and
+    // expired / inactive codes attribute to nobody.
+    const buyerIdentity = { buyerUserId: profile?.id ?? null, buyerEmail: data.buyerEmail };
+    const linkAmbassador = await resolveLinkAttribution(buyerIdentity);
+    const firstResale = view.bundles
+      .flatMap((b) => b.lines)
+      .map((l) => privateFor(l).resale)
+      .find((r) => r !== null);
+    const orderAmbassadorId = firstResale?.ambassadorId ?? linkAmbassador?.id ?? null;
+
     // Allocated only once payment is proven, so a rejected attempt doesn't
     // burn a number from the sequence.
     const orderNumber = await nextOrderNumber();
+    let createdEarnings: Awaited<ReturnType<typeof buildOrderEarnings>> = [];
 
     // ---- Transaction. Every insert in here or none of them. ----------
     let createdOrderId = "";
@@ -340,6 +374,8 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           paymentProvider: data.paymentProvider,
           paymentIntentId: data.paymentIntentId,
           markupBps: pricingSettings.markupBps,
+          ambassadorId: orderAmbassadorId,
+          attributionSource: firstResale ? "resale" : linkAmbassador ? "link" : null,
         })
         .returning({ id: orders.id });
       if (!orderRow) throw new Error("order insert returned no row");
@@ -347,22 +383,72 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
 
       // order_items: flatten every bundle's lines.
       const itemRows = view.bundles.flatMap((bundle) =>
-        bundle.lines.map((line) => ({
-          orderId: orderRow.id,
-          productId: line.productId,
-          variantId: line.variantId ?? null,
-          sellerId: bundle.sellerId,
-          qty: line.qty,
-          unitPriceInrMinor: line.unitPriceInrMinor,
-          sellerUnitPriceInrMinor: sellerUnitFor(line),
-          lineSubtotalMinor: line.subtotalMinor,
-          lineDutyMinor: line.dutyMinor,
-          titleSnapshot: line.titleEn,
-          photoUrlSnapshot: line.primaryPhotoUrl ?? null,
-          variantLabelSnapshot: line.variantLabel ?? null,
-        })),
+        bundle.lines.map((line) => {
+          const priv = privateFor(line);
+          return {
+            orderId: orderRow.id,
+            productId: line.productId,
+            variantId: line.variantId ?? null,
+            sellerId: bundle.sellerId,
+            qty: line.qty,
+            unitPriceInrMinor: line.unitPriceInrMinor,
+            sellerUnitPriceInrMinor: sellerUnitFor(line),
+            resaleLinkId: priv.resale?.linkId ?? null,
+            resaleMarginInrMinor: priv.resale ? priv.resaleMarginUnitInrMinor : null,
+            lineSubtotalMinor: line.subtotalMinor,
+            lineDutyMinor: line.dutyMinor,
+            titleSnapshot: line.titleEn,
+            photoUrlSnapshot: line.primaryPhotoUrl ?? null,
+            variantLabelSnapshot: line.variantLabel ?? null,
+          };
+        }),
       );
-      await tx.insert(orderItems).values(itemRows);
+      const insertedItems = await tx.insert(orderItems).values(itemRows).returning({
+        id: orderItems.id,
+        productId: orderItems.productId,
+        variantId: orderItems.variantId,
+      });
+
+      // ---- Ambassador earnings (pending until escrow releases). ---------
+      // Inside the transaction: an order and what it earned commit together.
+      const itemIdByKey = new Map(
+        insertedItems.map((i) => [
+          cartLineKey({ productId: i.productId ?? "", variantId: i.variantId ?? undefined }),
+          i.id,
+        ]),
+      );
+      createdEarnings = await buildOrderEarnings({
+        orderId: orderRow.id,
+        buyer: buyerIdentity,
+        linkAmbassador,
+        discountShare: discountShareOf(discount?.amountMinor ?? 0, view.subtotalMinor),
+        lines: view.bundles.flatMap((bundle) =>
+          bundle.lines.flatMap((line) => {
+            const orderItemId = itemIdByKey.get(cartLineKey(line));
+            if (!orderItemId) return [];
+            const priv = privateFor(line);
+            return [
+              {
+                orderItemId,
+                sellerId: bundle.sellerId,
+                qty: line.qty,
+                sellerUnitInrMinor: sellerUnitFor(line),
+                resale: priv.resale
+                  ? {
+                      linkId: priv.resale.linkId,
+                      ambassadorId: priv.resale.ambassadorId,
+                      ambassadorUserId: priv.resale.ambassadorUserId,
+                      marginUnitInrMinor: priv.resaleMarginUnitInrMinor,
+                    }
+                  : null,
+              },
+            ];
+          }),
+        ),
+      });
+      if (createdEarnings.length > 0) {
+        await tx.insert(ambassadorEarnings).values(createdEarnings).onConflictDoNothing();
+      }
 
       // ---- Stock decrement, guarded. -----------------------------------
       // The WHERE clause re-checks the quantity at write time, so two
@@ -440,27 +526,38 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
 
       // escrow_holds: one per per-seller bundle (held until delivery + the
       // seller's payout window). Carries the INR settlement snapshot the
-      // payout run pays from.
-      const escrowRows = view.bundles
-        .filter((b) => b.cost !== null)
-        .map((bundle) => {
-          const cost = bundle.cost as NonNullable<typeof bundle.cost>;
-          const s = settlementBySeller.get(bundle.sellerId);
-          return {
-            orderId: orderRow.id,
-            sellerId: bundle.sellerId,
-            amountMinor: cost.totalMinor,
-            currency: view.currency,
-            status: "held" as const,
-            pricingModel: s ? "seller_price" : null,
-            goodsSellerInrMinor: s?.goodsSellerInrMinor ?? null,
-            goodsListInrMinor: s?.goodsListInrMinor ?? null,
-            shippingInrMinor: s?.shippingInrMinor ?? null,
-            dutyInrMinor: s?.dutyInrMinor ?? null,
-            taxInrMinor: s?.taxInrMinor ?? null,
-            sellerPayoutInrMinor: s?.sellerPayoutInrMinor ?? null,
-          };
-        });
+      // payout run pays from. `amountMinor` is what the buyer actually paid
+      // for the bundle: its total less its share of any discount (by goods
+      // subtotal; the last bundle takes the rounding remainder), so a full
+      // refund of one bundle can never exceed what was captured for it.
+      const costedBundles = view.bundles.filter((b) => b.cost !== null);
+      const discountTotal = discount?.amountMinor ?? 0;
+      let discountLeft = discountTotal;
+      const escrowRows = costedBundles.map((bundle, index) => {
+        const cost = bundle.cost as NonNullable<typeof bundle.cost>;
+        const s = settlementBySeller.get(bundle.sellerId);
+        const share =
+          index === costedBundles.length - 1
+            ? discountLeft
+            : view.subtotalMinor > 0
+              ? Math.floor((discountTotal * cost.subtotalMinor) / view.subtotalMinor)
+              : 0;
+        discountLeft -= share;
+        return {
+          orderId: orderRow.id,
+          sellerId: bundle.sellerId,
+          amountMinor: Math.max(0, cost.totalMinor - share),
+          currency: view.currency,
+          status: "held" as const,
+          pricingModel: s ? "seller_price" : null,
+          goodsSellerInrMinor: s?.goodsSellerInrMinor ?? null,
+          goodsListInrMinor: s?.goodsListInrMinor ?? null,
+          shippingInrMinor: s?.shippingInrMinor ?? null,
+          dutyInrMinor: s?.dutyInrMinor ?? null,
+          taxInrMinor: s?.taxInrMinor ?? null,
+          sellerPayoutInrMinor: s?.sellerPayoutInrMinor ?? null,
+        };
+      });
       await tx.insert(escrowHolds).values(escrowRows);
 
       // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value = the
@@ -542,6 +639,12 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     // order. Idempotent, so a retried checkout can't mint two rewards.
     if (profile) {
       void rewardReferralForOrder({ refereeUserId: profile.id, orderId: createdOrderId });
+    }
+
+    // Tell each ambassador what this order earned them. After commit, best
+    // effort — the ledger row is the record; the bell is a courtesy.
+    if (createdEarnings.length > 0) {
+      void notifyNewEarnings(createdEarnings, orderNumber);
     }
 
     // New-order seller alerts — bell + instant email, one per seller in

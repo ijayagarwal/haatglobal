@@ -1,5 +1,8 @@
+import { ArrowSquareOut, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { loadAdminQueueCounts } from "@/lib/admin/nav-counts";
 import { requireAdmin } from "@/lib/auth/session";
 
 /**
@@ -11,123 +14,65 @@ import { requireAdmin } from "@/lib/auth/session";
  */
 export const dynamic = "force-dynamic";
 
+export const metadata = { robots: { index: false, follow: false } };
+
 /**
- * /admin shell — hard-gated to type=admin at the layout level.
- *
- * Ops/admin surface, visually distinct from buyer + seller. Ink top bar
- * mirrors the field-rep treatment so the "you're acting on behalf of the
- * platform" framing is consistent. Full ops queues + delegation + audit
- * tools land in Phase 6 (P6.C001-010); this layout just gates everything.
+ * /admin shell — ink top bar (search across orders, people and products),
+ * grouped sidebar with live queue badges, and a wide content column for
+ * tables. Every page re-checks requireAdmin itself; this layout's check is
+ * the outer gate, not the only one (layouts don't re-run on client
+ * navigation).
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
+  const counts = await loadAdminQueueCounts();
+
   return (
     <div className="bg-bone text-ink flex min-h-screen flex-col">
-      <header className="bg-ink text-paper border-paper/10 border-b">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 md:px-8">
-          <Link href="/admin" className="flex items-center gap-3">
-            <Wordmark variant="full" size={24} className="text-paper" />
-            <span className="text-caption text-paper/70 uppercase tracking-[2px]">Admin</span>
+      <header className="bg-ink text-paper border-paper/10 sticky top-0 z-40 border-b">
+        <div className="flex h-14 items-center gap-4 px-4 md:px-6">
+          <Link href="/admin" className="flex shrink-0 items-center gap-3">
+            <Wordmark variant="full" size={22} className="text-paper" />
+            <span className="text-caption text-paper/70 hidden uppercase tracking-[2px] sm:inline">
+              Admin
+            </span>
           </Link>
-          <span className="text-caption text-paper/70 font-mono">
+          <form action="/admin/search" method="get" className="mx-auto w-full max-w-xl">
+            <label className="bg-paper/10 focus-within:bg-paper/15 flex items-center gap-2 rounded-card px-3">
+              <MagnifyingGlass size={16} className="text-paper/70 shrink-0" aria-hidden />
+              <span className="sr-only">Search orders, people and products</span>
+              <input
+                type="search"
+                name="q"
+                placeholder="Search orders, emails, sellers, products…"
+                className="text-paper placeholder:text-paper/50 h-9 w-full bg-transparent text-body-sm outline-none"
+              />
+            </label>
+          </form>
+          <Link
+            href="/"
+            target="_blank"
+            className="text-paper/70 hover:text-paper hidden shrink-0 items-center gap-1 text-caption lg:inline-flex"
+          >
+            View site <ArrowSquareOut size={12} aria-hidden />
+          </Link>
+          <span className="text-caption text-paper/70 hidden max-w-[180px] shrink-0 truncate font-mono md:inline">
             {admin.name ?? admin.email ?? "Admin"}
           </span>
         </div>
-        <nav className="mx-auto flex max-w-5xl flex-wrap gap-x-5 gap-y-2 px-6 pb-3 md:px-8">
-          <Link
-            href="/admin/listings/review"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Listings
-          </Link>
-          <Link
-            href="/admin/gi-claims"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            GI claims
-          </Link>
-          <Link
-            href="/admin/categories"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Categories
-          </Link>
-          <Link
-            href="/admin/homepage"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Homepage
-          </Link>
-          <Link
-            href="/admin/offers"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Offers
-          </Link>
-          <Link
-            href="/admin/first-hundred"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            First Hundred
-          </Link>
-          <Link
-            href="/admin/sellers"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Sellers
-          </Link>
-          <Link
-            href="/admin/users"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Users
-          </Link>
-          <Link
-            href="/admin/orders"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Orders
-          </Link>
-          <Link
-            href="/admin/refunds"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Refunds
-          </Link>
-          <Link
-            href="/admin/support"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Support
-          </Link>
-          <Link
-            href="/admin/collections"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Collections
-          </Link>
-          <Link
-            href="/admin/seller-stories"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Stories
-          </Link>
-          <Link
-            href="/admin/tax"
-            className="text-paper/70 hover:text-paper text-body-sm underline-offset-4 hover:underline"
-          >
-            Tax
-          </Link>
-        </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10 md:px-8">{children}</main>
+      <div className="flex flex-1 flex-col md:flex-row">
+        <AdminNav counts={counts} />
+        <main className="min-w-0 flex-1 px-4 py-8 md:px-8 md:py-10">
+          <div className="mx-auto w-full max-w-6xl">{children}</div>
+        </main>
+      </div>
 
       <footer className="border-mist border-t">
-        <div className="mx-auto max-w-5xl px-6 py-5 md:px-8">
+        <div className="px-4 py-4 md:px-8">
           <p className="text-caption text-stone">
-            Every action you take here is audit-logged with your id, IP, and the product you're
-            reviewing.
+            Every action you take here is audit-logged with your id, the time, and what changed.
           </p>
         </div>
       </footer>

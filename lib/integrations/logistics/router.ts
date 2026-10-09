@@ -12,6 +12,7 @@
  */
 
 import { env } from "@/lib/env";
+import { getSettings } from "@/lib/settings";
 import { createDhlProviderFromEnv } from "./dhl-env";
 import { createFedExProviderFromEnv } from "./fedex-env";
 import { createIndiaPostProviderFromEnv } from "./indiapost-env";
@@ -46,7 +47,9 @@ export function getLogisticsProvider(): LogisticsProvider {
       singleton = createMultiCarrierRouterFromEnv();
       break;
     case "mock":
-      singleton = new MockLogisticsProvider();
+      // "mock" = no carrier API: checkout charges haat's own rate card,
+      // which admins edit at /admin/settings/shipping.
+      singleton = new MockLogisticsProvider(() => getSettings("shipping"));
       break;
   }
   return singleton;

@@ -5,8 +5,10 @@ import { RowCta } from "@/components/buyer/home/RowCta";
 import { categoryHero } from "@/lib/buyer/category-images";
 import { db } from "@/lib/db/client";
 import { categories } from "@/lib/db/schema";
+import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { formatShippingFrom } from "@/lib/pricing/display-price";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 
 /**
  * Category portals — Design System v2 §09 B-01 section 2.
@@ -70,7 +72,10 @@ export async function CategoryPortals() {
     resolveCurrency(),
   ]);
   const heroBySlug = new Map(rows.map((r) => [r.slug, r.heroImage]));
-  const shippingFrom = formatShippingFrom(currency);
+  const shippingFrom = formatShippingFrom(
+    currency,
+    await shippingFromInrMinor(await resolveNavDestination()),
+  );
 
   return (
     <section className="mx-auto max-w-[1280px] px-6 py-16 md:px-8 md:py-20">

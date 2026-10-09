@@ -10,6 +10,7 @@ import { getProfile } from "@/lib/auth/session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
 import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo/json-ld";
 
 /**
@@ -80,7 +81,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
         {children}
       </div>
       <Footer />
-      <CartDrawer currency={currency} />
+      <CartDrawer currency={currency} shippingFromInrMinor={await shippingFromInrMinor(country)} />
       <CartSync isAuthenticated={profile !== null} />
       {/* Anonymous visitors only — a one-time nudge to create an account. */}
       {profile === null && <SignupPromptModal />}

@@ -21,6 +21,7 @@
  */
 
 import { and, eq, isNull, lte } from "drizzle-orm";
+import { approveEarningsForReleasedHolds } from "@/lib/ambassadors/lifecycle";
 import { db } from "@/lib/db/client";
 import { escrowHolds } from "@/lib/db/schema";
 import { summariseTotalsByCurrency } from "@/lib/escrow/release-summary";
@@ -74,6 +75,10 @@ export async function releaseEligibleHolds(now: Date = new Date()): Promise<Rele
       },
       "escrow release pass complete",
     );
+    // Released = delivered and the buyer's window passed with no refund: the
+    // ambassador earnings on those lines are now safe to pay. Every release
+    // path goes through here, so the hook can't be forgotten by one of them.
+    await approveEarningsForReleasedHolds(rows);
   }
   return rows;
 }

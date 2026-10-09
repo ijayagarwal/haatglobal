@@ -17,26 +17,26 @@ import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
 import { cn } from "@/lib/utils";
 
-export type ActionState = { ok: boolean; message: string } | null;
+export type ActionState = { ok: boolean; message?: string } | null;
 
-export function ActionForm({
+export function ActionForm<S extends ActionState>({
   action,
   children,
   className,
   confirm,
   showInline = true,
 }: {
-  action: (prev: ActionState, form: FormData) => Promise<ActionState>;
+  action: (prev: S, form: FormData) => Promise<S>;
   children: React.ReactNode;
   className?: string;
   /** Confirmation prompt shown before submitting. */
   confirm?: string;
   showInline?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, null);
+  const [state, formAction] = useActionState<S, FormData>(action, null as Awaited<S>);
 
   useEffect(() => {
-    if (!state) return;
+    if (!state?.message) return;
     if (state.ok) toast.success(state.message);
     else toast.error(state.message);
   }, [state]);
@@ -50,7 +50,7 @@ export function ActionForm({
       }}
     >
       {children}
-      {showInline && state && (
+      {showInline && state?.message && (
         <p role="status" className={cn("text-caption mt-2", state.ok ? "text-sage" : "text-brick")}>
           {state.message}
         </p>

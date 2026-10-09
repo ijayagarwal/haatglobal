@@ -11,6 +11,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { approveEarningsForReleasedHolds } from "@/lib/ambassadors/lifecycle";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { auditLogs, escrowHolds } from "@/lib/db/schema";
@@ -221,6 +222,7 @@ export async function releaseHoldNow(
     targetId: parsed.data.holdId,
     payload: { reason: parsed.data.reason },
   });
+  await approveEarningsForReleasedHolds(released);
   return done("Released — it's now in the ready-to-pay list.");
 }
 

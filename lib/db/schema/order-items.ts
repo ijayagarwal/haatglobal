@@ -46,6 +46,11 @@ export const orderItems = pgTable(
     // NULL on orders placed before the seller-price model (settled under the
     // commission terms of the time; see lib/payouts/ledger.ts).
     sellerUnitPriceInrMinor: bigint("seller_unit_price_inr_minor", { mode: "number" }),
+    // Bought through an ambassador's resale link: which link, and the
+    // reseller's margin per unit (INR paise) included in unitPriceInrMinor.
+    // Plain uuid (no FK) to keep the schema graph acyclic.
+    resaleLinkId: uuid("resale_link_id"),
+    resaleMarginInrMinor: bigint("resale_margin_inr_minor", { mode: "number" }),
     lineSubtotalMinor: bigint("line_subtotal_minor", { mode: "number" }).notNull(),
     lineDutyMinor: bigint("line_duty_minor", { mode: "number" }).notNull(),
 

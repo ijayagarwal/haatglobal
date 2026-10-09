@@ -16,6 +16,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { rowsOf } from "@/lib/db/rows";
 import { log } from "@/lib/log";
 
 export type RepriceSummary = {
@@ -25,10 +26,9 @@ export type RepriceSummary = {
   variantsRepriced: number;
 };
 
+/** Rows an UPDATE … RETURNING touched (driver-agnostic). */
 function rowCount(result: unknown): number {
-  if (Array.isArray(result)) return result.length;
-  const count = (result as { count?: number } | null)?.count;
-  return typeof count === "number" ? count : 0;
+  return rowsOf(result).length;
 }
 
 export async function repriceCatalogue(markupBps: number): Promise<RepriceSummary> {

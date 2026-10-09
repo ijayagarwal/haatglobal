@@ -16,6 +16,14 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
+import {
+  AMBASSADOR_COOKIE,
+  AMBASSADOR_COOKIE_MAX_AGE_SECONDS,
+  AMBASSADOR_PARAM,
+  ambassadorCodeFromResaleCode,
+  encodeAttributionCookie,
+  isValidAmbassadorCode,
+} from "@/lib/ambassadors/rules";
 import { updateSession } from "@/lib/auth/supabase-middleware";
 import { isLiveCategory } from "@/lib/categories/live";
 import {
@@ -81,6 +89,30 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         path: "/",
       });
     }
+  }
+
+  // 4) Ambassador attribution (lib/ambassadors/rules.ts). Two ways in:
+  //    `?amb=CODE` on any page, or a resale page `/r/CODE-XXXX` whose code
+  //    embeds the ambassador's. Unlike the buyer invite above, LAST click
+  //    wins — the affiliate norm: credit goes to whoever sent the buyer most
+  //    recently. The code is only shape-checked here (no DB at the edge);
+  //    createOrder verifies the ambassador is real, active, not the buyer,
+  //    and that the click is inside the configured window.
+  const ambParam = request.nextUrl.searchParams.get(AMBASSADOR_PARAM)?.trim().toUpperCase();
+  const resaleMatch = request.nextUrl.pathname.match(/^\/r\/([^/]+)\/?$/);
+  const ambCode =
+    ambParam && isValidAmbassadorCode(ambParam)
+      ? ambParam
+      : resaleMatch
+        ? ambassadorCodeFromResaleCode(decodeURIComponent(resaleMatch[1]))
+        : null;
+  if (ambCode) {
+    response.cookies.set(AMBASSADOR_COOKIE, encodeAttributionCookie(ambCode), {
+      maxAge: AMBASSADOR_COOKIE_MAX_AGE_SECONDS,
+      sameSite: "lax",
+      path: "/",
+      httpOnly: true,
+    });
   }
 
   return response;

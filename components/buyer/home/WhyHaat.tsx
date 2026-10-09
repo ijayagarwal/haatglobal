@@ -1,6 +1,8 @@
 import { CheckCircle, MapPin, ShieldCheck, Tag } from "@phosphor-icons/react/dist/ssr";
+import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { formatShippingFrom } from "@/lib/pricing/display-price";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 
 /**
  * "Why haat?" — Design System v2 §09 B-01 section 7. Quiet value props, each
@@ -36,7 +38,8 @@ function pillars(shippingFrom: string) {
 }
 
 export async function WhyHaat() {
-  const PILLARS = pillars(formatShippingFrom(await resolveCurrency()));
+  const [currency, destination] = await Promise.all([resolveCurrency(), resolveNavDestination()]);
+  const PILLARS = pillars(formatShippingFrom(currency, await shippingFromInrMinor(destination)));
   return (
     <section className="bg-bone-d border-mist border-y">
       <div className="mx-auto max-w-[1280px] px-6 py-20 md:px-8">

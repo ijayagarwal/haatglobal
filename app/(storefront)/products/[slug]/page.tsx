@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AmbassadorProductPanel } from "@/components/ambassadors/AmbassadorProductPanel";
 import { GITagStampPopover } from "@/components/brand/GITagStampPopover";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
@@ -18,6 +19,9 @@ import { ReviewSection } from "@/components/buyer/product/ReviewSection";
 import { RfqRequestButton } from "@/components/buyer/product/RfqRequestButton";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
+import { recordAmbassadorClick } from "@/lib/ambassadors/clicks";
+import { commissionBpsFor, getAmbassadorForUser } from "@/lib/ambassadors/queries";
+import { earningsPerUnit, isValidAmbassadorCode } from "@/lib/ambassadors/rules";
 import { getProfile } from "@/lib/auth/session";
 import { findMoreFromSeller, findSimilarProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
@@ -31,10 +35,13 @@ import {
   users,
 } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
+import { formatCurrency } from "@/lib/i18n/format";
 import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { formatListPrice, formatShippingFrom } from "@/lib/pricing/display-price";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
+import { effectiveSellerPrice } from "@/lib/pricing/markup";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 import {
   loadPublishedReviews,
   loadReviewAggregate,
@@ -44,6 +51,7 @@ import {
 } from "@/lib/reviews/query";
 import { sellerDisplayName, sellerDisplayNameOrNull } from "@/lib/seller/display-name";
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo/json-ld";
+import { getSettings } from "@/lib/settings";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { storyPublicUrl } from "@/lib/storage/story";
@@ -96,6 +104,9 @@ async function loadProduct(slug: string) {
         titleEn: products.titleEn,
         descriptionEn: products.descriptionEn,
         basePriceInr: products.basePriceInr,
+        // Server-only: used to tell a signed-in ambassador what a sale earns
+        // them. Never rendered or passed to a client component.
+        sellerPriceInr: products.sellerPriceInr,
         stockQty: products.stockQty,
         madeToOrder: products.madeToOrder,
         shipToCountryCodes: products.shipToCountryCodes,
@@ -210,6 +221,29 @@ export default async function PublicProductPage({
   // a recording miss must not hold up the page render.
   void recordProductView(profile?.id, product.id);
 
+  // An ambassador link (?amb=CODE) — the proxy already set the attribution
+  // cookie; count the visit for the ambassador's stats.
+  const ambParam = typeof sp.amb === "string" ? sp.amb.trim().toUpperCase() : null;
+  if (ambParam && isValidAmbassadorCode(ambParam)) {
+    void recordAmbassadorClick({ code: ambParam, landingPath: `/products/${product.slug}` });
+  }
+  // The viewer IS an active ambassador → show what sharing this earns them.
+  const viewerAmbassador = profile ? await getAmbassadorForUser(profile.id) : null;
+  const ambassadorPanel =
+    viewerAmbassador?.status === "active" && !product.bulkOnly && product.basePriceInr !== null
+      ? await (async () => {
+          const settings = await getSettings("ambassadors");
+          if (!settings.enabled) return null;
+          return {
+            code: viewerAmbassador.code,
+            earnInr: earningsPerUnit(
+              effectiveSellerPrice(product.sellerPriceInr, product.basePriceInr) ?? 0,
+              commissionBpsFor(viewerAmbassador, settings.commissionBps),
+            ),
+          };
+        })()
+      : null;
+
   // P5.C006-008: review sort + filters from URL params. Defaults to
   // helpful-sort with no filters; chips re-link with updated params.
   const reviewSort: ReviewSort = (REVIEW_SORTS as readonly string[]).includes(
@@ -299,7 +333,7 @@ export default async function PublicProductPage({
   // no price render an em dash, never a formatted zero.
   const formattedListPrice =
     product.basePriceInr !== null ? formatListPrice(product.basePriceInr, buyerCurrency) : "—";
-  const shippingFrom = formatShippingFrom(buyerCurrency);
+  const shippingFrom = formatShippingFrom(buyerCurrency, await shippingFromInrMinor(buyerCountry));
 
   const trail = [
     { label: "Home", href: "/" },
@@ -550,6 +584,19 @@ export default async function PublicProductPage({
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <ShareButton url={shareUrl} title={product.titleEn} />
           </div>
+
+          {ambassadorPanel && (
+            <AmbassadorProductPanel
+              productId={product.id}
+              title={product.titleEn}
+              shareUrl={`${shareUrl}?amb=${ambassadorPanel.code}`}
+              earnLabel={formatCurrency(
+                convertInrMinor(ambassadorPanel.earnInr, buyerCurrency, staticFxSnapshot()),
+                buyerCurrency,
+                { fromMinor: true },
+              )}
+            />
+          )}
         </div>
       </div>
 

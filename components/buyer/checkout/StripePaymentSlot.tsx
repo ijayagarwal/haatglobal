@@ -40,9 +40,9 @@
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useState, useTransition } from "react";
-import { checkoutLinesFrom } from "@/components/buyer/checkout/book-order";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
+import { checkoutLinesFrom } from "@/lib/cart/lines";
 import { useCart } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
 import { type CheckoutInput, checkoutSchema } from "@/lib/checkout/schema";
