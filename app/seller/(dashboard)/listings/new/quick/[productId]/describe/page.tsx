@@ -4,6 +4,7 @@ import { DescribeForm } from "@/components/seller/DescribeForm";
 import { ListingStepper } from "@/components/seller/ListingStepper";
 import { db } from "@/lib/db/client";
 import { products } from "@/lib/db/schema";
+import { requireOwnedProduct } from "@/lib/seller/owned-product";
 
 type Params = Promise<{ productId: string }>;
 
@@ -11,6 +12,7 @@ export const metadata = { title: "Describe it" };
 
 export default async function DescribeStepPage({ params }: { params: Params }) {
   const { productId } = await params;
+  await requireOwnedProduct(productId, `/seller/listings/new/quick/${productId}/describe`);
 
   const [row] = await db
     .select({ descriptionEn: products.descriptionEn })

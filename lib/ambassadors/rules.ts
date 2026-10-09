@@ -149,12 +149,8 @@ export function earningsPerUnit(sellerUnitInrMinor: number, commissionBps: numbe
   return Math.floor((Math.max(0, sellerUnitInrMinor) * commissionBps) / 10_000);
 }
 
-/** Safe internal redirect target from a `?to=` param. */
-export function safeInternalPath(to: string | null | undefined): string {
-  if (!to || typeof to !== "string") return "/";
-  if (!to.startsWith("/") || to.startsWith("//") || to.includes("\\")) return "/";
-  return to.slice(0, 300);
-}
+/** Safe internal redirect target from a `?to=` param (lib/security/safe-path). */
+export { safeInternalPath } from "@/lib/security/safe-path";
 
 export const AMBASSADOR_CHANNELS = [
   "instagram",

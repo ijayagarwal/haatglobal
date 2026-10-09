@@ -234,10 +234,12 @@ export function CheckoutView({
   // clear() means the confirmation screen wins the re-render — the buyer
   // never sees the empty-cart state flash between the cart clearing and
   // the redirect to the order page landing.
-  function finalizeOrder(orderNumber: string) {
+  // trackingPath carries the order's access key, so the confirmation opens
+  // for guests too (lib/orders/access-key.ts).
+  function finalizeOrder(orderNumber: string, trackingPath: string) {
     setPlacedOrderNumber(orderNumber);
     clear();
-    router.push(`/orders/${orderNumber}`);
+    router.push(trackingPath);
   }
 
   // Re-hydrate the right-column summary on items + form-country change.
@@ -362,7 +364,7 @@ export function CheckoutView({
         toast.error(orderResult.message);
         return;
       }
-      finalizeOrder(orderResult.orderNumber);
+      finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
     });
   }
 
@@ -452,7 +454,7 @@ export function CheckoutView({
       toast.error(orderResult.message);
       return;
     }
-    finalizeOrder(orderResult.orderNumber);
+    finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
   }
 
   /**
@@ -482,7 +484,7 @@ export function CheckoutView({
       toast.error(orderResult.message);
       return;
     }
-    finalizeOrder(orderResult.orderNumber);
+    finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
   }
 
   // Resolve the Standard-option label + ETA from the summary's first bundle

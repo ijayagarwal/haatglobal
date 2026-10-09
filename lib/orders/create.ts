@@ -66,6 +66,7 @@ import { rewardReferralForOrder } from "@/lib/offers/referral-actions";
 import { sellerPriceFromListPrice } from "@/lib/pricing/markup";
 import { getSettings } from "@/lib/settings";
 import { tcsMinor } from "@/lib/tax/tcs";
+import { orderTrackingPath } from "./access-key";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
 import { loadSellerUnitPrices, sellerPriceKey } from "./seller-prices";
@@ -96,7 +97,13 @@ const inputSchema = z.object({
 });
 
 export type CreateOrderResult =
-  | { ok: true; orderNumber: string; orderId: string }
+  | {
+      ok: true;
+      orderNumber: string;
+      orderId: string;
+      /** /orders/N?k=… — opens for this buyer even as a guest. */
+      trackingPath: string;
+    }
   | {
       ok: false;
       reason:
@@ -193,7 +200,12 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       .where(eq(orders.paymentIntentId, data.paymentIntentId))
       .limit(1);
     if (existing) {
-      return { ok: true, orderNumber: existing.orderNumber, orderId: existing.id };
+      return {
+        ok: true,
+        orderNumber: existing.orderNumber,
+        orderId: existing.id,
+        trackingPath: orderTrackingPath(existing.orderNumber),
+      };
     }
 
     // Re-fetch the cart view server-side so totals are computed against
@@ -686,7 +698,12 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       },
     });
 
-    return { ok: true, orderNumber, orderId: createdOrderId };
+    return {
+      ok: true,
+      orderNumber,
+      orderId: createdOrderId,
+      trackingPath: orderTrackingPath(orderNumber),
+    };
   } catch (err) {
     if (err instanceof OutOfStockError) {
       return {

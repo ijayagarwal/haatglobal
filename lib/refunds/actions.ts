@@ -27,6 +27,7 @@ import type { Currency } from "@/lib/fx/types";
 import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
+import { isValidOrderAccessKey } from "@/lib/orders/access-key";
 import { recordRefundEvent } from "./audit";
 import { refundedAmountMinor, routeRefund } from "./routing";
 import type { RefundReason } from "./types";
@@ -86,23 +87,23 @@ export async function submitRefundRequest(
     return { ok: false, message: "We can't find that order." };
   }
 
-  // Ownership: signed-in user matches userId, OR caller is a guest
-  // and the order is also guest (userId null) — guests post-checkout
-  // get a magic-link surface in BACKLOG; until then they can't open
-  // refunds (mailto: handoff still works).
+  // Ownership: signed-in user matches userId; or, for a guest order
+  // (userId null), a signed-in user whose email matches, or the order's
+  // access key from the buyer's order email (lib/orders/access-key.ts).
   const profile = await getProfile();
   if (order.userId) {
     if (!profile || profile.id !== order.userId) {
       return { ok: false, message: "Sign in to manage this order." };
     }
-  } else if (profile) {
-    // Order has no userId; signed-in user can claim only if the email
-    // matches their account.
-    if (profile.email !== order.buyerEmail) {
-      return { ok: false, message: "This order belongs to a different account." };
-    }
-  } else {
-    return { ok: false, message: "Open this order from your account inbox to file a request." };
+  } else if (profile && profile.email === order.buyerEmail) {
+    // Guest order claimed by its buyer's account.
+  } else if (!isValidOrderAccessKey(order.orderNumber, form.get("k"))) {
+    return {
+      ok: false,
+      message: profile
+        ? "This order belongs to a different account."
+        : "Open this order from the link in your order email to file a request.",
+    };
   }
 
   const [item] = await db

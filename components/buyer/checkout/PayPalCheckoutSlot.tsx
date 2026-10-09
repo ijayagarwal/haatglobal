@@ -71,7 +71,7 @@ export function PayPalCheckoutSlot({
   /** Called with the booked order number once createOrder succeeds. The
    *  parent owns the "order received" confirmation + cart clear + redirect
    *  so every payment method shares one finalize path. */
-  onPlaced: (orderNumber: string) => void;
+  onPlaced: (orderNumber: string, trackingPath: string) => void;
 }) {
   const items = useCart((s) => s.items);
 
@@ -141,7 +141,7 @@ export function PayPalCheckoutSlot({
               toast.error(orderResult.message);
               return;
             }
-            onPlaced(orderResult.orderNumber);
+            onPlaced(orderResult.orderNumber, orderResult.trackingPath);
           }}
           onError={(err) => {
             // PayPal surfaces SDK errors here; usually network/script

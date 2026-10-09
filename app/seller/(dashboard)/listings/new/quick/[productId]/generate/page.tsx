@@ -7,6 +7,7 @@ import { ListingStepper } from "@/components/seller/ListingStepper";
 import { db } from "@/lib/db/client";
 import { products } from "@/lib/db/schema";
 import { AI_LISTING_UNDER_MAINTENANCE } from "@/lib/seller/listing-maintenance";
+import { requireOwnedProduct } from "@/lib/seller/owned-product";
 
 type Params = Promise<{ productId: string }>;
 
@@ -25,6 +26,7 @@ export const metadata = { title: "Generating your listing" };
  */
 export default async function GenerateStepPage({ params }: { params: Params }) {
   const { productId } = await params;
+  await requireOwnedProduct(productId, `/seller/listings/new/quick/${productId}/generate`);
 
   if (AI_LISTING_UNDER_MAINTENANCE) {
     return (

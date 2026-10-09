@@ -1,9 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db/client";
 import { orderItems, orders, products } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { resolveOrderViewer } from "@/lib/orders/access-key";
 import { IssueForm } from "./IssueForm";
 
 export const metadata = {
@@ -22,21 +23,35 @@ export const metadata = {
  */
 export default async function OrderIssuePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orderNumber: string; itemId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orderNumber, itemId } = await params;
+  const [{ orderNumber, itemId }, sp] = await Promise.all([params, searchParams]);
+  const key = typeof sp.k === "string" ? sp.k : null;
 
   const [order] = await db
     .select({
       id: orders.id,
       orderNumber: orders.orderNumber,
       currency: orders.currency,
+      userId: orders.userId,
+      buyerEmail: orders.buyerEmail,
     })
     .from(orders)
     .where(eq(orders.orderNumber, orderNumber))
     .limit(1);
   if (!order) notFound();
+  // Same gate as the tracking page (lib/orders/access-key.ts).
+  const { viewer, signedIn } = await resolveOrderViewer(order, key);
+  if (!viewer) {
+    if (!signedIn) {
+      redirect(`/login?next=${encodeURIComponent(`/orders/${orderNumber}/issue/${itemId}`)}`);
+    }
+    notFound();
+  }
+  const keyQuery = viewer === "link" && key ? `?k=${encodeURIComponent(key)}` : "";
 
   const [item] = await db
     .select({
@@ -57,7 +72,7 @@ export default async function OrderIssuePage({
   return (
     <main className="mx-auto max-w-[640px] px-6 py-12 md:px-8 md:py-16">
       <Link
-        href={`/orders/${order.orderNumber}`}
+        href={`/orders/${order.orderNumber}${keyQuery}`}
         className="text-body-sm text-stone hover:text-ink mb-6 inline-block underline-offset-4 hover:underline"
       >
         ← Back to order
@@ -103,7 +118,8 @@ export default async function OrderIssuePage({
       <IssueForm
         orderNumber={order.orderNumber}
         orderItemId={item.id}
-        trackingHref={`/orders/${order.orderNumber}`}
+        accessKey={viewer === "link" ? key : null}
+        trackingHref={`/orders/${order.orderNumber}${keyQuery}`}
       />
     </main>
   );

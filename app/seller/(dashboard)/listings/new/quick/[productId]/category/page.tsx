@@ -5,6 +5,7 @@ import { ListingStepper } from "@/components/seller/ListingStepper";
 import { db } from "@/lib/db/client";
 import { categories, products } from "@/lib/db/schema";
 import { AI_LISTING_UNDER_MAINTENANCE } from "@/lib/seller/listing-maintenance";
+import { requireOwnedProduct } from "@/lib/seller/owned-product";
 
 type Params = Promise<{ productId: string }>;
 
@@ -18,6 +19,7 @@ export const metadata = { title: "Pick a category" };
  */
 export default async function CategoryStepPage({ params }: { params: Params }) {
   const { productId } = await params;
+  await requireOwnedProduct(productId, `/seller/listings/new/quick/${productId}/category`);
 
   const [productRow, catRows] = await Promise.all([
     db

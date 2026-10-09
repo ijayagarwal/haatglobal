@@ -16,10 +16,13 @@ import { REFUND_REASON_LABELS, REFUND_REASONS, type RefundReason } from "@/lib/r
 export function IssueForm({
   orderNumber,
   orderItemId,
+  accessKey = null,
   trackingHref,
 }: {
   orderNumber: string;
   orderItemId: string;
+  /** The order's access key when a guest opened it from their email. */
+  accessKey?: string | null;
   trackingHref: string;
 }) {
   const [reason, setReason] = useState<RefundReason | "">("");
@@ -51,6 +54,7 @@ export function IssueForm({
     <form action={action} className="flex flex-col gap-6">
       <input type="hidden" name="orderNumber" value={orderNumber} />
       <input type="hidden" name="orderItemId" value={orderItemId} />
+      {accessKey && <input type="hidden" name="k" value={accessKey} />}
 
       <fieldset>
         <legend className="text-label text-ink mb-3 block font-medium uppercase tracking-[1.5px]">
