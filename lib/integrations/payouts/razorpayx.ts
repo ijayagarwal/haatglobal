@@ -33,6 +33,8 @@ import type {
   PayoutProvider,
   PayoutWebhookEvent,
   PayoutWebhookVerification,
+  RegisterBankAccountInput,
+  RegisterBankAccountResult,
 } from "./types";
 
 const RAZORPAYX_BASE_URL = "https://api.razorpay.com";
@@ -132,6 +134,69 @@ export class RazorpayXPayoutProvider implements PayoutProvider {
       // sub-state, they care about "money on the way".
       status: "processing",
     };
+  }
+
+  /**
+   * Contact + bank fund account, created once per seller. RazorpayX
+   * de-duplicates fund accounts with identical bank details under the same
+   * contact (it returns the existing one), so a retry after a timeout can't
+   * mint duplicates.
+   *
+   *   POST /v1/contacts       { name, email, contact, type, reference_id }
+   *   POST /v1/fund_accounts  { contact_id, account_type: "bank_account",
+   *                             bank_account: { name, ifsc, account_number } }
+   */
+  async registerBankAccount(input: RegisterBankAccountInput): Promise<RegisterBankAccountResult> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const auth = basicAuth(this.opts.keyId, this.opts.keySecret);
+
+    let contactId = input.existingContactId ?? null;
+    if (!contactId) {
+      const res = await f(`${RAZORPAYX_BASE_URL}/v1/contacts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: auth },
+        body: JSON.stringify({
+          name: input.contactName.slice(0, 50),
+          email: input.email ?? undefined,
+          contact: input.phone ?? undefined,
+          type: "vendor",
+          reference_id: input.sellerId,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        return {
+          ok: false,
+          reason: "provider_error",
+          message: `RazorpayX contact creation failed (${res.status}): ${text || res.statusText}`,
+        };
+      }
+      contactId = ((await res.json()) as { id: string }).id;
+    }
+
+    const res = await f(`${RAZORPAYX_BASE_URL}/v1/fund_accounts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: auth },
+      body: JSON.stringify({
+        contact_id: contactId,
+        account_type: "bank_account",
+        bank_account: {
+          name: input.accountHolderName.slice(0, 120),
+          ifsc: input.ifsc,
+          account_number: input.accountNumber,
+        },
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      return {
+        ok: false,
+        reason: res.status === 400 ? "invalid_bank_details" : "provider_error",
+        message: `RazorpayX fund account creation failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    const fa = (await res.json()) as RazorpayXFundAccount;
+    return { ok: true, contactId, fundAccountId: fa.id };
   }
 
   async verifyFundAccount(fundAccountId: string): Promise<{ ok: boolean; message: string }> {

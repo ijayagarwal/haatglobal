@@ -31,6 +31,7 @@ export * from "./order-items";
 export * from "./orders";
 export * from "./payment-methods";
 export * from "./payouts";
+export * from "./platform-settings";
 export * from "./product-media";
 export * from "./product-quote-requests";
 export * from "./product-variants";

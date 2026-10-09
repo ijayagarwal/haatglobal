@@ -42,6 +42,7 @@ import {
   type SaveListingEditsInput,
   saveListingEditsSchema,
 } from "./listing-schemas";
+import { productPriceColumns } from "./pricing";
 import { makeSlugCandidate } from "./slug";
 
 export type ListingEditState = {
@@ -69,6 +70,7 @@ async function loadOwnedProduct(productId: string) {
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       currentSlug: products.slug,
       currentBasePriceInr: products.basePriceInr,
+      currentSellerPriceInr: products.sellerPriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
       categoryProposalId: products.categoryProposalId,
@@ -256,11 +258,10 @@ export async function saveListingEdits(
   const cat = await categoryColumns(parsed.data);
   if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
 
-  // basePriceInr is stored in paise (minor units) — the seller enters
-  // rupees in the form ("Price (INR)"); we convert at the boundary so
-  // the entire downstream stack (display, search, metrics) reads a
-  // single unit. The form schema enforces integer rupees so this
-  // multiplication is exact.
+  // The seller types their own price in rupees; it's stored in paise as
+  // sellerPriceInr, and the buyer's list price (with haat's margin) is
+  // derived alongside it so the two can never drift (lib/seller/pricing.ts).
+  const prices = await productPriceColumns(parsed.data.basePriceInr);
   await db
     .update(products)
     .set({
@@ -271,7 +272,7 @@ export async function saveListingEdits(
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: parsed.data.basePriceInr * 100,
+      ...prices,
       sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
@@ -341,7 +342,7 @@ export async function autosaveListingDraft(
   const ht = intClamp(str("heightCm"), 1000);
   if (ht !== undefined) patch.heightCm = ht;
   const price = intClamp(str("basePriceInr"), 10_000_000);
-  if (price !== undefined) patch.basePriceInr = price * 100;
+  if (price !== undefined && price > 0) Object.assign(patch, await productPriceColumns(price));
   const stock = intClamp(str("stockQty"), 1_000_000);
   if (stock !== undefined) patch.stockQty = stock;
   if (str("availability") === "made_to_order") patch.madeToOrder = true;
@@ -444,8 +445,9 @@ export async function publishListing(
       ? owned.currentSlug
       : await nextAvailableProductSlug(parsed.data.titleEn);
 
-  // basePriceInr stored in paise — see comment on saveListingEdits.
-  const basePriceInrPaise = parsed.data.basePriceInr * 100;
+  // Seller price + derived list price — see comment on saveListingEdits.
+  const prices = await productPriceColumns(parsed.data.basePriceInr);
+  const basePriceInrPaise = prices.basePriceInr;
 
   const cat = await categoryColumns(parsed.data);
   if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
@@ -517,7 +519,7 @@ export async function publishListing(
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: basePriceInrPaise,
+      ...prices,
       sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),

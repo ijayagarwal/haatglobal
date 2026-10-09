@@ -88,9 +88,22 @@ export const products = pgTable(
     heightCm: integer("height_cm"),
     shipToCountryCodes: text("ship_to_country_codes").array(),
 
-    // Pricing — stored in paise (INR × 100) as integer. Buyer-currency prices
-    // are computed by the landed-cost calculator at request time (P3.C031).
+    // Pricing — paise (INR × 100), integers. TWO prices (lib/pricing/markup.ts):
+    //
+    //   sellerPriceInr — what the seller asked for, and is paid in full.
+    //                    Seller-side surfaces read and write this one.
+    //   basePriceInr   — the buyer's LIST price: seller price + haat's margin
+    //                    (pricing.markupBps, 25%), rounded up to the rupee.
+    //                    Every buyer surface reads this one, so browse,
+    //                    product page, cart, checkout, feeds and search can't
+    //                    disagree. Written only via listPriceFromSellerPrice
+    //                    (or the catalogue repricer when the margin changes).
+    //
+    // sellerPriceInr is NULL only on rows from before the margin existed and
+    // not yet backfilled; readers fall back to deriving it from basePriceInr.
+    // Buyer-currency prices are converted from basePriceInr at request time.
     basePriceInr: bigint("base_price_inr", { mode: "number" }),
+    sellerPriceInr: bigint("seller_price_inr", { mode: "number" }),
 
     // Inventory — product-level stock for no-variant listings. Products
     // WITH variants track stock per-variant (product_variants.stock);

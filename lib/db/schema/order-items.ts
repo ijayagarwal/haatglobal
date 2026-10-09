@@ -37,7 +37,15 @@ export const orderItems = pgTable(
     qty: integer("qty").notNull(),
 
     // Money snapshots — buyer currency in minor units.
+    // unitPriceInrMinor is the buyer's LIST price per unit (INR paise) — what
+    // the line was priced at, including haat's margin (and a reseller's
+    // margin, if bought through a resale link).
     unitPriceInrMinor: bigint("unit_price_inr_minor", { mode: "number" }).notNull(),
+    // What the SELLER is paid per unit (INR paise) — their own price at order
+    // time, snapshotted so a later price edit can't change a settled sale.
+    // NULL on orders placed before the seller-price model (settled under the
+    // commission terms of the time; see lib/payouts/ledger.ts).
+    sellerUnitPriceInrMinor: bigint("seller_unit_price_inr_minor", { mode: "number" }),
     lineSubtotalMinor: bigint("line_subtotal_minor", { mode: "number" }).notNull(),
     lineDutyMinor: bigint("line_duty_minor", { mode: "number" }).notNull(),
 

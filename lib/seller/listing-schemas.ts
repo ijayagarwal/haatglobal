@@ -66,6 +66,9 @@ export const saveListingEditsSchema = z
     lengthCm: z.coerce.number().positive().max(1000),
     widthCm: z.coerce.number().positive().max(1000),
     heightCm: z.coerce.number().positive().max(1000),
+    // The SELLER'S price in whole rupees — what they receive per unit. The
+    // field keeps its historical name; the buyer's list price (seller price
+    // + haat's margin) is derived from it on write (lib/seller/pricing.ts).
     basePriceInr: z.coerce
       .number()
       .int("Set the INR price as a whole number (no paise).")

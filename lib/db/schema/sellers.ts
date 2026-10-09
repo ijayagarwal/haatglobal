@@ -66,6 +66,10 @@ export const sellers = pgTable(
     // The full onboarding flow (contact creation + fund-account
     // verification webhook) wires in P4.C075 / P6.C014.
     razorpayxFundAccountId: text("razorpayx_fund_account_id"),
+    // RazorpayX contact the fund account above hangs off. Created on demand
+    // from the seller's verified bank details the first time an admin pays
+    // them through RazorpayX (lib/payouts/fund-account.ts).
+    razorpayxContactId: text("razorpayx_contact_id"),
 
     // Export-compliance checklist (P5.C076-079). IEC + GST are
     // captured during signup (iecVerified / gstVerified above);

@@ -212,18 +212,54 @@ describe("StripeProvider.refundIntent", () => {
 });
 
 describe("PayPalProvider.refundIntent", () => {
-  it("returns not_supported pending the capture-id storage work in P4.C056", async () => {
+  // PayPal refunds against the capture id; the provider resolves it from the
+  // order (the id haat stores) and refunds that capture. A full refund sends
+  // an empty body so PayPal refunds the whole remaining capture.
+  it("refunds the order's completed capture in full", async () => {
+    const seen: Array<{ url: string; body: string | undefined }> = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      seen.push({ url, body: init?.body as string | undefined });
+      const json = (b: unknown, status = 200) =>
+        new Response(JSON.stringify(b), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      if (url.endsWith("/v1/oauth2/token")) return json({ access_token: "t", expires_in: 3600 });
+      if (url.endsWith("/v2/checkout/orders/ORDER_X")) {
+        return json({
+          id: "ORDER_X",
+          status: "COMPLETED",
+          purchase_units: [
+            {
+              payments: {
+                captures: [
+                  {
+                    id: "CAP_1",
+                    status: "COMPLETED",
+                    amount: { value: "80.00", currency_code: "USD" },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/v2/payments/captures/CAP_1/refund")) {
+        return json({ id: "REF_1", amount: { value: "80.00", currency_code: "USD" } }, 201);
+      }
+      return json({}, 404);
+    }) as unknown as typeof fetch;
     const provider = new PayPalProvider({
       clientId: "x",
       clientSecret: "y",
       webhookId: "WH",
       env: "sandbox",
+      fetchImpl,
     });
     const result = await provider.refundIntent({ intentId: "ORDER_X" });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.reason).toBe("not_supported");
-      expect(result.message).toContain("P4.C056");
-    }
+    expect(result).toEqual({ ok: true, refundId: "REF_1", refundedMinor: 8000 });
+    const refundCall = seen.find((s) => s.url.endsWith("/refund"));
+    expect(refundCall?.body).toBe("{}");
   });
 });

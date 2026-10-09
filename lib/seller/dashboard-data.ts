@@ -12,9 +12,9 @@ import "server-only";
  *                         <RecentOrdersTable /> row shape.
  *   • ordersThisWeek    — orders placed in the trailing 7 days.
  *   • gmvThisMonthInr   — INR paise GMV in the current calendar month
- *                         (orderItems.unitPriceInrMinor × qty — the
- *                         seller-facing INR amount, not the buyer's
- *                         checkout currency).
+ *                         (the seller's own price × qty — what they
+ *                         earn, in INR; legacy lines fall back to the
+ *                         unit price, which then WAS the seller's).
  *
  * One round trip for the aggregates + one for the recent rows; both
  * filtered on orderItems.sellerId which is indexed.
@@ -65,7 +65,7 @@ export async function loadSellerOrderSnapshot(sellerId: string): Promise<SellerO
         buyerCountry: sql<string>`${orders.shipTo}->>'country'`,
         shipmentStatus: shipments.status,
         itemsCount: sql<number>`SUM(${orderItems.qty})::int`,
-        totalInrMinor: sql<number>`SUM(${orderItems.unitPriceInrMinor} * ${orderItems.qty})::bigint`,
+        totalInrMinor: sql<number>`SUM(COALESCE(${orderItems.sellerUnitPriceInrMinor}, ${orderItems.unitPriceInrMinor}) * ${orderItems.qty})::bigint`,
       })
       .from(orders)
       .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
@@ -81,7 +81,7 @@ export async function loadSellerOrderSnapshot(sellerId: string): Promise<SellerO
       .where(and(eq(orderItems.sellerId, sellerId), gte(orders.placedAt, weekAgo))),
     db
       .select({
-        gmv: sql<number>`COALESCE(SUM(${orderItems.unitPriceInrMinor} * ${orderItems.qty}), 0)::bigint`,
+        gmv: sql<number>`COALESCE(SUM(COALESCE(${orderItems.sellerUnitPriceInrMinor}, ${orderItems.unitPriceInrMinor}) * ${orderItems.qty}), 0)::bigint`,
       })
       .from(orders)
       .innerJoin(orderItems, eq(orderItems.orderId, orders.id))

@@ -23,7 +23,17 @@
  */
 
 import { relations } from "drizzle-orm";
-import { bigint, boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { orderStatusEnum, primaryId, timestamps } from "./_shared";
 import { users } from "./users";
 
@@ -71,6 +81,11 @@ export const orders = pgTable(
 
     /** Snapshot of when the FX rate sheet was refreshed at order time. */
     fxRefreshedAt: text("fx_refreshed_at"),
+
+    /** haat's margin (bps) in force when the order was placed — so a later
+     *  margin change never rewrites how a past order is read. NULL before
+     *  the seller-price model existed. */
+    markupBps: integer("markup_bps"),
 
     placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
 

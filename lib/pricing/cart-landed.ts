@@ -72,6 +72,19 @@ export type CartBundleCost = {
   ddp: boolean;
   etaBusinessDays: [number, number];
   notes: string[];
+  /**
+   * The same figures in INR paise, BEFORE conversion to the buyer's
+   * currency. Settlement is in INR, so the order snapshots these exact
+   * amounts rather than re-converting the buyer-currency ones (which would
+   * drift by the FX round-trip).
+   */
+  inr: {
+    subtotalMinor: number;
+    shippingMinor: number;
+    dutyMinor: number;
+    taxMinor: number;
+    totalMinor: number;
+  };
 };
 
 export type CartBundleMiss = {
@@ -203,6 +216,13 @@ export function calculateBundleLandedCost(input: CartBundleInput): CartBundleRes
       ddp,
       etaBusinessDays: shippingResult.rate.etaBusinessDays,
       notes,
+      inr: {
+        subtotalMinor: bundleSubtotalInrMinor,
+        shippingMinor: bundleShippingInrMinor,
+        dutyMinor: bundleDutyInrMinor,
+        taxMinor: bundleTaxInrMinor,
+        totalMinor: totalInrMinor,
+      },
     },
   };
 }

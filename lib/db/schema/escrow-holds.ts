@@ -32,6 +32,30 @@ export const escrowHolds = pgTable(
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: text("currency").notNull(),
 
+    // ---- Settlement snapshot (INR paise), written at order time. ----------
+    // The seller is paid in INR exactly what they priced, not a buyer-
+    // currency amount re-converted at payout-day FX, so the figures are fixed
+    // the moment the order is placed. NULL on holds created before this
+    // existed — those settle under the legacy rule (lib/payouts/ledger.ts).
+    /** "seller_price" (current model) | NULL (legacy commission model). */
+    pricingModel: text("pricing_model"),
+    /** Σ seller price × qty for this seller's lines. */
+    goodsSellerInrMinor: bigint("goods_seller_inr_minor", { mode: "number" }),
+    /** Σ buyer list price × qty — the goods value the buyer paid for. */
+    goodsListInrMinor: bigint("goods_list_inr_minor", { mode: "number" }),
+    /** Shipping, import duty and destination tax collected for this bundle. */
+    shippingInrMinor: bigint("shipping_inr_minor", { mode: "number" }),
+    dutyInrMinor: bigint("duty_inr_minor", { mode: "number" }),
+    taxInrMinor: bigint("tax_inr_minor", { mode: "number" }),
+    /** What this seller is owed for the bundle: goods at their price, plus
+     *  logistics pass-through while sellers book their own couriers. */
+    sellerPayoutInrMinor: bigint("seller_payout_inr_minor", { mode: "number" }),
+
+    /** Admin freeze — a disputed hold is skipped by release + payout until
+     *  cleared. Set with a reason; cleared by nulling both. */
+    frozenAt: timestamp("frozen_at", { withTimezone: true }),
+    frozenReason: text("frozen_reason"),
+
     status: escrowStatusEnum("status").notNull().default("held"),
 
     heldAt: timestamp("held_at", { withTimezone: true }).defaultNow().notNull(),

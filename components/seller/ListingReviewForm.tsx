@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { PROPOSE_SUBCATEGORY_SLUG } from "@/lib/categories/proposal-schemas";
 import { subcategoryRequiresSize } from "@/lib/categories/subcategories";
 import { formatCurrency } from "@/lib/i18n/format";
+import { listPriceFromSellerPrice } from "@/lib/pricing/markup";
 import {
   autosaveListingDraft,
   type ListingEditState,
@@ -46,7 +47,8 @@ export type ListingReviewDefaults = {
   lengthCm: number;
   widthCm: number;
   heightCm: number;
-  /** RUPEES (major units) — the page converts from the paise the DB stores. */
+  /** The SELLER'S price in RUPEES (major units) — what they receive per unit.
+   *  The page converts from the paise the DB stores. */
   basePriceInr: number;
   categorySlug?: string;
   /** The shelf inside the category (lib/categories/subcategories.ts). */
@@ -81,12 +83,15 @@ export type CategoryOption = { slug: string; nameEn: string };
 export function ListingReviewForm({
   defaults,
   heroPhotoUrl,
+  markupBps,
   restricted,
   categories = [],
   shelvesByCategory = {},
 }: {
   defaults: ListingReviewDefaults;
   heroPhotoUrl: string | null;
+  /** haat's margin in basis points — drives the live "buyers see" figure. */
+  markupBps: number;
   restricted: boolean;
   /** Active categories for the picker; empty array hides the field. */
   categories?: CategoryOption[];
@@ -106,6 +111,10 @@ export function ListingReviewForm({
   const [title, setTitle] = useState(defaults.titleEn);
   const [description, setDescription] = useState(defaults.descriptionEn);
   const [priceInr, setPriceInr] = useState(defaults.basePriceInr);
+  // Buyer-facing list price for the live preview — the same formula the
+  // server uses on save (lib/pricing/markup.ts), in rupees.
+  const listRupees = priceInr > 0 ? listPriceFromSellerPrice(priceInr * 100, markupBps) / 100 : 0;
+  const marginLabel = `${markupBps / 100}%`;
   const [availability, setAvailability] = useState<"stock" | "made_to_order">(
     defaults.madeToOrder ? "made_to_order" : "stock",
   );
@@ -210,11 +219,15 @@ export function ListingReviewForm({
               {description || "—"}
             </p>
             <p className="font-serif text-[28px] leading-none text-ink">
-              {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              {formatCurrency(listRupees, "INR", { hideDecimals: true })}
             </p>
             <p className="text-caption text-stone mt-1">
-              Buyers see this converted to their currency; shipping + duties are itemised at their
-              checkout.
+              What buyers see, converted to their currency; shipping + duties are itemised at their
+              checkout. You receive{" "}
+              <span className="text-ink font-medium">
+                {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              </span>
+              .
             </p>
           </div>
         </div>
@@ -357,7 +370,7 @@ export function ListingReviewForm({
 
         <div>
           <Label htmlFor="basePriceInr" required>
-            Price (INR)
+            Your price (INR) — what you receive
           </Label>
           <Input
             id="basePriceInr"
@@ -369,14 +382,33 @@ export function ListingReviewForm({
             onChange={(e) => setPriceInr(Number(e.target.value) || 0)}
             className="font-mono"
           />
+          {priceInr > 0 && (
+            <dl className="border-mist bg-bone-d/40 text-body-sm mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xs border p-3">
+              <dt className="text-stone">You receive, per piece</dt>
+              <dd className="text-ink font-medium tabular-nums">
+                {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              </dd>
+              <dt className="text-stone">haat margin · {marginLabel}</dt>
+              <dd className="text-stone tabular-nums">
+                + {formatCurrency(listRupees - priceInr, "INR", { hideDecimals: true })}
+              </dd>
+              <dt className="text-ink border-mist border-t pt-1">Buyers see</dt>
+              <dd className="text-ink border-mist border-t pt-1 font-medium tabular-nums">
+                {formatCurrency(listRupees, "INR", { hideDecimals: true })}
+              </dd>
+            </dl>
+          )}
           {defaults.priceMinUsd && defaults.priceMaxUsd ? (
             <FieldHint>
               AI suggested ${defaults.priceMinUsd}-${defaults.priceMaxUsd} USD as a tasteful
-              starting band.
+              starting band. Nothing is deducted from your price — haat's margin is added on top and
+              covers payments, marketing, buyer protection and ambassador commissions.
             </FieldHint>
           ) : (
             <FieldHint>
-              You'll see this in INR; buyers see this price converted to their currency.
+              Nothing is deducted from your price. haat's margin is added on top and covers
+              payments, marketing, buyer protection and ambassador commissions. Shipping and duties
+              are charged to the buyer separately.
             </FieldHint>
           )}
           <FieldError message={state.fieldErrors?.basePriceInr} />

@@ -42,3 +42,6 @@ function authorised(req: NextRequest): boolean {
   if (header.length !== expected.length) return false;
   return header === expected;
 }
+
+// Vercel Cron calls with GET; manual runs and external schedulers use POST.
+export const GET = POST;

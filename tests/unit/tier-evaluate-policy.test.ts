@@ -26,6 +26,7 @@ function fixture(over: Partial<Seller> = {}): Seller {
     iecVerified: false,
     bankAccountId: null,
     razorpayxFundAccountId: null,
+    razorpayxContactId: null,
     city: null,
     state: null,
     pincode: null,

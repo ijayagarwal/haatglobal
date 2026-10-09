@@ -92,8 +92,9 @@ export function VariantsEditor({
       <h2 className="font-serif text-h3 text-ink mb-1">Variants &amp; inventory</h2>
       <p className="text-body-sm text-stone mb-6 max-w-prose">
         Sizes, colours, weights — one row per option a buyer can pick. Set stock per row; a row at 0
-        shows as sold out. Price difference is added to (or taken off) the base price. Leave this
-        section empty if the piece comes one way.
+        shows as sold out. Price difference is added to (or taken off) your price — it's what you
+        receive extra for that option, and haat's margin applies on top for buyers the same way.
+        Leave this section empty if the piece comes one way.
       </p>
 
       {rows.length > 0 && (

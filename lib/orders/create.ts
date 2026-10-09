@@ -57,9 +57,13 @@ import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { resolveDiscountForCart } from "@/lib/offers/queries";
 import { rewardReferralForOrder } from "@/lib/offers/referral-actions";
+import { sellerPriceFromListPrice } from "@/lib/pricing/markup";
+import { getSettings } from "@/lib/settings";
 import { tcsMinor } from "@/lib/tax/tcs";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
+import { loadSellerUnitPrices, sellerPriceKey } from "./seller-prices";
+import { type BundleSettlement, settleBundle } from "./settlement";
 import { notifyLowStockAfterOrder } from "./stock";
 
 const inputSchema = z.object({
@@ -205,7 +209,6 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     }
 
     const profile = await getProfile();
-    const orderNumber = await nextOrderNumber();
 
     // Re-resolve the discount server-side against the freshly loaded cart.
     // The client tells us WHICH code, never how much it's worth — the amount
@@ -272,6 +275,48 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       );
     }
 
+    // ---- Settlement snapshot (INR). ---------------------------------------
+    // Fix, per seller bundle, what the seller is owed — their own price per
+    // unit plus logistics pass-through — at the moment of sale. Payouts read
+    // these numbers; a later price edit, margin change or FX move can't alter
+    // a sale that already happened (lib/orders/settlement.ts).
+    const [pricingSettings, payoutSettings, sellerUnitPrices] = await Promise.all([
+      getSettings("pricing"),
+      getSettings("payouts"),
+      loadSellerUnitPrices(view.bundles.flatMap((b) => b.lines)),
+    ]);
+    const sellerUnitFor = (line: {
+      productId: string;
+      variantId?: string;
+      unitPriceInrMinor: number;
+    }) =>
+      sellerUnitPrices.get(sellerPriceKey(line.productId, line.variantId)) ??
+      // Product vanished mid-checkout — never pay more than the list price
+      // could have carried.
+      sellerPriceFromListPrice(line.unitPriceInrMinor, pricingSettings.markupBps);
+    const settlementBySeller = new Map<string, BundleSettlement>();
+    for (const bundle of view.bundles) {
+      if (!bundle.cost) continue;
+      settlementBySeller.set(
+        bundle.sellerId,
+        settleBundle({
+          lines: bundle.lines.map((l) => ({
+            qty: l.qty,
+            listUnitInrMinor: l.unitPriceInrMinor,
+            sellerUnitInrMinor: sellerUnitFor(l),
+          })),
+          shippingInrMinor: bundle.cost.inr.shippingMinor,
+          dutyInrMinor: bundle.cost.inr.dutyMinor,
+          taxInrMinor: bundle.cost.inr.taxMinor,
+          passThroughLogistics: payoutSettings.passThroughLogistics,
+        }),
+      );
+    }
+
+    // Allocated only once payment is proven, so a rejected attempt doesn't
+    // burn a number from the sequence.
+    const orderNumber = await nextOrderNumber();
+
     // ---- Transaction. Every insert in here or none of them. ----------
     let createdOrderId = "";
     await db.transaction(async (tx) => {
@@ -294,6 +339,7 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           status: "paid",
           paymentProvider: data.paymentProvider,
           paymentIntentId: data.paymentIntentId,
+          markupBps: pricingSettings.markupBps,
         })
         .returning({ id: orders.id });
       if (!orderRow) throw new Error("order insert returned no row");
@@ -308,6 +354,7 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           sellerId: bundle.sellerId,
           qty: line.qty,
           unitPriceInrMinor: line.unitPriceInrMinor,
+          sellerUnitPriceInrMinor: sellerUnitFor(line),
           lineSubtotalMinor: line.subtotalMinor,
           lineDutyMinor: line.dutyMinor,
           titleSnapshot: line.titleEn,
@@ -391,25 +438,37 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         });
       await tx.insert(shipments).values(shipmentRows);
 
-      // escrow_holds: one per per-seller bundle (held for now).
+      // escrow_holds: one per per-seller bundle (held until delivery + the
+      // seller's payout window). Carries the INR settlement snapshot the
+      // payout run pays from.
       const escrowRows = view.bundles
         .filter((b) => b.cost !== null)
         .map((bundle) => {
           const cost = bundle.cost as NonNullable<typeof bundle.cost>;
+          const s = settlementBySeller.get(bundle.sellerId);
           return {
             orderId: orderRow.id,
             sellerId: bundle.sellerId,
             amountMinor: cost.totalMinor,
             currency: view.currency,
             status: "held" as const,
+            pricingModel: s ? "seller_price" : null,
+            goodsSellerInrMinor: s?.goodsSellerInrMinor ?? null,
+            goodsListInrMinor: s?.goodsListInrMinor ?? null,
+            shippingInrMinor: s?.shippingInrMinor ?? null,
+            dutyInrMinor: s?.dutyInrMinor ?? null,
+            taxInrMinor: s?.taxInrMinor ?? null,
+            sellerPayoutInrMinor: s?.sellerPayoutInrMinor ?? null,
           };
         });
       await tx.insert(escrowHolds).values(escrowRows);
 
-      // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value =
-      // sum of (unitPriceInrMinor × qty) over the seller's lines. We
-      // snapshot the seller's current GSTIN so a later update to the
-      // sellers row doesn't retroactively change the filing.
+      // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value = the
+      // SELLER'S supply value — Σ seller price × qty — which is what this
+      // always meant (before the margin existed, the list price WAS the
+      // seller's price). haat's margin is haat's own income, not part of the
+      // seller's supply. We snapshot the seller's current GSTIN so a later
+      // update to the sellers row doesn't retroactively change the filing.
       const sellerIdsInOrder = Array.from(
         new Set(view.bundles.filter((b) => b.cost !== null).map((b) => b.sellerId)),
       );
@@ -425,10 +484,9 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       const taxRows = view.bundles
         .filter((b) => b.cost !== null)
         .map((bundle) => {
-          const taxableInrMinor = bundle.lines.reduce(
-            (sum, l) => sum + l.unitPriceInrMinor * l.qty,
-            0,
-          );
+          const taxableInrMinor =
+            settlementBySeller.get(bundle.sellerId)?.goodsSellerInrMinor ??
+            bundle.lines.reduce((sum, l) => sum + sellerUnitFor(l) * l.qty, 0);
           return {
             orderId: orderRow.id,
             sellerId: bundle.sellerId,

@@ -35,6 +35,12 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "taxonomy_reviewed",
   // Someone this buyer invited placed their first order.
   "referral_rewarded",
+  // A payout left haat for the seller's bank (manual transfer or RazorpayX).
+  "payout_sent",
+  // Ambassador programme: application decided, an earning landed, a payout sent.
+  "ambassador_status",
+  "ambassador_earning",
+  "ambassador_payout",
 ]);
 
 export const notifications = pgTable(

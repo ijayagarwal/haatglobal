@@ -1,7 +1,13 @@
 /**
- * Platform commission rate — Plan P4.C072.
+ * Platform commission rate — Plan P4.C072. LEGACY.
  *
- * haat's take: a flat 800 bps (8%) of the seller-side INR
+ * Since the seller-price model (lib/pricing/markup.ts) nothing is deducted
+ * from a seller's price — haat's margin is added on top for buyers instead.
+ * This 8% deduction now applies only to orders placed before that switch,
+ * which settle under the terms they were sold on (lib/payouts/ledger-pure.ts
+ * → LEGACY_COMMISSION_BPS). Kept as the pure math those settlements use.
+ *
+ * Original note: haat's take: a flat 800 bps (8%) of the seller-side INR
  * subtotal at MVP. Differential rates by tier are a Phase 5
  * incentive (BACKLOG); shipping passes through at cost.
  *

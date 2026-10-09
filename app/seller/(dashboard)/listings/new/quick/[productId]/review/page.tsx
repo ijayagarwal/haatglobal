@@ -9,7 +9,9 @@ import { requireSeller } from "@/lib/auth/session";
 import { loadSubcategoryMap } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers } from "@/lib/db/schema";
+import { effectiveSellerPrice } from "@/lib/pricing/markup";
 import { loadVariantEditorRows } from "@/lib/seller/variant-actions";
+import { currentMarkupBps } from "@/lib/settings";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 type Params = Promise<{ productId: string }>;
@@ -55,6 +57,7 @@ export default async function ReviewStepPage({
       widthCm: products.widthCm,
       heightCm: products.heightCm,
       basePriceInr: products.basePriceInr,
+      sellerPriceInr: products.sellerPriceInr,
       stockQty: products.stockQty,
       madeToOrder: products.madeToOrder,
       categoryId: products.categoryId,
@@ -131,6 +134,12 @@ export default async function ReviewStepPage({
   const restricted = Boolean(row.restrictedGoodsFlag);
   const flaggedReason = Array.isArray(row.flaggedReasons) ? row.flaggedReasons[0] : null;
 
+  // The seller's own price (what they receive) + the current margin, so the
+  // form can show "buyers see ₹X" live as they type.
+  const sellerPricePaise = effectiveSellerPrice(row.sellerPriceInr, row.basePriceInr);
+  const sellerPriceRupees = sellerPricePaise ? Math.round(sellerPricePaise / 100) : 0;
+  const markupBps = await currentMarkupBps();
+
   return (
     <div className="max-w-5xl">
       {!manual && <ListingStepper active="generate" />}
@@ -173,10 +182,10 @@ export default async function ReviewStepPage({
           lengthCm: row.lengthCm ?? 0,
           widthCm: row.widthCm ?? 0,
           heightCm: row.heightCm ?? 0,
-          // DB stores paise; the form edits rupees. Converting here (and
-          // multiplying back on save) keeps the units honest — passing
-          // paise straight through 100×'d the price on every re-save.
-          basePriceInr: row.basePriceInr ? Math.round(row.basePriceInr / 100) : 0,
+          // The seller edits THEIR price (what they receive), in rupees.
+          // DB stores paise; converting here (and multiplying back on save)
+          // keeps the units honest. The buyer list price is derived on save.
+          basePriceInr: sellerPriceRupees,
           categorySlug,
           subcategorySlug: row.subcategorySlug,
           customCategory: row.customCategory,
@@ -196,6 +205,7 @@ export default async function ReviewStepPage({
           searchTags: row.aiMetadata?.searchTags,
         }}
         heroPhotoUrl={heroPhotoUrl}
+        markupBps={markupBps}
         restricted={restricted}
         categories={categoryRows}
         shelvesByCategory={shelvesByCategory}

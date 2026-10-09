@@ -19,7 +19,11 @@ import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { orderItems, orders, refundRequests, sellers, shipments } from "@/lib/db/schema";
 import type { MonthlyStatementInput, MonthlyStatementLine } from "@/lib/docs/statement-types";
-import { commissionMinor, HAAT_COMMISSION_BPS, netInrMinor } from "./commission";
+import { HardcodedFxProvider } from "@/lib/fx/rates";
+import type { Currency } from "@/lib/fx/types";
+import { foreignMinorToInrMinor } from "@/lib/payouts/batch-pure";
+import { LEGACY_COMMISSION_BPS } from "@/lib/payouts/ledger-pure";
+import { commissionMinor } from "./commission";
 
 export type StatementResult =
   | { ok: true; input: MonthlyStatementInput }
@@ -59,6 +63,7 @@ export async function buildMonthlyStatement(
       buyerCurrency: orders.currency,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
       unitPriceInrMinor: orderItems.unitPriceInrMinor,
+      sellerUnitPriceInrMinor: orderItems.sellerUnitPriceInrMinor,
       qty: orderItems.qty,
       shipmentDeliveredAt: shipments.deliveredAt,
     })
@@ -91,13 +96,19 @@ export async function buildMonthlyStatement(
         lt(orders.placedAt, range.end),
       ),
     );
+  // Refunds are recorded in the BUYER'S currency; the statement is in INR.
+  // They used to be subtracted as-is — USD cents from INR paise. Convert.
+  const fx = await new HardcodedFxProvider().getRates();
   const refundByOrder = new Map<string, number>();
   for (const r of refunds) {
     if (r.refundedAmountMinor == null) continue;
-    refundByOrder.set(
-      r.orderId,
-      (refundByOrder.get(r.orderId) ?? 0) + Number(r.refundedAmountMinor),
-    );
+    let refundInr = Number(r.refundedAmountMinor);
+    try {
+      refundInr = foreignMinorToInrMinor(refundInr, r.currency as Currency, fx);
+    } catch {
+      // Unknown currency — leave the figure as recorded rather than drop it.
+    }
+    refundByOrder.set(r.orderId, (refundByOrder.get(r.orderId) ?? 0) + refundInr);
   }
 
   // Aggregate by orderId — sum line subtotals × qty for the INR
@@ -112,6 +123,8 @@ export async function buildMonthlyStatement(
       buyerCurrency: string;
       buyerPaidMinor: number;
       grossInrMinor: number;
+      /** Sold before the seller-price model → legacy commission applies. */
+      legacy: boolean;
     }
   >();
   for (const row of rows) {
@@ -119,11 +132,15 @@ export async function buildMonthlyStatement(
       typeof row.buyerCountry === "object" && row.buyerCountry !== null
         ? ((row.buyerCountry as { country?: string }).country ?? "??")
         : "??";
-    const lineInrMinor = Number(row.unitPriceInrMinor) * row.qty;
+    // The seller's own price × qty — what they earn. Lines from before the
+    // seller-price model carry only the unit price (which then WAS theirs).
+    const legacyLine = row.sellerUnitPriceInrMinor === null;
+    const lineInrMinor = Number(row.sellerUnitPriceInrMinor ?? row.unitPriceInrMinor) * row.qty;
     const existing = byOrder.get(row.orderId);
     if (existing) {
       existing.buyerPaidMinor += Number(row.lineSubtotalMinor);
       existing.grossInrMinor += lineInrMinor;
+      existing.legacy = existing.legacy || legacyLine;
     } else {
       byOrder.set(row.orderId, {
         orderNumber: row.orderNumber,
@@ -133,6 +150,7 @@ export async function buildMonthlyStatement(
         buyerCurrency: row.buyerCurrency,
         buyerPaidMinor: Number(row.lineSubtotalMinor),
         grossInrMinor: lineInrMinor,
+        legacy: legacyLine,
       });
     }
   }
@@ -144,9 +162,11 @@ export async function buildMonthlyStatement(
   let totalNet = 0;
 
   for (const [orderId, agg] of byOrder) {
-    const commission = commissionMinor(agg.grossInrMinor);
+    // Nothing is deducted from a seller's price any more; only orders sold
+    // under the old terms carry the 8% commission they were sold with.
+    const commission = agg.legacy ? commissionMinor(agg.grossInrMinor, LEGACY_COMMISSION_BPS) : 0;
     const refunded = refundByOrder.get(orderId) ?? 0;
-    const net = netInrMinor(agg.grossInrMinor) - refunded;
+    const net = agg.grossInrMinor - commission - refunded;
     lines.push({
       orderNumber: agg.orderNumber,
       placedAt: agg.placedAt,
@@ -180,7 +200,7 @@ export async function buildMonthlyStatement(
         refundedInrMinor: totalRefunded,
         netInrMinor: totalNet,
       },
-      commissionBps: HAAT_COMMISSION_BPS,
+      commissionBps: lines.some((l) => l.commissionInrMinor > 0) ? LEGACY_COMMISSION_BPS : 0,
     },
   };
 }
