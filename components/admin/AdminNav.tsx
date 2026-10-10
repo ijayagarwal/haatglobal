@@ -25,6 +25,7 @@ import {
   House,
   List,
   ListChecks,
+  Megaphone,
   Package,
   Receipt,
   Scales,
@@ -102,6 +103,7 @@ const GROUPS: Array<{ label: string; items: Item[] }> = [
     label: "Growth",
     items: [
       { href: "/admin/offers", label: "Offers & codes", Icon: Ticket },
+      { href: "/admin/ads", label: "Seller ads", Icon: Megaphone, badge: "adRequests" },
       {
         href: "/admin/ambassadors/payouts",
         label: "Ambassador payouts",

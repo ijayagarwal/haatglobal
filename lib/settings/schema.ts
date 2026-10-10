@@ -131,6 +131,31 @@ export const DEFAULT_SHIPPING: ShippingSettings = {
 };
 
 // ---------------------------------------------------------------------------
+// haat Ads — campaigns haat's ads team runs for sellers
+// ---------------------------------------------------------------------------
+
+export const adsSettingsSchema = z.object({
+  /** Sellers can request campaigns. Off: the page says requests are paused. */
+  enabled: z.boolean(),
+  /** haat's management fee on the ad spend. 1000 bps = 10%. */
+  managementFeeBps: z.number().int().min(0).max(5_000),
+  /**
+   * haat's own money added on top of the seller's budget — the "together"
+   * in "we grow together". 2000 bps = haat adds 20% of the seller's spend.
+   */
+  coInvestBps: z.number().int().min(0).max(10_000),
+  /** Smallest monthly ad budget the team takes on (paise). */
+  minMonthlyBudgetInrMinor: z.number().int().min(0).max(100_000_000),
+});
+export type AdsSettings = z.infer<typeof adsSettingsSchema>;
+export const DEFAULT_ADS: AdsSettings = {
+  enabled: true,
+  managementFeeBps: 1000,
+  coInvestBps: 0,
+  minMonthlyBudgetInrMinor: 5_000_00,
+};
+
+// ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
 
@@ -139,6 +164,7 @@ export const SETTINGS_SECTIONS = {
   ambassadors: { schema: ambassadorSettingsSchema, defaults: DEFAULT_AMBASSADORS },
   payouts: { schema: payoutSettingsSchema, defaults: DEFAULT_PAYOUTS },
   shipping: { schema: shippingSettingsSchema, defaults: DEFAULT_SHIPPING },
+  ads: { schema: adsSettingsSchema, defaults: DEFAULT_ADS },
 } as const;
 
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;

@@ -449,6 +449,13 @@
       "when": 1791572407080,
       "tag": "0063_product_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1791625475139,
+      "tag": "0064_seller_ads",
+      "breakpoints": true
     }
   ]
 }

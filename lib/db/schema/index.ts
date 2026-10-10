@@ -10,6 +10,7 @@
  */
 
 export * from "./_shared";
+export * from "./ad-campaigns";
 export * from "./addresses";
 export * from "./ambassadors";
 export * from "./audit-logs";

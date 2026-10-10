@@ -34,6 +34,10 @@ export default function SellPage() {
       body: "Buyers pay upfront; the money sits safely in escrow until delivery, then settles to your Indian bank — ten days for New sellers, seven for Verified, three for Trade. You set your price and receive all of it — no commission taken out, no surprise deductions. Buyers see your price plus haat's margin.",
     },
     {
+      title: "We run your ads for you",
+      body: "haat Ads: our specialist team runs Instagram, Facebook, Google and Pinterest campaigns for your pieces in the countries that buy them. No ad account, no card, no learning curve — you approve the plan and see every rupee of spend and every order it brings.",
+    },
+    {
       title: "AI helps you list",
       body: "Upload photos, type a few words, our listing creator drafts the title, description, HS code, and suggested price. You review and publish — typically under a minute end-to-end.",
     },

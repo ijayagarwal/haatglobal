@@ -14,6 +14,7 @@
 import {
   ChartLine,
   ClipboardText,
+  Megaphone,
   Package,
   Question,
   Receipt,
@@ -45,6 +46,8 @@ export function SellerNav({
     { href: "/seller/orders", label: "Orders", Icon: Package },
     ...(showRfqs ? [{ href: "/seller/rfqs", label: "RFQs", Icon: ClipboardText }] : []),
     { href: "/seller/payouts", label: "Payouts", Icon: Receipt },
+    // haat Ads — our team runs campaigns for the seller (lib/ads).
+    { href: "/seller/ads", label: "Ads", Icon: Megaphone },
     { href: "/seller/reviews", label: "Reviews", Icon: Star },
     { href: "/seller/analytics", label: "Analytics", Icon: ChartLine },
   ];

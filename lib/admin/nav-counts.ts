@@ -26,6 +26,8 @@ export type AdminQueueCounts = {
   foundingNew: number | null;
   ambassadorApplications: number | null;
   ambassadorPayoutsDue: number | null;
+  /** haat Ads: new requests to plan + approved plans waiting to launch. */
+  adRequests: number | null;
 };
 
 async function count(label: string, query: ReturnType<typeof sql>): Promise<number | null> {
@@ -54,6 +56,7 @@ export async function loadAdminQueueCounts(): Promise<AdminQueueCounts> {
     foundingNew,
     ambassadorApplications,
     ambassadorPayoutsDue,
+    adRequests,
   ] = await Promise.all([
     count(
       "sellers",
@@ -103,6 +106,10 @@ export async function loadAdminQueueCounts(): Promise<AdminQueueCounts> {
               100000)
           ) due`,
     ),
+    count(
+      "ad-requests",
+      sql`SELECT COUNT(*)::int AS n FROM ad_campaigns WHERE status IN ('requested', 'approved')`,
+    ),
   ]);
 
   return {
@@ -116,5 +123,6 @@ export async function loadAdminQueueCounts(): Promise<AdminQueueCounts> {
     foundingNew,
     ambassadorApplications,
     ambassadorPayoutsDue,
+    adRequests,
   };
 }

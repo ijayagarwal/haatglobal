@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/admin/ActionForm";
 import { Card } from "@/components/ui/Card";
-import { saveEconomicsSettings } from "@/lib/admin/settings-actions";
+import { saveAdsSettings, saveEconomicsSettings } from "@/lib/admin/settings-actions";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatCurrency } from "@/lib/i18n/format";
 import { listPriceFromSellerPrice } from "@/lib/pricing/markup";
@@ -18,10 +18,11 @@ const inr = (paise: number) => formatCurrency(paise, "INR", { fromMinor: true })
  */
 export default async function AdminEconomicsPage() {
   await requireAdmin("/admin/settings");
-  const { pricing, ambassadors, payouts } = await getSettingsMany(
+  const { pricing, ambassadors, payouts, ads } = await getSettingsMany(
     "pricing",
     "ambassadors",
     "payouts",
+    "ads",
   );
 
   // Worked example on a ₹1,000 seller price.
@@ -213,6 +214,62 @@ export default async function AdminEconomicsPage() {
         <div>
           <SubmitButton size="md" pendingLabel="Saving…">
             Save economics
+          </SubmitButton>
+        </div>
+      </ActionForm>
+
+      <ActionForm action={saveAdsSettings} className="flex flex-col gap-4">
+        <Card id="ads" className="scroll-mt-24">
+          <h2 className="font-serif text-h3 mb-1">haat Ads</h2>
+          <p className="text-caption text-stone mb-4">
+            Campaigns our team runs for sellers (/seller/ads). Each request locks the terms in force
+            when it was made.
+          </p>
+          <div className="flex flex-col gap-3 text-body-sm">
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                name="adsEnabled"
+                defaultChecked={ads.enabled}
+                className="accent-ink h-4 w-4"
+              />
+              Taking new requests (off: sellers see "paused"; running campaigns carry on)
+            </label>
+            <label className="flex flex-wrap items-center gap-3">
+              <span className="w-64">Team fee on ad spend</span>
+              <input
+                name="adsFeePercent"
+                defaultValue={ads.managementFeeBps / 100}
+                className={field}
+                inputMode="decimal"
+              />
+              <span className="text-stone">% (0 = no fee)</span>
+            </label>
+            <label className="flex flex-wrap items-center gap-3">
+              <span className="w-64">haat co-invests on top</span>
+              <input
+                name="adsCoInvestPercent"
+                defaultValue={ads.coInvestBps / 100}
+                className={field}
+                inputMode="decimal"
+              />
+              <span className="text-stone">% of the seller's budget, from haat's pocket</span>
+            </label>
+            <label className="flex flex-wrap items-center gap-3">
+              <span className="w-64">Smallest monthly budget</span>
+              <input
+                name="adsMinBudgetRupees"
+                defaultValue={ads.minMonthlyBudgetInrMinor / 100}
+                className={field}
+                inputMode="numeric"
+              />
+              <span className="text-stone">₹</span>
+            </label>
+          </div>
+        </Card>
+        <div>
+          <SubmitButton size="md" pendingLabel="Saving…">
+            Save haat Ads terms
           </SubmitButton>
         </div>
       </ActionForm>

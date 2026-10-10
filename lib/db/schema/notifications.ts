@@ -41,6 +41,8 @@ export const notificationKindEnum = pgEnum("notification_kind", [
   "ambassador_status",
   "ambassador_earning",
   "ambassador_payout",
+  // haat Ads: a campaign plan was sent, went live, or finished (results in).
+  "ad_campaign_update",
 ]);
 
 export const notifications = pgTable(

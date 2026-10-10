@@ -18,7 +18,9 @@ import { auditLogs, platformSettings } from "@/lib/db/schema";
 import { repriceCatalogue } from "@/lib/pricing/reprice";
 import { getSettings, invalidateSettingsCache } from "@/lib/settings";
 import {
+  type AdsSettings,
   type AmbassadorSettings,
+  adsSettingsSchema,
   ambassadorSettingsSchema,
   bpsLabel,
   checkEconomicsInvariants,
@@ -123,6 +125,29 @@ export async function saveEconomicsSettings(
 
   revalidatePath("/", "layout");
   return { ok: true, message: `Saved.${repriceNote}` };
+}
+
+/** haat Ads terms — applied to requests made from now on (each campaign locks its own). */
+export async function saveAdsSettings(
+  _prev: SettingsActionState,
+  form: FormData,
+): Promise<SettingsActionState> {
+  const admin = await requireAdmin("/admin/settings");
+  const parsed = adsSettingsSchema.safeParse({
+    enabled: form.get("adsEnabled") === "on",
+    managementFeeBps: pctToBps(form.get("adsFeePercent")),
+    coInvestBps: pctToBps(form.get("adsCoInvestPercent")),
+    minMonthlyBudgetInrMinor: rupeesToPaise(form.get("adsMinBudgetRupees")),
+  } satisfies Partial<AdsSettings>);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { ok: false, message: `haat Ads: ${issue?.path.join(".")} — ${issue?.message}` };
+  }
+  const before = await getSettings("ads");
+  await upsert("ads", parsed.data, admin.id, before);
+  revalidatePath("/seller/ads");
+  revalidatePath("/admin/ads");
+  return { ok: true, message: "haat Ads terms saved — new requests use them." };
 }
 
 const DESTINATIONS = Object.keys(DEFAULT_SHIPPING.rates);
