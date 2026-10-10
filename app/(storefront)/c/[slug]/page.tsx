@@ -1,15 +1,20 @@
-import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CategoryFilters } from "@/components/buyer/category/CategoryFilters";
+import { ActiveFilterChips } from "@/components/buyer/browse/ActiveFilterChips";
+import { BrowseFilters } from "@/components/buyer/browse/BrowseFilters";
+import { FilterDrawer } from "@/components/buyer/browse/FilterDrawer";
 import { CategoryHero } from "@/components/buyer/category/CategoryHero";
 import { ProductGrid } from "@/components/buyer/category/ProductGrid";
 import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
 import { getProfile } from "@/lib/auth/session";
+import { countActiveFilters } from "@/lib/buyer/browse-query";
+import { browseConditions, browseOrderBy, loadOriginFacet } from "@/lib/buyer/browse-sql";
 import {
   buildCategoryHref,
-  type CategoryQuery,
+  CATEGORY_SORTS,
+  type CategorySort,
   PAGE_SIZE,
   parseCategoryQuery,
 } from "@/lib/buyer/category-query";
@@ -18,6 +23,7 @@ import { isLiveCategory } from "@/lib/categories/live";
 import { loadSubcategoriesFor } from "@/lib/categories/subcategory-registry";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
+import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { sellerDisplayName } from "@/lib/seller/display-name";
 import { breadcrumbJsonLd, itemListJsonLd } from "@/lib/seo/json-ld";
@@ -128,52 +134,13 @@ export default async function CategoryPage({
   const activeShelf = shelves.find((s) => s.slug === query.sub)?.slug ?? null;
 
   // ---- Build the products query from the parsed filters. ----------
-  const conditions = [eq(products.categoryId, cat.id), eq(products.status, "published")];
-
-  if (activeShelf) {
-    conditions.push(eq(products.subcategorySlug, activeShelf));
-  }
-  if (query.giOnly) {
-    conditions.push(eq(products.giTagCertified, true));
-  }
-  // Bulk vs single-order. `bulk` → listings that take a wholesale quote;
-  // `simple` → listings a buyer can order as a single unit (not bulk-only).
-  if (query.orderMode === "bulk") {
-    conditions.push(eq(products.rfqEnabled, true));
-  } else if (query.orderMode === "simple") {
-    conditions.push(eq(products.bulkOnly, false));
-  }
-  if (query.priceMinInr !== null) {
-    // basePriceInr in DB is paise (INR × 100).
-    conditions.push(gte(products.basePriceInr, query.priceMinInr * 100));
-  }
-  if (query.priceMaxInr !== null) {
-    conditions.push(lte(products.basePriceInr, query.priceMaxInr * 100));
-  }
-  // Tier + ship-to used to be filtered in memory AFTER the page slice, which
-  // meant a filtered page could come back short (or empty) while more rows
-  // matched further down. In SQL they're exact — and page numbers need an
-  // exact count to be honest.
-  if (query.tiers.length > 0) {
-    conditions.push(inArray(sellers.tier, query.tiers));
-  }
-  if (query.shipTo) {
-    conditions.push(sql`${products.shipToCountryCodes} @> ARRAY[${query.shipTo}]::text[]`);
-  }
-
-  // Drizzle order-by per sort.
-  const orderBy = (() => {
-    switch (query.sort) {
-      case "price-asc":
-        return [asc(products.basePriceInr)];
-      case "price-desc":
-        return [desc(products.basePriceInr)];
-      case "ers":
-        return [desc(products.exportReadinessScore), desc(products.publishedAt)];
-      default:
-        return [desc(products.publishedAt)];
-    }
-  })();
+  // The scope is this category (and shelf); the buyer's filters are the
+  // shared browse vocabulary, turned into SQL in one place so the count is
+  // exact and every page is full (lib/buyer/browse-sql.ts).
+  const scope = [eq(products.categoryId, cat.id), eq(products.status, "published")];
+  if (activeShelf) scope.push(eq(products.subcategorySlug, activeShelf));
+  const conditions = [...scope, ...browseConditions(query)];
+  const orderBy = browseOrderBy(query.sort);
 
   const offset = (query.page - 1) * PAGE_SIZE;
 
@@ -226,10 +193,14 @@ export default async function CategoryPage({
             alt: productMedia.alt,
           })
           .from(productMedia)
-          .where(eq(productMedia.isPrimary, true));
+          // Only this page's products — this used to read every primary
+          // photo in the catalogue and filter in memory.
+          .where(
+            and(inArray(productMedia.productId, productIds), eq(productMedia.isPrimary, true)),
+          );
   const primaryByProduct = new Map<string, { url: string; alt: string }>();
   for (const m of mediaRows) {
-    if (!productIds.includes(m.productId)) continue;
+    if (primaryByProduct.has(m.productId)) continue;
     primaryByProduct.set(m.productId, {
       url: m.url ?? productPhotoPublicUrl(m.storagePath),
       alt: m.alt ?? "",
@@ -257,14 +228,25 @@ export default async function CategoryPage({
     bulkOnly: r.bulkOnly,
   }));
 
-  const clearAllHref = buildCategoryHref(cat.slug, {});
+  // "Clear" keeps the shelf and the sort — it loosens filters, it doesn't
+  // send the buyer back to the top of the category.
+  const clearAllHref = buildCategoryHref(cat.slug, { sub: activeShelf, sort: query.sort });
+  const hrefWith = (patch: Partial<typeof query>) =>
+    buildCategoryHref(cat.slug, { ...query, sub: activeShelf, ...patch, page: 1 });
 
   const profile = await getProfile();
-  const [wishlistIds, recentlyViewedInCategory, displayCurrency] = await Promise.all([
+  const [wishlistIds, recentlyViewedInCategory, displayCurrency, origins] = await Promise.all([
     getWishlistProductIds(profile?.id ?? null),
     profile ? loadRecentlyViewedInCategory(profile.id, cat.id) : Promise.resolve([]),
     resolveCurrency(),
+    loadOriginFacet(scope),
   ]);
+  const activeCount = countActiveFilters(query);
+  const sortOptions = CATEGORY_SORTS.map((value) => ({
+    value,
+    label: categorySortLabel(value),
+    href: hrefWith({ sort: value }),
+  }));
 
   // ItemList structured data — the products on this page as an ordered list,
   // so search engines read the category as a product listing (and may show a
@@ -302,14 +284,32 @@ export default async function CategoryPage({
 
       <RecentlyViewedStrip items={recentlyViewedInCategory} kicker="Recently viewed" />
 
-      <div className="mt-10 grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="md:sticky md:top-6 md:self-start">
-          <CategoryFilters
-            categorySlug={cat.slug}
-            query={query}
-            resultCount={total}
-            clearAllHref={clearAllHref}
-          />
+      <div className="mt-10 grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:gap-10">
+        {/* Sticky under the 64px nav; scrolls inside itself when the panel
+            is taller than the window. */}
+        <aside className="md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:self-start md:overflow-y-auto md:pe-2">
+          <FilterDrawer
+            key={JSON.stringify(raw)}
+            label={
+              activeCount > 0
+                ? t("browse.filtersButtonActive", { count: activeCount })
+                : t("browse.filtersButton")
+            }
+          >
+            <BrowseFilters
+              action={`/c/${cat.slug}`}
+              hidden={activeShelf ? { sub: activeShelf } : {}}
+              filters={query}
+              sort={query.sort}
+              defaultSort="recent"
+              sortOptions={sortOptions}
+              resultCount={total}
+              clearAllHref={clearAllHref}
+              displayCurrency={displayCurrency}
+              origins={origins}
+              hrefFor={(patch) => hrefWith(patch)}
+            />
+          </FilterDrawer>
         </aside>
 
         <div className="min-w-0">
@@ -345,6 +345,12 @@ export default async function CategoryPage({
             </nav>
           )}
 
+          <ActiveFilterChips
+            filters={query}
+            hrefFor={(f) => hrefWith(f)}
+            clearAllHref={clearAllHref}
+          />
+
           <ProductGrid
             items={gridItems}
             pagination={{
@@ -358,7 +364,7 @@ export default async function CategoryPage({
             displayCurrency={displayCurrency}
             empty={
               gridItems.length === 0
-                ? hasActiveQueryFilters(query) || activeShelf !== null
+                ? activeCount > 0 || activeShelf !== null
                   ? {
                       headline: "Nothing matches those filters.",
                       body: "Loosen one or two, or clear them all to see what's in this category.",
@@ -378,13 +384,17 @@ export default async function CategoryPage({
   );
 }
 
-function hasActiveQueryFilters(q: CategoryQuery): boolean {
-  return (
-    q.giOnly ||
-    q.priceMinInr !== null ||
-    q.priceMaxInr !== null ||
-    q.tiers.length > 0 ||
-    q.shipTo !== null ||
-    q.orderMode !== null
-  );
+function categorySortLabel(sort: CategorySort): string {
+  switch (sort) {
+    case "recent":
+      return t("browse.sortRecent");
+    case "popular":
+      return t("browse.sortPopular");
+    case "price-asc":
+      return t("browse.sortPriceAsc");
+    case "price-desc":
+      return t("browse.sortPriceDesc");
+    case "ers":
+      return t("browse.sortRecommended");
+  }
 }

@@ -28,6 +28,15 @@ import { PROPOSE_SUBCATEGORY_SLUG } from "@/lib/categories/proposal-schemas";
 import { subcategoryRequiresSize } from "@/lib/categories/subcategories";
 import { formatCurrency } from "@/lib/i18n/format";
 import {
+  DIMENSION_UNITS,
+  type DimensionUnit,
+  shippingGrams,
+  WEIGHT_UNIT_LABELS,
+  WEIGHT_UNITS,
+  type WeightUnit,
+} from "@/lib/listing/measurements";
+import { listPriceFromSellerPrice } from "@/lib/pricing/markup";
+import {
   autosaveListingDraft,
   type ListingEditState,
   publishListing,
@@ -42,11 +51,16 @@ export type ListingReviewDefaults = {
   titleEn: string;
   descriptionEn: string;
   hsCode: string;
-  weightG: number;
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-  /** RUPEES (major units) — the page converts from the paise the DB stores. */
+  /** Weight exactly as the seller measures it (decimals) + its unit. */
+  weightValue: number;
+  weightUnit: WeightUnit;
+  /** Dimensions in the seller's unit (decimals) + that unit. */
+  length: number;
+  width: number;
+  height: number;
+  dimensionUnit: DimensionUnit;
+  /** The SELLER'S price in RUPEES (major units) — what they receive per unit.
+   *  The page converts from the paise the DB stores. */
   basePriceInr: number;
   categorySlug?: string;
   /** The shelf inside the category (lib/categories/subcategories.ts). */
@@ -81,12 +95,15 @@ export type CategoryOption = { slug: string; nameEn: string };
 export function ListingReviewForm({
   defaults,
   heroPhotoUrl,
+  markupBps,
   restricted,
   categories = [],
   shelvesByCategory = {},
 }: {
   defaults: ListingReviewDefaults;
   heroPhotoUrl: string | null;
+  /** haat's margin in basis points — drives the live "buyers see" figure. */
+  markupBps: number;
   restricted: boolean;
   /** Active categories for the picker; empty array hides the field. */
   categories?: CategoryOption[];
@@ -106,6 +123,10 @@ export function ListingReviewForm({
   const [title, setTitle] = useState(defaults.titleEn);
   const [description, setDescription] = useState(defaults.descriptionEn);
   const [priceInr, setPriceInr] = useState(defaults.basePriceInr);
+  // Buyer-facing list price for the live preview — the same formula the
+  // server uses on save (lib/pricing/markup.ts), in rupees.
+  const listRupees = priceInr > 0 ? listPriceFromSellerPrice(priceInr * 100, markupBps) / 100 : 0;
+  const marginLabel = `${markupBps / 100}%`;
   const [availability, setAvailability] = useState<"stock" | "made_to_order">(
     defaults.madeToOrder ? "made_to_order" : "stock",
   );
@@ -123,6 +144,14 @@ export function ListingReviewForm({
   const [giClaimed, setGiClaimed] = useState<boolean>(Boolean(defaults.giClaimed));
   const [rfqEnabled, setRfqEnabled] = useState<boolean>(Boolean(defaults.rfqEnabled));
   const [bulkOnly, setBulkOnly] = useState<boolean>(Boolean(defaults.bulkOnly));
+  // Weight mirrored so the hint can show the shipping grams it rounds to.
+  const [weightValue, setWeightValue] = useState(String(defaults.weightValue || ""));
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(defaults.weightUnit);
+  const weightNum = Number(weightValue);
+  const shipGrams =
+    weightValue !== "" && Number.isFinite(weightNum) && weightNum > 0
+      ? shippingGrams(weightNum, weightUnit)
+      : 0;
 
   // Which button was pressed. A ref (not state) so the value is correct
   // synchronously inside the submit handler in the same click.
@@ -210,11 +239,15 @@ export function ListingReviewForm({
               {description || "—"}
             </p>
             <p className="font-serif text-[28px] leading-none text-ink">
-              {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              {formatCurrency(listRupees, "INR", { hideDecimals: true })}
             </p>
             <p className="text-caption text-stone mt-1">
-              Buyers see this converted to their currency; shipping + duties are itemised at their
-              checkout.
+              What buyers see, converted to their currency; shipping + duties are itemised at their
+              checkout. You receive{" "}
+              <span className="text-ink font-medium">
+                {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              </span>
+              .
             </p>
           </div>
         </div>
@@ -357,7 +390,7 @@ export function ListingReviewForm({
 
         <div>
           <Label htmlFor="basePriceInr" required>
-            Price (INR)
+            Your price (INR) — what you receive
           </Label>
           <Input
             id="basePriceInr"
@@ -369,14 +402,33 @@ export function ListingReviewForm({
             onChange={(e) => setPriceInr(Number(e.target.value) || 0)}
             className="font-mono"
           />
+          {priceInr > 0 && (
+            <dl className="border-mist bg-bone-d/40 text-body-sm mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xs border p-3">
+              <dt className="text-stone">You receive, per piece</dt>
+              <dd className="text-ink font-medium tabular-nums">
+                {formatCurrency(priceInr, "INR", { hideDecimals: true })}
+              </dd>
+              <dt className="text-stone">haat margin · {marginLabel}</dt>
+              <dd className="text-stone tabular-nums">
+                + {formatCurrency(listRupees - priceInr, "INR", { hideDecimals: true })}
+              </dd>
+              <dt className="text-ink border-mist border-t pt-1">Buyers see</dt>
+              <dd className="text-ink border-mist border-t pt-1 font-medium tabular-nums">
+                {formatCurrency(listRupees, "INR", { hideDecimals: true })}
+              </dd>
+            </dl>
+          )}
           {defaults.priceMinUsd && defaults.priceMaxUsd ? (
             <FieldHint>
               AI suggested ${defaults.priceMinUsd}-${defaults.priceMaxUsd} USD as a tasteful
-              starting band.
+              starting band. Nothing is deducted from your price — haat's margin is added on top and
+              covers payments, marketing, buyer protection and ambassador commissions.
             </FieldHint>
           ) : (
             <FieldHint>
-              You'll see this in INR; buyers see this price converted to their currency.
+              Nothing is deducted from your price. haat's margin is added on top and covers
+              payments, marketing, buyer protection and ambassador commissions. Shipping and duties
+              are charged to the buyer separately.
             </FieldHint>
           )}
           <FieldError message={state.fieldErrors?.basePriceInr} />
@@ -568,83 +620,113 @@ export function ListingReviewForm({
           </label>
         </fieldset>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <Label htmlFor="hsCode" required>
-              HS code
-            </Label>
-            <Input
-              id="hsCode"
-              name="hsCode"
-              defaultValue={defaults.hsCode}
-              maxLength={8}
-              className="font-mono"
-            />
-            <FieldError message={state.fieldErrors?.hsCode} />
-          </div>
-          <div>
-            <Label htmlFor="weightG" required>
-              Weight (g)
-            </Label>
-            <Input
-              id="weightG"
-              name="weightG"
-              type="number"
-              inputMode="numeric"
-              defaultValue={defaults.weightG}
-              min={1}
-            />
-            <FieldError message={state.fieldErrors?.weightG} />
-          </div>
+        <div>
+          <Label htmlFor="hsCode" required>
+            HS code
+          </Label>
+          <Input
+            id="hsCode"
+            name="hsCode"
+            defaultValue={defaults.hsCode}
+            maxLength={8}
+            className="max-w-48 font-mono"
+          />
+          <FieldError message={state.fieldErrors?.hsCode} />
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
-          <div>
-            <Label htmlFor="lengthCm" required>
-              L (cm)
-            </Label>
+        {/* Weight — decimals in the unit the seller actually measures in. */}
+        <div>
+          <Label htmlFor="weightValue" required>
+            Weight
+          </Label>
+          <div className="flex gap-2">
             <Input
-              id="lengthCm"
-              name="lengthCm"
+              id="weightValue"
+              name="weightValue"
               type="number"
               inputMode="decimal"
-              step="0.1"
-              defaultValue={defaults.lengthCm}
-              min={0.1}
+              step="any"
+              min={0}
+              defaultValue={defaults.weightValue || ""}
+              onChange={(e) => setWeightValue(e.target.value)}
+              className="min-w-0 flex-1"
             />
-            <FieldError message={state.fieldErrors?.lengthCm} />
+            <select
+              id="weightUnit"
+              name="weightUnit"
+              aria-label="Weight unit"
+              value={weightUnit}
+              onChange={(e) => setWeightUnit(e.target.value as WeightUnit)}
+              className="border-mist bg-paper text-body text-ink h-11 shrink-0 rounded-xs border px-3"
+            >
+              {WEIGHT_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {WEIGHT_UNIT_LABELS[u]}
+                </option>
+              ))}
+            </select>
           </div>
-          <div>
-            <Label htmlFor="widthCm" required>
-              W (cm)
-            </Label>
-            <Input
-              id="widthCm"
-              name="widthCm"
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              defaultValue={defaults.widthCm}
-              min={0.1}
-            />
-            <FieldError message={state.fieldErrors?.widthCm} />
-          </div>
-          <div>
-            <Label htmlFor="heightCm" required>
-              H (cm)
-            </Label>
-            <Input
-              id="heightCm"
-              name="heightCm"
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              defaultValue={defaults.heightCm}
-              min={0.1}
-            />
-            <FieldError message={state.fieldErrors?.heightCm} />
-          </div>
+          <FieldError message={state.fieldErrors?.weightValue} />
+          <FieldHint>
+            Decimals are fine — 0.35 g, 1.25 ct, 2.4 kg. Buyers see it as you enter it.
+            {shipGrams > 0 && ` Shipping is worked out on ${shipGrams.toLocaleString("en-US")} g.`}
+          </FieldHint>
         </div>
+
+        {/* Dimensions — three sides and one unit for all of them. */}
+        <fieldset>
+          <legend className="text-body-sm text-stone mb-1.5 font-medium">
+            Size
+            <span aria-hidden className="text-madder ms-1">
+              *
+            </span>
+          </legend>
+          <div className="grid grid-cols-[1fr_1fr_1fr_auto] items-start gap-2">
+            {(
+              [
+                ["length", "Length", defaults.length],
+                ["width", "Width", defaults.width],
+                ["height", "Height", defaults.height],
+              ] as const
+            ).map(([field, label, value]) => (
+              <div key={field} className="min-w-0">
+                <Label htmlFor={field} className="text-caption mb-1 block">
+                  {label}
+                </Label>
+                <Input
+                  id={field}
+                  name={field}
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={0}
+                  defaultValue={value || ""}
+                />
+                <FieldError message={state.fieldErrors?.[field]} />
+              </div>
+            ))}
+            <div>
+              <Label htmlFor="dimensionUnit" className="text-caption mb-1 block">
+                Unit
+              </Label>
+              <select
+                id="dimensionUnit"
+                name="dimensionUnit"
+                defaultValue={defaults.dimensionUnit}
+                className="border-mist bg-paper text-body text-ink h-11 rounded-xs border px-3"
+              >
+                {DIMENSION_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <FieldHint>
+            Of the piece itself, decimals allowed. Use mm for small jewellery and stones.
+          </FieldHint>
+        </fieldset>
 
         <div className="border-mist border-t pt-5">
           <Label htmlFor="sellerNote">Private note (only you see this)</Label>

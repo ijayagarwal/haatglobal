@@ -32,6 +32,7 @@ type RawRow = {
   giTagCertified: boolean;
   giTagRegion: string | null;
   exportReadinessScore: number | null;
+  bulkOnly: boolean;
   sellerTier: "new" | "verified" | "trade";
   sellerName: string | null;
   sellerBusinessName: string | null;
@@ -136,6 +137,7 @@ function selection() {
     basePriceInr: products.basePriceInr,
     giTagCertified: products.giTagCertified,
     giTagRegion: products.giTagRegion,
+    bulkOnly: products.bulkOnly,
     exportReadinessScore: products.exportReadinessScore,
     sellerTier: sellers.tier,
     sellerName: users.name,
@@ -180,6 +182,7 @@ async function hydrate(rows: RawRow[]): Promise<ProductCardItem[]> {
     basePriceInr: r.basePriceInr,
     giTagCertified: r.giTagCertified,
     giTagRegion: r.giTagRegion,
+    bulkOnly: r.bulkOnly,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
     sellerName: sellerDisplayName({

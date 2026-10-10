@@ -45,6 +45,7 @@ import type {
   PaymentProvider,
   RefundIntentInput,
   RefundIntentResult,
+  RetrievedPayment,
   WebhookVerification,
 } from "./types";
 
@@ -72,6 +73,22 @@ type PayPalCapture = {
   purchase_units: Array<{
     payments: {
       captures: Array<{
+        id: string;
+        status: string;
+        amount: { value: string; currency_code: string };
+      }>;
+    };
+  }>;
+};
+
+/** GET /v2/checkout/orders/{id} — the fields the payment check reads. */
+type PayPalOrderDetails = {
+  id: string;
+  status: string;
+  purchase_units?: Array<{
+    amount?: { value: string; currency_code: string };
+    payments?: {
+      captures?: Array<{
         id: string;
         status: string;
         amount: { value: string; currency_code: string };
@@ -230,19 +247,113 @@ export class PayPalProvider implements PaymentProvider {
     return { captureId, orderId };
   }
 
-  async refundIntent(_input: RefundIntentInput): Promise<RefundIntentResult> {
-    // PayPal refunds against the capture_id, not the order_id (which is
-    // what we pass as paymentIntentId). We don't persist the capture_id
-    // anywhere at MVP — wiring that storage + the per-capture refund
-    // path lives in P4.C056-060 (Smart Returns). Until then, an
-    // explicit not_supported keeps the seam honest: escrow refund
-    // attempts on PayPal-booked orders surface "talk to support" rather
-    // than silent failure.
+  /**
+   * PayPal's own record of the order. Only COMPLETED captures count as
+   * money received — an APPROVED order is a buyer's yes, not a transfer.
+   */
+  async retrievePayment(intentId: string): Promise<RetrievedPayment> {
+    const token = await this.getAccessToken();
+    const res = await this.fetchImpl(
+      `${this.apiHost}/v2/checkout/orders/${encodeURIComponent(intentId)}`,
+      {
+        method: "GET",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      },
+    );
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 422) {
+        return { ok: false, reason: "not_found", message: "PayPal has no such order." };
+      }
+      const text = await res.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `PayPal order lookup failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    return mapPayPalOrderToPayment((await res.json()) as PayPalOrderDetails);
+  }
+
+  /**
+   * PayPal refunds against the capture id, not the order id we store as the
+   * paymentIntentId. Rather than persisting a second id, resolve it from the
+   * order itself (one extra GET) and refund that capture. The currency comes
+   * from the capture, so a partial refund is always in the money that was
+   * actually taken.
+   */
+  async refundIntent(input: RefundIntentInput): Promise<RefundIntentResult> {
+    const token = await this.getAccessToken();
+    const orderRes = await this.fetchImpl(
+      `${this.apiHost}/v2/checkout/orders/${encodeURIComponent(input.intentId)}`,
+      { method: "GET", headers: { authorization: `Bearer ${token}` } },
+    );
+    if (!orderRes.ok) {
+      if (orderRes.status === 404) {
+        return { ok: false, reason: "not_found", message: "PayPal order not found." };
+      }
+      const text = await orderRes.text().catch(() => "");
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `PayPal order lookup failed (${orderRes.status}): ${text || orderRes.statusText}`,
+      };
+    }
+    const order = (await orderRes.json()) as PayPalOrderDetails;
+    const capture = order.purchase_units
+      ?.flatMap((u) => u.payments?.captures ?? [])
+      .find((c) => c.status === "COMPLETED" || c.status === "PARTIALLY_REFUNDED");
+    if (!capture) {
+      return {
+        ok: false,
+        reason: "already_refunded",
+        message: "No refundable PayPal capture on this order.",
+      };
+    }
+
+    const body =
+      input.amountMinor !== undefined
+        ? {
+            amount: {
+              value: minorToPayPalAmount(input.amountMinor, capture.amount.currency_code),
+              currency_code: capture.amount.currency_code,
+            },
+          }
+        : {};
+    const res = await this.fetchImpl(
+      `${this.apiHost}/v2/payments/captures/${encodeURIComponent(capture.id)}/refund`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          // Same refund requested twice (an admin double-click, a retried
+          // action) must not refund twice.
+          "PayPal-Request-Id": `haat-refund-${input.intentId}-${input.amountMinor ?? "full"}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      if (text.includes("CAPTURE_FULLY_REFUNDED") || text.includes("REFUND_AMOUNT_EXCEEDED")) {
+        return { ok: false, reason: "already_refunded", message: text };
+      }
+      return {
+        ok: false,
+        reason: "provider_error",
+        message: `PayPal refund failed (${res.status}): ${text || res.statusText}`,
+      };
+    }
+    const refund = (await res.json()) as {
+      id: string;
+      amount?: { value: string; currency_code: string };
+    };
     return {
-      ok: false,
-      reason: "not_supported",
-      message:
-        "PayPal refunds need the capture id, which haat persists starting with the Smart Returns work in P4.C056. For now, refund manually from the PayPal dashboard and mark the escrow hold as refunded via admin tooling.",
+      ok: true,
+      refundId: refund.id,
+      refundedMinor: refund.amount
+        ? paypalAmountToMinor(refund.amount.value, refund.amount.currency_code)
+        : paypalAmountToMinor(capture.amount.value, capture.amount.currency_code),
     };
   }
 
@@ -415,6 +526,30 @@ export function mapPayPalEvent(event: PayPalWebhookEvent): {
   // actionable for the orders.status flip. The route handler logs
   // them as acknowledged.
   return null;
+}
+
+/**
+ * PayPal order → provider-neutral RetrievedPayment. Sums COMPLETED captures
+ * across purchase units (haat creates exactly one unit, but a sum is the
+ * honest reading if that ever changes).
+ */
+export function mapPayPalOrderToPayment(order: PayPalOrderDetails): RetrievedPayment {
+  let captured = 0;
+  let currency = order.purchase_units?.[0]?.amount?.currency_code ?? "";
+  for (const unit of order.purchase_units ?? []) {
+    for (const capture of unit.payments?.captures ?? []) {
+      if (capture.status !== "COMPLETED") continue;
+      captured += paypalAmountToMinor(capture.amount.value, capture.amount.currency_code);
+      currency = capture.amount.currency_code;
+    }
+  }
+  return {
+    ok: true,
+    paid: order.status === "COMPLETED" && captured > 0,
+    amountMinor: captured,
+    currency: currency.toUpperCase(),
+    status: order.status,
+  };
 }
 
 /** PayPal's amount string → minor units. Inverse of minorToPayPalAmount. */

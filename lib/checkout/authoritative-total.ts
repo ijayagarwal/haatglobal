@@ -39,7 +39,12 @@ export type AuthoritativeTotal =
     };
 
 export async function computeAuthoritativeTotal(input: {
-  lines: Array<{ productId: string; variantId?: string | undefined; qty: number }>;
+  lines: Array<{
+    productId: string;
+    variantId?: string | undefined;
+    qty: number;
+    resaleLinkId?: string | undefined;
+  }>;
   buyerCountry: string;
   buyerCurrency: Currency;
   discountCode?: string | null;

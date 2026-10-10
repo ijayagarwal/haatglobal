@@ -27,17 +27,22 @@ export function MobileCheckoutBar({
   loading,
   onPay,
   payDisabled,
+  discountMinor = 0,
 }: {
   view: CartView | null;
   loading: boolean;
   onPay: () => void;
   payDisabled: boolean;
+  /** Applied discount. The bar must quote the same payable figure as the
+   *  desktop summary — it used to show the pre-discount total. */
+  discountMinor?: number;
 }) {
   // Empty cart → no bar. The empty-state surface on /checkout already
   // carries its own "back to browsing" link, and a sticky "Pay $0"
   // would be a lie.
   if (!view || view.bundles.length === 0) return null;
   const fmt = (n: number) => formatCurrency(n, view.currency, { fromMinor: true });
+  const payableMinor = Math.max(0, view.totalMinor - discountMinor);
 
   return (
     <section
@@ -48,7 +53,7 @@ export function MobileCheckoutBar({
         <p className="text-caption text-stone uppercase tracking-[1.5px]">
           {view.allDdp ? "Shipping & duties included" : "Duties may apply at delivery"}
         </p>
-        <p className="font-serif text-h4 text-ink tabular-nums">{fmt(view.totalMinor)}</p>
+        <p className="font-serif text-h4 text-ink tabular-nums">{fmt(payableMinor)}</p>
       </div>
       <Button
         variant="primary-ink"
@@ -57,7 +62,7 @@ export function MobileCheckoutBar({
         onClick={onPay}
         disabled={payDisabled || loading}
       >
-        {loading ? "Updating…" : `Pay ${fmt(view.totalMinor)}`}
+        {loading ? "Updating…" : `Pay ${fmt(payableMinor)}`}
       </Button>
     </section>
   );

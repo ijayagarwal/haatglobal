@@ -28,11 +28,19 @@
 
 import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import {
+  buildOrderEarnings,
+  notifyNewEarnings,
+  resolveLinkAttribution,
+} from "@/lib/ambassadors/lifecycle";
 import { getProfile } from "@/lib/auth/session";
-import { loadCartView } from "@/lib/cart/server-view";
+import { buildCartView, cartLineKey } from "@/lib/cart/build-view";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { CHECKOUT_COUNTRIES } from "@/lib/checkout/schema";
+import { mockPaymentsAllowed, verifyPaymentForOrder } from "@/lib/checkout/verify-payment";
 import { db } from "@/lib/db/client";
 import {
+  ambassadorEarnings,
   cartItems,
   carts,
   discountRedemptions,
@@ -47,23 +55,23 @@ import {
   taxLedger,
 } from "@/lib/db/schema";
 import { SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
-import { getEnabledPaymentMethods } from "@/lib/integrations/payment";
+import { getEnabledPaymentMethods, getPaymentProvider } from "@/lib/integrations/payment";
 import { isMethodAllowedForDestination } from "@/lib/integrations/payment/routing";
 import { enqueueEmailSend } from "@/lib/jobs/enqueue";
+import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
 import { resolveDiscountForCart } from "@/lib/offers/queries";
 import { rewardReferralForOrder } from "@/lib/offers/referral-actions";
+import { sellerPriceFromListPrice } from "@/lib/pricing/markup";
+import { getSettings } from "@/lib/settings";
 import { tcsMinor } from "@/lib/tax/tcs";
+import { orderTrackingPath } from "./access-key";
 import { notifyNewOrderToSellers } from "./notify-sellers";
 import { nextOrderNumber } from "./order-number";
+import { loadSellerUnitPrices, sellerPriceKey } from "./seller-prices";
+import { type BundleSettlement, discountShareOf, settleBundle } from "./settlement";
 import { notifyLowStockAfterOrder } from "./stock";
-
-const cartLineInput = z.object({
-  productId: z.string().uuid(),
-  variantId: z.string().uuid().optional(),
-  qty: z.number().int().min(1).max(99),
-});
 
 const inputSchema = z.object({
   paymentIntentId: z.string().min(1),
@@ -83,13 +91,19 @@ const inputSchema = z.object({
     country: z.string().min(2).max(20),
     countryName: z.string().max(80).optional(),
   }),
-  lines: z.array(cartLineInput).min(1).max(50),
+  lines: checkoutLinesSchema,
   // The code only — never the amount. The server recomputes what it's worth.
-  discountCode: z.string().trim().max(32).optional(),
+  discountCode: z.string().trim().max(64).optional(),
 });
 
 export type CreateOrderResult =
-  | { ok: true; orderNumber: string; orderId: string }
+  | {
+      ok: true;
+      orderNumber: string;
+      orderId: string;
+      /** /orders/N?k=… — opens for this buyer even as a guest. */
+      trackingPath: string;
+    }
   | {
       ok: false;
       reason:
@@ -98,9 +112,41 @@ export type CreateOrderResult =
         | "cart_unavailable"
         | "out_of_stock"
         | "duplicate_payment"
+        /** The PSP couldn't be reached to confirm — safe to retry with the
+         *  same intent id (createOrder is idempotent on it). */
+        | "payment_unconfirmed"
+        /** The PSP answered and the payment doesn't cover this order. */
+        | "payment_rejected"
         | "internal_error";
       message: string;
     };
+
+/**
+ * Best-effort refund of a payment that arrived but didn't cover the order it
+ * was presented for. Never throws — a failed refund is logged for ops, who
+ * can finish it from the PSP dashboard with the intent id.
+ */
+async function refundUnmatchedPayment(
+  rail: "mock" | "razorpay" | "stripe" | "paypal",
+  intentId: string,
+): Promise<void> {
+  if (rail === "mock") return;
+  try {
+    const provider = getPaymentProvider(rail);
+    const result = await provider.refundIntent?.({ intentId, reason: "other" });
+    if (!result?.ok) {
+      log.error(
+        { intentId, rail, result },
+        "createOrder: automatic refund of an unmatched payment failed — refund manually",
+      );
+    }
+  } catch (err) {
+    captureException(err, {
+      tags: { area: "orders", action: "refund-unmatched" },
+      extra: { intentId },
+    });
+  }
+}
 
 /** Thrown inside the order transaction when a guarded stock decrement
  *  matches zero rows — rolls back every insert before the buyer gets a
@@ -126,8 +172,11 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
   // Destination routing, enforced server-side. The checkout picker already
   // hides the wrong gateways, but that's presentation — this is the rule.
   // India settles through Razorpay on domestic rails; a request that pairs
-  // an Indian destination with a foreign gateway is rejected here.
+  // an Indian destination with a foreign gateway is rejected here. The mock
+  // rail is only a rail on a mock deployment (verifyPaymentForOrder enforces
+  // the same thing; checking here too fails fast with a clear message).
   if (
+    (data.paymentProvider === "mock" && !mockPaymentsAllowed()) ||
     !isMethodAllowedForDestination(
       data.buyerCountry,
       data.paymentProvider,
@@ -151,12 +200,19 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       .where(eq(orders.paymentIntentId, data.paymentIntentId))
       .limit(1);
     if (existing) {
-      return { ok: true, orderNumber: existing.orderNumber, orderId: existing.id };
+      return {
+        ok: true,
+        orderNumber: existing.orderNumber,
+        orderId: existing.id,
+        trackingPath: orderTrackingPath(existing.orderNumber),
+      };
     }
 
     // Re-fetch the cart view server-side so totals are computed against
-    // current stock + FX, not whatever the client passed up.
-    const view = await loadCartView({
+    // current stock + FX, not whatever the client passed up. The private
+    // half (list price + any reseller margin per line) never leaves the
+    // server; settlement reads it below.
+    const { view, privateLines } = await buildCartView({
       lines: data.lines,
       buyerCountry: data.buyerCountry,
       buyerCurrency: data.buyerCurrency,
@@ -173,7 +229,6 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     }
 
     const profile = await getProfile();
-    const orderNumber = await nextOrderNumber();
 
     // Re-resolve the discount server-side against the freshly loaded cart.
     // The client tells us WHICH code, never how much it's worth — the amount
@@ -189,6 +244,124 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           userId: profile?.id ?? null,
         }).then((r) => (r.ok ? r.discount : null))
       : null;
+
+    // ---- Proof of payment. ----------------------------------------------
+    // Ask the PSP what it actually captured against this intent, and check
+    // it covers the total computed above. Until this existed, any request
+    // naming an intent id — invented, reused from a cheaper cart, or "mock"
+    // on a live deployment — booked a PAID order that sellers would ship.
+    const expectedTotalMinor = Math.max(0, view.totalMinor - (discount?.amountMinor ?? 0));
+    const payment = await verifyPaymentForOrder({
+      rail: data.paymentProvider,
+      intentId: data.paymentIntentId,
+      expectedMinor: expectedTotalMinor,
+      currency: view.currency,
+    });
+    if (!payment.ok) {
+      const retryable = payment.reason === "lookup_failed";
+      log.error(
+        {
+          intentId: data.paymentIntentId,
+          rail: data.paymentProvider,
+          reason: payment.reason,
+          detail: payment.message,
+          expectedTotalMinor,
+          currency: view.currency,
+        },
+        "createOrder: payment did not verify — order not booked",
+      );
+      captureException(new Error(`payment verification failed: ${payment.reason}`), {
+        tags: { area: "orders", action: "verify-payment", reason: payment.reason },
+        extra: { intentId: data.paymentIntentId, rail: data.paymentProvider, expectedTotalMinor },
+      });
+      // Money that arrived but doesn't cover this cart goes back. The buyer
+      // (or an attacker) gets their partial payment refunded rather than
+      // either an order they didn't pay for or a silent loss.
+      if (payment.reason === "underpaid" || payment.reason === "currency_mismatch") {
+        void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
+      }
+      return {
+        ok: false,
+        reason: retryable ? "payment_unconfirmed" : "payment_rejected",
+        message: retryable
+          ? "We couldn't confirm your payment with the provider just now. Please don't pay again — we'll retry in a moment."
+          : `Your payment didn't match this order, so we haven't booked it. If you were charged, it's being refunded — contact support with reference ${data.paymentIntentId}.`,
+      };
+    }
+    if (payment.overpaidMinor > 0) {
+      log.warn(
+        { intentId: data.paymentIntentId, overpaidMinor: payment.overpaidMinor },
+        "createOrder: buyer paid more than the recomputed total — review for a partial refund",
+      );
+    }
+
+    // ---- Settlement snapshot (INR). ---------------------------------------
+    // Fix, per seller bundle, what the seller is owed — their own price per
+    // unit plus logistics pass-through — at the moment of sale. Payouts read
+    // these numbers; a later price edit, margin change or FX move can't alter
+    // a sale that already happened (lib/orders/settlement.ts).
+    const [pricingSettings, payoutSettings, sellerUnitPrices] = await Promise.all([
+      getSettings("pricing"),
+      getSettings("payouts"),
+      loadSellerUnitPrices(view.bundles.flatMap((b) => b.lines)),
+    ]);
+    // haat's list price per unit (excluding any reseller margin) and the
+    // reseller margin, from the server-only half of the cart view.
+    const privateFor = (line: {
+      productId: string;
+      variantId?: string;
+      unitPriceInrMinor: number;
+    }) =>
+      privateLines.get(cartLineKey(line)) ?? {
+        listUnitInrMinor: line.unitPriceInrMinor,
+        resaleMarginUnitInrMinor: 0,
+        resale: null,
+      };
+    const sellerUnitFor = (line: {
+      productId: string;
+      variantId?: string;
+      unitPriceInrMinor: number;
+    }) =>
+      sellerUnitPrices.get(sellerPriceKey(line.productId, line.variantId)) ??
+      // Product vanished mid-checkout — never pay more than the list price
+      // could have carried.
+      sellerPriceFromListPrice(privateFor(line).listUnitInrMinor, pricingSettings.markupBps);
+    const settlementBySeller = new Map<string, BundleSettlement>();
+    for (const bundle of view.bundles) {
+      if (!bundle.cost) continue;
+      settlementBySeller.set(
+        bundle.sellerId,
+        settleBundle({
+          lines: bundle.lines.map((l) => ({
+            qty: l.qty,
+            listUnitInrMinor: privateFor(l).listUnitInrMinor,
+            sellerUnitInrMinor: sellerUnitFor(l),
+            resaleMarginUnitInrMinor: privateFor(l).resaleMarginUnitInrMinor,
+          })),
+          shippingInrMinor: bundle.cost.inr.shippingMinor,
+          dutyInrMinor: bundle.cost.inr.dutyMinor,
+          taxInrMinor: bundle.cost.inr.taxMinor,
+          passThroughLogistics: payoutSettings.passThroughLogistics,
+        }),
+      );
+    }
+
+    // ---- Ambassador attribution. -----------------------------------------
+    // A resale line belongs to its reseller; everything else to whoever's
+    // link the buyer last clicked (cookie), if anyone. Self-referrals and
+    // expired / inactive codes attribute to nobody.
+    const buyerIdentity = { buyerUserId: profile?.id ?? null, buyerEmail: data.buyerEmail };
+    const linkAmbassador = await resolveLinkAttribution(buyerIdentity);
+    const firstResale = view.bundles
+      .flatMap((b) => b.lines)
+      .map((l) => privateFor(l).resale)
+      .find((r) => r !== null);
+    const orderAmbassadorId = firstResale?.ambassadorId ?? linkAmbassador?.id ?? null;
+
+    // Allocated only once payment is proven, so a rejected attempt doesn't
+    // burn a number from the sequence.
+    const orderNumber = await nextOrderNumber();
+    let createdEarnings: Awaited<ReturnType<typeof buildOrderEarnings>> = [];
 
     // ---- Transaction. Every insert in here or none of them. ----------
     let createdOrderId = "";
@@ -207,11 +380,14 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
           shippingMinor: view.shippingMinor,
           dutyMinor: view.dutyMinor,
           taxMinor: view.taxMinor,
-          totalMinor: view.totalMinor - (discount?.amountMinor ?? 0),
+          totalMinor: expectedTotalMinor,
           currency: view.currency,
           status: "paid",
           paymentProvider: data.paymentProvider,
           paymentIntentId: data.paymentIntentId,
+          markupBps: pricingSettings.markupBps,
+          ambassadorId: orderAmbassadorId,
+          attributionSource: firstResale ? "resale" : linkAmbassador ? "link" : null,
         })
         .returning({ id: orders.id });
       if (!orderRow) throw new Error("order insert returned no row");
@@ -219,21 +395,72 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
 
       // order_items: flatten every bundle's lines.
       const itemRows = view.bundles.flatMap((bundle) =>
-        bundle.lines.map((line) => ({
-          orderId: orderRow.id,
-          productId: line.productId,
-          variantId: line.variantId ?? null,
-          sellerId: bundle.sellerId,
-          qty: line.qty,
-          unitPriceInrMinor: line.unitPriceInrMinor,
-          lineSubtotalMinor: line.subtotalMinor,
-          lineDutyMinor: line.dutyMinor,
-          titleSnapshot: line.titleEn,
-          photoUrlSnapshot: line.primaryPhotoUrl ?? null,
-          variantLabelSnapshot: line.variantLabel ?? null,
-        })),
+        bundle.lines.map((line) => {
+          const priv = privateFor(line);
+          return {
+            orderId: orderRow.id,
+            productId: line.productId,
+            variantId: line.variantId ?? null,
+            sellerId: bundle.sellerId,
+            qty: line.qty,
+            unitPriceInrMinor: line.unitPriceInrMinor,
+            sellerUnitPriceInrMinor: sellerUnitFor(line),
+            resaleLinkId: priv.resale?.linkId ?? null,
+            resaleMarginInrMinor: priv.resale ? priv.resaleMarginUnitInrMinor : null,
+            lineSubtotalMinor: line.subtotalMinor,
+            lineDutyMinor: line.dutyMinor,
+            titleSnapshot: line.titleEn,
+            photoUrlSnapshot: line.primaryPhotoUrl ?? null,
+            variantLabelSnapshot: line.variantLabel ?? null,
+          };
+        }),
       );
-      await tx.insert(orderItems).values(itemRows);
+      const insertedItems = await tx.insert(orderItems).values(itemRows).returning({
+        id: orderItems.id,
+        productId: orderItems.productId,
+        variantId: orderItems.variantId,
+      });
+
+      // ---- Ambassador earnings (pending until escrow releases). ---------
+      // Inside the transaction: an order and what it earned commit together.
+      const itemIdByKey = new Map(
+        insertedItems.map((i) => [
+          cartLineKey({ productId: i.productId ?? "", variantId: i.variantId ?? undefined }),
+          i.id,
+        ]),
+      );
+      createdEarnings = await buildOrderEarnings({
+        orderId: orderRow.id,
+        buyer: buyerIdentity,
+        linkAmbassador,
+        discountShare: discountShareOf(discount?.amountMinor ?? 0, view.subtotalMinor),
+        lines: view.bundles.flatMap((bundle) =>
+          bundle.lines.flatMap((line) => {
+            const orderItemId = itemIdByKey.get(cartLineKey(line));
+            if (!orderItemId) return [];
+            const priv = privateFor(line);
+            return [
+              {
+                orderItemId,
+                sellerId: bundle.sellerId,
+                qty: line.qty,
+                sellerUnitInrMinor: sellerUnitFor(line),
+                resale: priv.resale
+                  ? {
+                      linkId: priv.resale.linkId,
+                      ambassadorId: priv.resale.ambassadorId,
+                      ambassadorUserId: priv.resale.ambassadorUserId,
+                      marginUnitInrMinor: priv.resaleMarginUnitInrMinor,
+                    }
+                  : null,
+              },
+            ];
+          }),
+        ),
+      });
+      if (createdEarnings.length > 0) {
+        await tx.insert(ambassadorEarnings).values(createdEarnings).onConflictDoNothing();
+      }
 
       // ---- Stock decrement, guarded. -----------------------------------
       // The WHERE clause re-checks the quantity at write time, so two
@@ -309,25 +536,48 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         });
       await tx.insert(shipments).values(shipmentRows);
 
-      // escrow_holds: one per per-seller bundle (held for now).
-      const escrowRows = view.bundles
-        .filter((b) => b.cost !== null)
-        .map((bundle) => {
-          const cost = bundle.cost as NonNullable<typeof bundle.cost>;
-          return {
-            orderId: orderRow.id,
-            sellerId: bundle.sellerId,
-            amountMinor: cost.totalMinor,
-            currency: view.currency,
-            status: "held" as const,
-          };
-        });
+      // escrow_holds: one per per-seller bundle (held until delivery + the
+      // seller's payout window). Carries the INR settlement snapshot the
+      // payout run pays from. `amountMinor` is what the buyer actually paid
+      // for the bundle: its total less its share of any discount (by goods
+      // subtotal; the last bundle takes the rounding remainder), so a full
+      // refund of one bundle can never exceed what was captured for it.
+      const costedBundles = view.bundles.filter((b) => b.cost !== null);
+      const discountTotal = discount?.amountMinor ?? 0;
+      let discountLeft = discountTotal;
+      const escrowRows = costedBundles.map((bundle, index) => {
+        const cost = bundle.cost as NonNullable<typeof bundle.cost>;
+        const s = settlementBySeller.get(bundle.sellerId);
+        const share =
+          index === costedBundles.length - 1
+            ? discountLeft
+            : view.subtotalMinor > 0
+              ? Math.floor((discountTotal * cost.subtotalMinor) / view.subtotalMinor)
+              : 0;
+        discountLeft -= share;
+        return {
+          orderId: orderRow.id,
+          sellerId: bundle.sellerId,
+          amountMinor: Math.max(0, cost.totalMinor - share),
+          currency: view.currency,
+          status: "held" as const,
+          pricingModel: s ? "seller_price" : null,
+          goodsSellerInrMinor: s?.goodsSellerInrMinor ?? null,
+          goodsListInrMinor: s?.goodsListInrMinor ?? null,
+          shippingInrMinor: s?.shippingInrMinor ?? null,
+          dutyInrMinor: s?.dutyInrMinor ?? null,
+          taxInrMinor: s?.taxInrMinor ?? null,
+          sellerPayoutInrMinor: s?.sellerPayoutInrMinor ?? null,
+        };
+      });
       await tx.insert(escrowHolds).values(escrowRows);
 
-      // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value =
-      // sum of (unitPriceInrMinor × qty) over the seller's lines. We
-      // snapshot the seller's current GSTIN so a later update to the
-      // sellers row doesn't retroactively change the filing.
+      // tax_ledger: per-bundle TCS accrual (P4.C076). Taxable value = the
+      // SELLER'S supply value — Σ seller price × qty — which is what this
+      // always meant (before the margin existed, the list price WAS the
+      // seller's price). haat's margin is haat's own income, not part of the
+      // seller's supply. We snapshot the seller's current GSTIN so a later
+      // update to the sellers row doesn't retroactively change the filing.
       const sellerIdsInOrder = Array.from(
         new Set(view.bundles.filter((b) => b.cost !== null).map((b) => b.sellerId)),
       );
@@ -343,10 +593,9 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       const taxRows = view.bundles
         .filter((b) => b.cost !== null)
         .map((bundle) => {
-          const taxableInrMinor = bundle.lines.reduce(
-            (sum, l) => sum + l.unitPriceInrMinor * l.qty,
-            0,
-          );
+          const taxableInrMinor =
+            settlementBySeller.get(bundle.sellerId)?.goodsSellerInrMinor ??
+            bundle.lines.reduce((sum, l) => sum + sellerUnitFor(l) * l.qty, 0);
           return {
             orderId: orderRow.id,
             sellerId: bundle.sellerId,
@@ -404,6 +653,12 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       void rewardReferralForOrder({ refereeUserId: profile.id, orderId: createdOrderId });
     }
 
+    // Tell each ambassador what this order earned them. After commit, best
+    // effort — the ledger row is the record; the bell is a courtesy.
+    if (createdEarnings.length > 0) {
+      void notifyNewEarnings(createdEarnings, orderNumber);
+    }
+
     // New-order seller alerts — bell + instant email, one per seller in
     // the cart. Fire-and-forget after commit.
     void notifyNewOrderToSellers(
@@ -443,23 +698,62 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       },
     });
 
-    return { ok: true, orderNumber, orderId: createdOrderId };
+    return {
+      ok: true,
+      orderNumber,
+      orderId: createdOrderId,
+      trackingPath: orderTrackingPath(orderNumber),
+    };
   } catch (err) {
+    // Every failure below happens AFTER the payment was verified as
+    // captured, so the buyer has paid. Leaving that money with us and no
+    // order is the one outcome we can't accept: refund it, unless the order
+    // did land (an error after commit).
     if (err instanceof OutOfStockError) {
+      void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
       return {
         ok: false,
         reason: "out_of_stock",
-        message: `"${err.productTitle}" just sold out while you were checking out. Your card was not charged for a confirmed order — remove the item and try again.`,
+        message: `"${err.productTitle}" sold out while you were paying, so we couldn't book your order. Your payment is being refunded in full — banks usually show it within 5–10 business days. Remove the piece from your cart to check out the rest.`,
       };
     }
     captureException(err, {
       tags: { area: "orders", action: "createOrder" },
       extra: { paymentIntentId: data.paymentIntentId },
     });
+    const landed = await db
+      .select({ id: orders.id, orderNumber: orders.orderNumber })
+      .from(orders)
+      .where(eq(orders.paymentIntentId, data.paymentIntentId))
+      .limit(1)
+      .then((rows) => ({ known: true as const, row: rows[0] }))
+      .catch(() => ({ known: false as const, row: undefined }));
+    if (landed.row) {
+      return {
+        ok: true,
+        orderNumber: landed.row.orderNumber,
+        orderId: landed.row.id,
+        trackingPath: orderTrackingPath(landed.row.orderNumber),
+      };
+    }
+    if (landed.known) {
+      void refundUnmatchedPayment(data.paymentProvider, data.paymentIntentId);
+      return {
+        ok: false,
+        reason: "internal_error",
+        message: `Something went wrong booking your order, so we've refunded your payment in full (reference ${data.paymentIntentId}). Please try again in a moment.`,
+      };
+    }
+    // Can't even tell whether the order exists — leave the money for a
+    // person to reconcile rather than refunding a real order.
+    log.error(
+      { intentId: data.paymentIntentId, rail: data.paymentProvider },
+      "createOrder: failed after payment and the order lookup failed — reconcile manually",
+    );
     return {
       ok: false,
       reason: "internal_error",
-      message: "Couldn't finalise your order. Hold tight — your payment is recorded.",
+      message: `Couldn't finalise your order. Please don't pay again — your payment is recorded under reference ${data.paymentIntentId} and our team will sort it out.`,
     };
   }
 }

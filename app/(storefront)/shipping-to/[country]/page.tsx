@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductCard, type ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { getProfile } from "@/lib/auth/session";
+import { shipsToCondition } from "@/lib/buyer/browse-sql";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { resolveCurrency } from "@/lib/preferences/currency";
@@ -87,7 +88,8 @@ export default async function ShippingToPage({ params }: { params: Params }) {
     .where(
       and(
         eq(products.status, "published"),
-        sql`${products.shipToCountryCodes} @> ARRAY[${guide.code}]::text[]`,
+        // No ship-to list = ships everywhere haat serves (lib/buyer/browse-sql).
+        shipsToCondition(guide.code),
       ),
     )
     .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))

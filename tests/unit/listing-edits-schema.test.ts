@@ -12,10 +12,12 @@ const good = {
   descriptionEn:
     "Hand-woven on traditional jacquard looms in Uttar Pradesh. Pure mulberry silk with a quiet sheen. Drape it over a coat in autumn or fold it as a stole.",
   hsCode: "6214",
-  weightG: 280,
-  lengthCm: 220,
-  widthCm: 80,
-  heightCm: 1,
+  weightValue: 280,
+  weightUnit: "g",
+  length: 220,
+  width: 80,
+  height: 1,
+  dimensionUnit: "cm",
   basePriceInr: 24000,
 };
 
@@ -27,8 +29,8 @@ describe("saveListingEditsSchema", () => {
   it("coerces numeric strings (form posts string values)", () => {
     const r = saveListingEditsSchema.safeParse({
       ...good,
-      weightG: "280",
-      lengthCm: "220",
+      weightValue: "280",
+      length: "220",
       basePriceInr: "24000",
     });
     expect(r.success).toBe(true);
@@ -79,7 +81,52 @@ describe("saveListingEditsSchema", () => {
   });
 
   it("rejects zero or negative dimensions", () => {
-    expect(saveListingEditsSchema.safeParse({ ...good, lengthCm: 0 }).success).toBe(false);
-    expect(saveListingEditsSchema.safeParse({ ...good, widthCm: -1 }).success).toBe(false);
+    expect(saveListingEditsSchema.safeParse({ ...good, length: 0 }).success).toBe(false);
+    expect(saveListingEditsSchema.safeParse({ ...good, width: -1 }).success).toBe(false);
+  });
+
+  it("takes a sub-gram gemstone in carats and keeps the decimals", () => {
+    const r = saveListingEditsSchema.safeParse({
+      ...good,
+      weightValue: "1.25",
+      weightUnit: "ct",
+      length: "6.5",
+      width: "5",
+      height: "3.2",
+      dimensionUnit: "mm",
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.weightValue).toBe(1.25);
+      expect(r.data.weightUnit).toBe("ct");
+      // 1.25 ct = 0.25 g — ships as the 1 g minimum.
+      expect(r.data.weightG).toBe(1);
+      expect(r.data.lengthCm).toBe(0.65);
+      expect(r.data.heightCm).toBe(0.32);
+    }
+  });
+
+  it("rounds shipping weight up, never down", () => {
+    const r = saveListingEditsSchema.safeParse({ ...good, weightValue: "4.75" });
+    expect(r.success && r.data.weightG).toBe(5);
+    const kg = saveListingEditsSchema.safeParse({ ...good, weightValue: "2.4", weightUnit: "kg" });
+    expect(kg.success && kg.data.weightG).toBe(2400);
+  });
+
+  it("defaults the units to grams and centimetres", () => {
+    const { weightUnit: _w, dimensionUnit: _d, ...noUnits } = good;
+    const r = saveListingEditsSchema.safeParse(noUnits);
+    expect(r.success && [r.data.weightUnit, r.data.dimensionUnit]).toEqual(["g", "cm"]);
+  });
+
+  it("rejects an unknown unit, an over-weight parcel and an over-size side", () => {
+    expect(saveListingEditsSchema.safeParse({ ...good, weightUnit: "tola" }).success).toBe(false);
+    const heavy = saveListingEditsSchema.safeParse({ ...good, weightValue: 71, weightUnit: "kg" });
+    expect(heavy.success).toBe(false);
+    if (!heavy.success) expect(heavy.error.issues[0]?.path).toEqual(["weightValue"]);
+    const long = saveListingEditsSchema.safeParse({ ...good, length: 11, dimensionUnit: "in" });
+    expect(long.success).toBe(true); // 27.94 cm is fine
+    const huge = saveListingEditsSchema.safeParse({ ...good, length: 400, dimensionUnit: "in" });
+    expect(huge.success).toBe(false);
   });
 });

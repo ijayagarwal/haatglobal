@@ -18,6 +18,15 @@ import {
   subcategoriesFor,
   subcategoryRequiresSize,
 } from "@/lib/categories/subcategories";
+import {
+  DIMENSION_UNITS,
+  MAX_DIMENSION_CM,
+  MAX_WEIGHT_G,
+  shippingGrams,
+  toCm,
+  toGrams,
+  WEIGHT_UNITS,
+} from "@/lib/listing/measurements";
 import { parseImageUrlsCell } from "./image-url";
 
 /** CSV columns, in template order. Header matching is case-insensitive. */
@@ -29,10 +38,16 @@ export const BULK_COLUMNS = [
   "custom_category",
   "price_inr",
   "hs_code",
-  "weight_g",
-  "length_cm",
-  "width_cm",
-  "height_cm",
+  // Weight + size with their units, decimals allowed (a 1.25 ct stone, a
+  // 6.5 mm stud). Files made from the older template — weight_g, length_cm,
+  // width_cm, height_cm — still import: those columns are read as grams and
+  // centimetres (LEGACY_MEASURE_COLUMNS).
+  "weight",
+  "weight_unit",
+  "length",
+  "width",
+  "height",
+  "dimension_unit",
   "availability",
   "stock_qty",
   "sizes",
@@ -57,11 +72,19 @@ export const REQUIRED_BULK_HEADERS = [
   "description",
   "price_inr",
   "hs_code",
-  "weight_g",
-  "length_cm",
-  "width_cm",
-  "height_cm",
+  "weight",
+  "length",
+  "width",
+  "height",
 ] as const;
+
+/** Older-template columns accepted in place of the unit-aware ones. */
+export const LEGACY_MEASURE_COLUMNS: Readonly<Record<string, string>> = {
+  weight: "weight_g",
+  length: "length_cm",
+  width: "width_cm",
+  height: "height_cm",
+};
 
 export const BULK_AVAILABILITY = ["stock", "made_to_order"] as const;
 
@@ -74,181 +97,214 @@ export const MAX_BULK_ROWS = 200;
  * the category. Mirrors the editor's numeric caps + HS-code rule.
  */
 export function buildBulkRowSchema(validSlugs: ReadonlySet<string>) {
-  return z
-    .object({
-      title: z
-        .string()
-        .trim()
-        .min(10, "Title needs at least 10 characters.")
-        .max(120, "Keep the title under 120 characters."),
-      description: z
-        .string()
-        .trim()
-        .min(50, "Description needs at least 50 characters.")
-        .max(2000, "Keep the description under 2000 characters."),
-      categorySlug: z.string().trim().max(64).optional(),
-      customCategory: z
-        .string()
-        .trim()
-        .max(60, "Keep the category name under 60 characters.")
-        .optional(),
-      priceInr: z.coerce
-        .number({ message: "price_inr must be a whole number of rupees." })
-        .int("price_inr must be a whole number (no paise).")
-        .positive("price_inr must be greater than 0.")
-        .max(10_000_000, "price_inr looks too large."),
-      hsCode: z
-        .string()
-        .trim()
-        .regex(/^[0-9]{4,8}$/, "hs_code is 4–8 digits."),
-      weightG: z.coerce
-        .number({ message: "weight_g must be a number (grams)." })
-        .int("weight_g must be a whole number of grams.")
-        .positive("weight_g must be greater than 0.")
-        .max(100_000, "weight_g looks too large."),
-      lengthCm: z.coerce
-        .number({ message: "length_cm must be a number (cm)." })
-        .positive("length_cm must be greater than 0.")
-        .max(1000, "length_cm looks too large."),
-      widthCm: z.coerce
-        .number({ message: "width_cm must be a number (cm)." })
-        .positive("width_cm must be greater than 0.")
-        .max(1000, "width_cm looks too large."),
-      heightCm: z.coerce
-        .number({ message: "height_cm must be a number (cm)." })
-        .positive("height_cm must be greater than 0.")
-        .max(1000, "height_cm looks too large."),
-      availability: z.enum(BULK_AVAILABILITY).default("stock"),
-      stockQty: z.coerce
-        .number({ message: "stock_qty must be a whole number." })
-        .int("stock_qty must be a whole number.")
-        .min(0, "stock_qty can't be negative.")
-        .max(1_000_000, "stock_qty looks too large.")
-        .optional(),
-      giRegion: z.string().trim().max(80, "Keep the GI name under 80 characters.").optional(),
-      subcategorySlug: z.string().trim().max(64).optional(),
-      // Wholesale / RFQ. Booleans accept true/false/yes/no/1/0; blank = off.
-      rfqEnabled: z
-        .string()
-        .optional()
-        .transform((v) => parseBoolCell(v)),
-      rfqMinQty: z.coerce
-        .number({ message: "rfq_min_qty must be a whole number." })
-        .int("rfq_min_qty must be a whole number.")
-        .min(1, "rfq_min_qty must be at least 1.")
-        .max(10_000_000, "rfq_min_qty looks too large.")
-        .optional(),
-      bulkOnly: z
-        .string()
-        .optional()
-        .transform((v) => parseBoolCell(v)),
-      // Private note — visible only to the seller (never buyers).
-      sellerNote: z.string().trim().max(1000, "Keep the note under 1000 characters.").optional(),
-      // External image links. Parsed + validated per URL; bad entries are
-      // reported on the row rather than silently dropped.
-      imageUrls: z
-        .string()
-        .trim()
-        .max(4000, "Too many image links for one row.")
-        .optional()
-        .transform((v) => parseImageUrlsCell(v)),
-      // Comma-separated size list for clothing rows, e.g. "S,M,L,XL".
-      // Parsed + deduped; each size becomes a variant on import.
-      sizes: z
-        .string()
-        .trim()
-        .max(200, "Keep the sizes list short (e.g. S,M,L,XL).")
-        .optional()
-        .transform((v) => parseSizesCell(v)),
-    })
-    .superRefine((data, ctx) => {
-      // Surface each rejected image link on the row — a silently dropped
-      // photo is worse than a flagged one, because the seller only finds out
-      // when the listing shows up blank.
-      for (const message of data.imageUrls.errors) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["imageUrls"],
-          message,
-        });
-      }
-      // Category: a known slug, or a free-text custom name. One is required.
-      if (data.categorySlug) {
-        if (!validSlugs.has(data.categorySlug)) {
+  return (
+    z
+      .object({
+        title: z
+          .string()
+          .trim()
+          .min(10, "Title needs at least 10 characters.")
+          .max(120, "Keep the title under 120 characters."),
+        description: z
+          .string()
+          .trim()
+          .min(50, "Description needs at least 50 characters.")
+          .max(2000, "Keep the description under 2000 characters."),
+        categorySlug: z.string().trim().max(64).optional(),
+        customCategory: z
+          .string()
+          .trim()
+          .max(60, "Keep the category name under 60 characters.")
+          .optional(),
+        priceInr: z.coerce
+          .number({ message: "price_inr must be a whole number of rupees." })
+          .int("price_inr must be a whole number (no paise).")
+          .positive("price_inr must be greater than 0.")
+          .max(10_000_000, "price_inr looks too large."),
+        hsCode: z
+          .string()
+          .trim()
+          .regex(/^[0-9]{4,8}$/, "hs_code is 4–8 digits."),
+        // Decimals allowed; the unit columns default to grams / centimetres.
+        weightValue: z.coerce
+          .number({ message: "weight must be a number — decimals are fine (0.35)." })
+          .positive("weight must be greater than 0."),
+        weightUnit: z.enum(WEIGHT_UNITS, {
+          message: `weight_unit must be one of: ${WEIGHT_UNITS.join(", ")}.`,
+        }),
+        length: z.coerce
+          .number({ message: "length must be a number." })
+          .positive("length must be greater than 0."),
+        width: z.coerce
+          .number({ message: "width must be a number." })
+          .positive("width must be greater than 0."),
+        height: z.coerce
+          .number({ message: "height must be a number." })
+          .positive("height must be greater than 0."),
+        dimensionUnit: z.enum(DIMENSION_UNITS, {
+          message: `dimension_unit must be one of: ${DIMENSION_UNITS.join(", ")}.`,
+        }),
+        availability: z.enum(BULK_AVAILABILITY).default("stock"),
+        stockQty: z.coerce
+          .number({ message: "stock_qty must be a whole number." })
+          .int("stock_qty must be a whole number.")
+          .min(0, "stock_qty can't be negative.")
+          .max(1_000_000, "stock_qty looks too large.")
+          .optional(),
+        giRegion: z.string().trim().max(80, "Keep the GI name under 80 characters.").optional(),
+        subcategorySlug: z.string().trim().max(64).optional(),
+        // Wholesale / RFQ. Booleans accept true/false/yes/no/1/0; blank = off.
+        rfqEnabled: z
+          .string()
+          .optional()
+          .transform((v) => parseBoolCell(v)),
+        rfqMinQty: z.coerce
+          .number({ message: "rfq_min_qty must be a whole number." })
+          .int("rfq_min_qty must be a whole number.")
+          .min(1, "rfq_min_qty must be at least 1.")
+          .max(10_000_000, "rfq_min_qty looks too large.")
+          .optional(),
+        bulkOnly: z
+          .string()
+          .optional()
+          .transform((v) => parseBoolCell(v)),
+        // Private note — visible only to the seller (never buyers).
+        sellerNote: z.string().trim().max(1000, "Keep the note under 1000 characters.").optional(),
+        // External image links. Parsed + validated per URL; bad entries are
+        // reported on the row rather than silently dropped.
+        imageUrls: z
+          .string()
+          .trim()
+          .max(4000, "Too many image links for one row.")
+          .optional()
+          .transform((v) => parseImageUrlsCell(v)),
+        // Comma-separated size list for clothing rows, e.g. "S,M,L,XL".
+        // Parsed + deduped; each size becomes a variant on import.
+        sizes: z
+          .string()
+          .trim()
+          .max(200, "Keep the sizes list short (e.g. S,M,L,XL).")
+          .optional()
+          .transform((v) => parseSizesCell(v)),
+      })
+      .superRefine((data, ctx) => {
+        // Same ceilings as the editor (lib/listing/measurements.ts).
+        if (toGrams(data.weightValue, data.weightUnit) > MAX_WEIGHT_G) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["weightValue"],
+            message: `weight is over ${MAX_WEIGHT_G / 1000} kg — the most one parcel can carry.`,
+          });
+        }
+        for (const side of ["length", "width", "height"] as const) {
+          const cm = toCm(data[side], data.dimensionUnit);
+          if (cm > MAX_DIMENSION_CM || cm < 0.01) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [side],
+              message:
+                cm > MAX_DIMENSION_CM
+                  ? `${side} is over ${MAX_DIMENSION_CM / 100} m.`
+                  : `${side} is too small to record — use mm for very small pieces.`,
+            });
+          }
+        }
+        // Surface each rejected image link on the row — a silently dropped
+        // photo is worse than a flagged one, because the seller only finds out
+        // when the listing shows up blank.
+        for (const message of data.imageUrls.errors) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["imageUrls"],
+            message,
+          });
+        }
+        // Category: a known slug, or a free-text custom name. One is required.
+        if (data.categorySlug) {
+          if (!validSlugs.has(data.categorySlug)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["categorySlug"],
+              message: `Unknown category_slug "${data.categorySlug}". Use one from the reference, or leave it blank and set custom_category.`,
+            });
+          }
+        } else if (!data.customCategory) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["categorySlug"],
-            message: `Unknown category_slug "${data.categorySlug}". Use one from the reference, or leave it blank and set custom_category.`,
+            message: "Set category_slug (from the reference) or custom_category.",
           });
         }
-      } else if (!data.customCategory) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["categorySlug"],
-          message: "Set category_slug (from the reference) or custom_category.",
-        });
-      }
-      // Wholesale: either flag needs a minimum quantity for the quote.
-      if ((data.rfqEnabled || data.bulkOnly) && data.rfqMinQty === undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["rfqMinQty"],
-          message: "Set rfq_min_qty when rfq_enabled or bulk_only is on.",
-        });
-      }
-      // Ready stock must carry a sellable quantity; made-to-order needs none.
-      if (data.availability === "stock" && (data.stockQty === undefined || data.stockQty < 1)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["stockQty"],
-          message: "Set stock_qty (1 or more), or set availability to made_to_order.",
-        });
-      }
-      // Subcategory shelf — required when the category defines shelves;
-      // must belong to the category when given.
-      if (data.categorySlug && validSlugs.has(data.categorySlug)) {
-        const shelves = subcategoriesFor(data.categorySlug);
-        if (shelves.length > 0 && !data.subcategorySlug) {
+        // Wholesale: either flag needs a minimum quantity for the quote.
+        if ((data.rfqEnabled || data.bulkOnly) && data.rfqMinQty === undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["rfqMinQty"],
+            message: "Set rfq_min_qty when rfq_enabled or bulk_only is on.",
+          });
+        }
+        // Ready stock must carry a sellable quantity; made-to-order needs none.
+        if (data.availability === "stock" && (data.stockQty === undefined || data.stockQty < 1)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["stockQty"],
+            message: "Set stock_qty (1 or more), or set availability to made_to_order.",
+          });
+        }
+        // Subcategory shelf — required when the category defines shelves;
+        // must belong to the category when given.
+        if (data.categorySlug && validSlugs.has(data.categorySlug)) {
+          const shelves = subcategoriesFor(data.categorySlug);
+          if (shelves.length > 0 && !data.subcategorySlug) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["subcategorySlug"],
+              message: `Set subcategory_slug for ${data.categorySlug} — one of: ${shelves.map((x) => x.slug).join(", ")}.`,
+            });
+          }
+          if (data.subcategorySlug && !findSubcategory(data.categorySlug, data.subcategorySlug)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["subcategorySlug"],
+              message: `"${data.subcategorySlug}" isn't a shelf of ${data.categorySlug}. Use one of: ${shelves.map((x) => x.slug).join(", ")}.`,
+            });
+          }
+          // Apparel shelves: sizes are mandatory (Google requires a size on
+          // every clothing offer, and buyers can't order a dress without one).
+          if (subcategoryRequiresSize(data.categorySlug, data.subcategorySlug)) {
+            if (data.sizes.length === 0) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["sizes"],
+                message: 'Clothing rows need sizes — e.g. "S,M,L,XL". Each size becomes a variant.',
+              });
+            }
+            if (data.availability === "made_to_order") {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["availability"],
+                message:
+                  "Clothing rows use ready stock with per-size quantity — made_to_order isn't supported for sized items in bulk.",
+              });
+            }
+          }
+        } else if (data.subcategorySlug) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["subcategorySlug"],
-            message: `Set subcategory_slug for ${data.categorySlug} — one of: ${shelves.map((x) => x.slug).join(", ")}.`,
+            message: "subcategory_slug needs a valid category_slug on the same row.",
           });
         }
-        if (data.subcategorySlug && !findSubcategory(data.categorySlug, data.subcategorySlug)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["subcategorySlug"],
-            message: `"${data.subcategorySlug}" isn't a shelf of ${data.categorySlug}. Use one of: ${shelves.map((x) => x.slug).join(", ")}.`,
-          });
-        }
-        // Apparel shelves: sizes are mandatory (Google requires a size on
-        // every clothing offer, and buyers can't order a dress without one).
-        if (subcategoryRequiresSize(data.categorySlug, data.subcategorySlug)) {
-          if (data.sizes.length === 0) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["sizes"],
-              message: 'Clothing rows need sizes — e.g. "S,M,L,XL". Each size becomes a variant.',
-            });
-          }
-          if (data.availability === "made_to_order") {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["availability"],
-              message:
-                "Clothing rows use ready stock with per-size quantity — made_to_order isn't supported for sized items in bulk.",
-            });
-          }
-        }
-      } else if (data.subcategorySlug) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["subcategorySlug"],
-          message: "subcategory_slug needs a valid category_slug on the same row.",
-        });
-      }
-    });
+      })
+      // Canonical numbers, exactly as the single-listing editor derives them.
+      .transform((d) => ({
+        ...d,
+        weightG: shippingGrams(d.weightValue, d.weightUnit),
+        lengthCm: toCm(d.length, d.dimensionUnit),
+        widthCm: toCm(d.width, d.dimensionUnit),
+        heightCm: toCm(d.height, d.dimensionUnit),
+      }))
+  );
 }
 
 export type BulkRowData = z.infer<ReturnType<typeof buildBulkRowSchema>>;
@@ -271,10 +327,7 @@ export function recordToRowInput(rec: Record<string, string>) {
     customCategory: opt("custom_category"),
     priceInr: val("price_inr"),
     hsCode: val("hs_code"),
-    weightG: val("weight_g"),
-    lengthCm: val("length_cm"),
-    widthCm: val("width_cm"),
-    heightCm: val("height_cm"),
+    ...measureInput(rec),
     availability: opt("availability"),
     stockQty: opt("stock_qty"),
     giRegion: opt("gi_region"),
@@ -285,6 +338,30 @@ export function recordToRowInput(rec: Record<string, string>) {
     bulkOnly: opt("bulk_only"),
     sellerNote: opt("seller_note"),
     imageUrls: opt("image_urls"),
+  };
+}
+
+/**
+ * Weight + size cells. The unit-aware columns win; when a row leaves them
+ * blank and fills the older template's weight_g / *_cm columns instead,
+ * those are read as grams and centimetres (the unit is in their name).
+ */
+function measureInput(rec: Record<string, string>) {
+  const cell = (k: string) => (rec[k] ?? "").trim();
+  const legacyWeight = cell("weight") === "" && cell("weight_g") !== "";
+  const legacyDims =
+    cell("length") === "" &&
+    cell("width") === "" &&
+    cell("height") === "" &&
+    (cell("length_cm") !== "" || cell("width_cm") !== "" || cell("height_cm") !== "");
+  const unit = (k: string, fallback: string) => cell(k).toLowerCase() || fallback;
+  return {
+    weightValue: legacyWeight ? cell("weight_g") : cell("weight"),
+    weightUnit: legacyWeight ? "g" : unit("weight_unit", "g"),
+    length: legacyDims ? cell("length_cm") : cell("length"),
+    width: legacyDims ? cell("width_cm") : cell("width"),
+    height: legacyDims ? cell("height_cm") : cell("height"),
+    dimensionUnit: legacyDims ? "cm" : unit("dimension_unit", "cm"),
   };
 }
 
@@ -348,10 +425,18 @@ export function validateBulkRecords(
   });
 }
 
-/** Which required headers are missing from an uploaded file (empty = OK). */
+/**
+ * Which required headers are missing from an uploaded file (empty = OK). A
+ * measurement column is satisfied by its older-template twin (weight_g for
+ * weight, length_cm for length, ...).
+ */
 export function missingRequiredHeaders(headers: string[]): string[] {
   const present = new Set(headers.map((h) => h.trim().toLowerCase()));
-  return REQUIRED_BULK_HEADERS.filter((h) => !present.has(h));
+  return REQUIRED_BULK_HEADERS.filter((h) => {
+    if (present.has(h)) return false;
+    const legacy = LEGACY_MEASURE_COLUMNS[h];
+    return !(legacy && present.has(legacy));
+  });
 }
 
 /** Quote a CSV cell only when it contains a comma, quote, or newline. */
@@ -375,10 +460,12 @@ export function bulkTemplateCsv(): string {
     "",
     "2499",
     "6206",
-    "350",
-    "70",
-    "50",
-    "2",
+    "350", // weight
+    "g", // weight_unit — g, kg, mg, ct (carats), oz or lb
+    "70", // length
+    "50", // width
+    "2", // height
+    "cm", // dimension_unit — cm, mm or in
     "stock",
     "10", // stock per size — 10 each of the sizes listed below
     "S,M,L,XL",
@@ -399,10 +486,12 @@ export function bulkTemplateCsv(): string {
     "",
     "1899",
     "7113",
-    "60",
-    "8",
-    "6",
-    "3",
+    "24.5", // weight — decimals are fine
+    "g",
+    "62.5", // length — mm suits small pieces
+    "18",
+    "9.5",
+    "mm",
     "stock",
     "25",
     "",

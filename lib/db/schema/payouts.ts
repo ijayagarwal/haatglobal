@@ -23,6 +23,7 @@ import { relations } from "drizzle-orm";
 import { bigint, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { payoutStatusEnum, primaryId, timestamps } from "./_shared";
 import { sellers } from "./sellers";
+import { users } from "./users";
 
 /**
  * Per-currency breakdown of the held amounts that fed into this
@@ -60,8 +61,9 @@ export const payouts = pgTable(
 
     status: payoutStatusEnum("status").notNull().default("scheduled"),
 
-    // Provider seam — same shape RazorpayX, Wise, etc. honour.
-    paymentProvider: text("payment_provider").notNull(), // mock | razorpayx
+    // Provider seam — same shape RazorpayX, Wise, etc. honour. "manual" is a
+    // transfer an admin made from the bank and recorded here with its UTR.
+    paymentProvider: text("payment_provider").notNull(), // mock | razorpayx | manual
     providerPayoutId: text("provider_payout_id"), // RazorpayX's "pout_..." id
     providerBatchId: text("provider_batch_id"),
     // UTR (Unique Transaction Reference) — issued by the destination
@@ -74,6 +76,14 @@ export const payouts = pgTable(
     // Storage under the seller's namespace. Mock at MVP; real FIRC
     // ingestion from the PA-CB partner lands in P6.
     fircUrl: text("firc_url"),
+
+    /** Admin who created / recorded the payout (manual or "pay now"). NULL
+     *  for payouts the scheduled batch created on its own. */
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** Free-text note for ops (e.g. "paid via HDFC NEFT bulk file #12"). */
+    notes: text("notes"),
 
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }).defaultNow().notNull(),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),

@@ -1,3 +1,4 @@
+import { Megaphone } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { AttentionList } from "@/components/seller/AttentionList";
 import { MetricTile } from "@/components/seller/MetricTile";
@@ -6,6 +7,7 @@ import { TierProgressBanner } from "@/components/seller/TierProgressBanner";
 import { Card } from "@/components/ui/Card";
 import { requireSeller } from "@/lib/auth/session";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
+import { t } from "@/lib/i18n/t";
 import { getSampleStatsForSeller } from "@/lib/samples/stats";
 import { getAttentionItems } from "@/lib/seller/attention";
 import { loadSellerOrderSnapshot } from "@/lib/seller/dashboard-data";
@@ -138,6 +140,32 @@ export default async function SellerDashboardPage() {
           sub={subs.avgRating ?? undefined}
         />
       </div>
+
+      {/* haat Ads pitch — our team runs campaigns for sellers (lib/ads). */}
+      {!awaitingApproval && (
+        <Link
+          href="/seller/ads"
+          className="group border-mist bg-paper hover:border-ink rounded-card mt-8 flex flex-col gap-3 border p-5 transition-colors sm:flex-row sm:items-center sm:justify-between md:p-6"
+        >
+          <span className="flex items-start gap-4">
+            <Megaphone
+              size={28}
+              weight="light"
+              className="text-madder mt-0.5 shrink-0"
+              aria-hidden
+            />
+            <span>
+              <span className="font-serif text-h4 text-ink block">{t("ads.homeCardTitle")}</span>
+              <span className="text-body-sm text-stone mt-1 block max-w-xl">
+                {t("ads.homeCardBody")}
+              </span>
+            </span>
+          </span>
+          <span className="text-body-sm text-ink shrink-0 underline-offset-4 group-hover:underline">
+            {t("ads.homeCardCta")} →
+          </span>
+        </Link>
+      )}
 
       {/* Needs your attention */}
       <section className="mt-12">

@@ -18,13 +18,15 @@
  * NULL and search falls back to slug/title matching.
  */
 
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -80,17 +82,39 @@ export const products = pgTable(
     // packing notes). Surfaced on the seller's order-detail view.
     sellerNote: text("seller_note"),
 
-    // Customs + logistics
+    // Customs + logistics (lib/listing/measurements.ts)
     hsCode: text("hs_code"),
+    // SHIPPING weight in whole grams, rounded up from what the seller typed —
+    // what the rate card and carriers use.
     weightG: integer("weight_g"),
-    lengthCm: integer("length_cm"),
-    widthCm: integer("width_cm"),
-    heightCm: integer("height_cm"),
+    // The weight exactly as the seller entered it, for display: decimals and
+    // their unit (a 1.25 ct sapphire, a 4.75 g ring, a 2.4 kg rug).
+    weightValue: numeric("weight_value", { precision: 14, scale: 4, mode: "number" }),
+    weightUnit: text("weight_unit"), // g | kg | mg | ct | oz | lb
+    // Dimensions in centimetres with two decimals (were whole cm — a 6 mm
+    // stud couldn't be described, and a decimal failed to save).
+    lengthCm: numeric("length_cm", { precision: 10, scale: 2, mode: "number" }),
+    widthCm: numeric("width_cm", { precision: 10, scale: 2, mode: "number" }),
+    heightCm: numeric("height_cm", { precision: 10, scale: 2, mode: "number" }),
+    dimensionUnit: text("dimension_unit"), // cm | mm | in — how to show them back
     shipToCountryCodes: text("ship_to_country_codes").array(),
 
-    // Pricing — stored in paise (INR × 100) as integer. Buyer-currency prices
-    // are computed by the landed-cost calculator at request time (P3.C031).
+    // Pricing — paise (INR × 100), integers. TWO prices (lib/pricing/markup.ts):
+    //
+    //   sellerPriceInr — what the seller asked for, and is paid in full.
+    //                    Seller-side surfaces read and write this one.
+    //   basePriceInr   — the buyer's LIST price: seller price + haat's margin
+    //                    (pricing.markupBps, 25%), rounded up to the rupee.
+    //                    Every buyer surface reads this one, so browse,
+    //                    product page, cart, checkout, feeds and search can't
+    //                    disagree. Written only via listPriceFromSellerPrice
+    //                    (or the catalogue repricer when the margin changes).
+    //
+    // sellerPriceInr is NULL only on rows from before the margin existed and
+    // not yet backfilled; readers fall back to deriving it from basePriceInr.
+    // Buyer-currency prices are converted from basePriceInr at request time.
     basePriceInr: bigint("base_price_inr", { mode: "number" }),
+    sellerPriceInr: bigint("seller_price_inr", { mode: "number" }),
 
     // Inventory — product-level stock for no-variant listings. Products
     // WITH variants track stock per-variant (product_variants.stock);
@@ -156,6 +180,15 @@ export const products = pgTable(
     // P6.C023 — covers the homepage "Just landed" sort + the
     // collection-index "by recency among published" reads.
     index("products_status_published_at_idx").on(t.status, t.publishedAt.desc()),
+    // Units are a closed set (lib/listing/measurements.ts); NULL = legacy row.
+    check(
+      "products_weight_unit_check",
+      sql`${t.weightUnit} IS NULL OR ${t.weightUnit} IN ('g', 'kg', 'mg', 'ct', 'oz', 'lb')`,
+    ),
+    check(
+      "products_dimension_unit_check",
+      sql`${t.dimensionUnit} IS NULL OR ${t.dimensionUnit} IN ('cm', 'mm', 'in')`,
+    ),
   ],
 );
 

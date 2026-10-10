@@ -11,11 +11,10 @@ import "server-only";
  *      the top-100 candidates by Euclidean distance (monotone with cosine
  *      on L2-normalised vectors — true for both the mock and the real
  *      providers we plan to swap in).
- *   3. Filter in memory by GI / price band / tier / ship-to. Small N at
- *      MVP keeps this simple; when the catalogue grows we lift the easy
- *      ones (gi, price) back into the WHERE clause.
- *   4. Re-sort if the buyer chose anything other than `relevance`.
- *      `recent` falls back to publishedAt DESC for empty-query state.
+ *   3. Every buyer filter is a WHERE clause (lib/buyer/browse-sql.ts, shared
+ *      with the category page), applied before the candidate pool is cut.
+ *   4. Re-sort the pool if the buyer chose anything other than `relevance`.
+ *      With no query, the sort is the SQL ORDER BY itself.
  *   5. Slice to the page window (24/page).
  *
  * Tomorrow (deferred — tracked in BACKLOG):
@@ -31,13 +30,14 @@ import "server-only";
  * with no `q` is also useful as a "browse everything" surface.
  */
 
-import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { getEmbeddingProvider } from "@/lib/ai/embeddings/index";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { sellerDisplayName, sellerDisplayNameOrNull } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { browseConditions, browseOrderBy } from "./browse-sql";
 import { rankByLexicalScore } from "./search-lexical";
 import type { SearchQuery } from "./search-query";
 
@@ -57,27 +57,9 @@ export type SearchPage = {
 const CANDIDATE_LIMIT = 100;
 
 export async function runSearch(query: SearchQuery, pageSize: number): Promise<SearchPage> {
-  const conditions = [eq(products.status, "published")];
-  if (query.giOnly) conditions.push(eq(products.giTagCertified, true));
-  if (query.orderMode === "bulk") {
-    conditions.push(eq(products.rfqEnabled, true));
-  } else if (query.orderMode === "simple") {
-    conditions.push(eq(products.bulkOnly, false));
-  }
-  if (query.priceMinInr !== null) {
-    conditions.push(gte(products.basePriceInr, query.priceMinInr * 100));
-  }
-  if (query.priceMaxInr !== null) {
-    conditions.push(lte(products.basePriceInr, query.priceMaxInr * 100));
-  }
-  // Tier + ship-to belong in SQL: applied in memory after the slice they made
-  // a filtered page come back short, and numbered paging needs an exact count.
-  if (query.tiers.length > 0) {
-    conditions.push(inArray(sellers.tier, query.tiers));
-  }
-  if (query.shipTo) {
-    conditions.push(sql`${products.shipToCountryCodes} @> ARRAY[${query.shipTo}]::text[]`);
-  }
+  // Every filter is SQL (lib/buyer/browse-sql.ts — shared with the category
+  // page), so a filtered page is never short and the count is exact.
+  const conditions = [eq(products.status, "published"), ...browseConditions(query)];
 
   // Sort + pgvector branch.
   const orderBy = await buildOrderBy(query);
@@ -112,6 +94,8 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
       shipToCountryCodes: products.shipToCountryCodes,
       bulkOnly: products.bulkOnly,
       publishedAt: products.publishedAt,
+      orderCount: products.orderCount,
+      viewCount: products.viewCount,
       sellerTier: sellers.tier,
       sellerName: users.name,
       sellerBusinessName: sellers.businessName,
@@ -209,9 +193,11 @@ export async function runSearch(query: SearchQuery, pageSize: number): Promise<S
 }
 
 async function buildOrderBy(query: SearchQuery) {
-  // No q → calendar order. Lets /search double as "newest first" browse.
+  // No q → browse mode pages straight off the DB, so the chosen sort MUST be
+  // the SQL order (sorting a 24-row page in memory only re-ordered the 24
+  // newest pieces — "price low to high" never reached the cheapest ones).
   if (!query.q) {
-    return [desc(products.publishedAt)];
+    return browseOrderBy(query.sort === "relevance" ? "recent" : query.sort);
   }
   // q + relevance → pgvector. Tiebreak with ERS so equally-close listings
   // surface the better-prepared one. We then re-sort in memory if the buyer
@@ -221,7 +207,7 @@ async function buildOrderBy(query: SearchQuery) {
   const literal = `[${embedding.join(",")}]`;
   return [
     sql`${products.searchEmbedding} <-> ${literal}::vector`,
-    desc(products.exportReadinessScore),
+    sql`${products.exportReadinessScore} DESC NULLS LAST`,
   ];
 }
 
@@ -229,6 +215,8 @@ type SortableRow = {
   basePriceInr: number | null;
   exportReadinessScore: number | null;
   publishedAt: Date | null;
+  orderCount: number;
+  viewCount: number;
 };
 
 function applySort<R extends SortableRow>(rows: R[], query: SearchQuery): R[] {
@@ -239,8 +227,10 @@ function applySort<R extends SortableRow>(rows: R[], query: SearchQuery): R[] {
       return [...rows].sort((a, b) => (b.basePriceInr ?? 0) - (a.basePriceInr ?? 0));
     case "ers":
       return [...rows].sort(
-        (a, b) => (b.exportReadinessScore ?? 0) - (a.exportReadinessScore ?? 0),
+        (a, b) => (b.exportReadinessScore ?? -1) - (a.exportReadinessScore ?? -1),
       );
+    case "popular":
+      return [...rows].sort((a, b) => b.orderCount - a.orderCount || b.viewCount - a.viewCount);
     case "recent":
       return [...rows].sort(
         (a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0),

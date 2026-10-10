@@ -29,6 +29,8 @@ import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { categories, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
+import { toCm } from "@/lib/listing/measurements";
+import { productPriceColumns } from "./pricing";
 
 const USD_INR = 83; // BACKLOG: replace with lib/fx/rates (P3.C034)
 const MODEL_NAME = "claude-sonnet-4-6"; // mirrors the "balanced" tier route
@@ -111,8 +113,10 @@ export async function generateListing(productId: string): Promise<GenerateListin
   // then store in paise (×100) — products.basePriceInr is paise-denominated
   // (lib/seller/metrics.ts comment), the conversion happens here at the
   // write boundary so the rest of the stack reads a single unit.
+  // The suggestion is the SELLER'S price (what they'd receive); the buyer's
+  // list price is derived with haat's margin, exactly as a typed price is.
   const basePriceInrRupees = Math.round((out.suggestedPriceBandUsd.minUsd * USD_INR) / 50) * 50;
-  const basePriceInr = basePriceInrRupees * 100;
+  const prices = await productPriceColumns(basePriceInrRupees);
 
   await db
     .update(products)
@@ -120,11 +124,16 @@ export async function generateListing(productId: string): Promise<GenerateListin
       titleEn: out.titleEn,
       descriptionEn: out.descriptionEn,
       hsCode: out.suggestedHsCode,
+      // AI estimates in grams and cm; the seller corrects them (in any unit)
+      // on the review step. Dimensions keep their decimals now.
       weightG: out.suggestedWeightG,
-      lengthCm: Math.round(out.suggestedDimsCm.lengthCm),
-      widthCm: Math.round(out.suggestedDimsCm.widthCm),
-      heightCm: Math.max(1, Math.round(out.suggestedDimsCm.heightCm)),
-      basePriceInr,
+      weightValue: out.suggestedWeightG,
+      weightUnit: "g",
+      lengthCm: Math.max(0.1, toCm(out.suggestedDimsCm.lengthCm, "cm")),
+      widthCm: Math.max(0.1, toCm(out.suggestedDimsCm.widthCm, "cm")),
+      heightCm: Math.max(0.1, toCm(out.suggestedDimsCm.heightCm, "cm")),
+      dimensionUnit: "cm",
+      ...prices,
       restrictedGoodsFlag: out.restrictedGoodsFlag,
       flaggedReasons:
         out.restrictedGoodsFlag && out.restrictedGoodsReason ? [out.restrictedGoodsReason] : null,

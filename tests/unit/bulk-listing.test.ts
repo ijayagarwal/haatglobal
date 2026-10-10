@@ -244,6 +244,78 @@ describe("bulk image_urls column", () => {
   });
 });
 
+describe("bulk weight + size units", () => {
+  // The current template: unit-aware columns.
+  function unitRow(overrides: Record<string, string> = {}): Record<string, string> {
+    const { weight_g: _w, length_cm: _l, width_cm: _wd, height_cm: _h, ...rest } = row();
+    return {
+      ...rest,
+      weight: "1.25",
+      weight_unit: "ct",
+      length: "6.5",
+      width: "5",
+      height: "3.2",
+      dimension_unit: "mm",
+      ...overrides,
+    };
+  }
+
+  it("takes decimals in carats + mm and derives shipping grams and cm", () => {
+    const [r] = validateBulkRecords([unitRow()], SLUGS);
+    expect(r.ok).toBe(true);
+    expect(r.data?.weightValue).toBe(1.25);
+    expect(r.data?.weightUnit).toBe("ct");
+    expect(r.data?.weightG).toBe(1);
+    expect(r.data?.lengthCm).toBe(0.65);
+    expect(r.data?.dimensionUnit).toBe("mm");
+  });
+
+  it("treats blank units as grams and centimetres, case-insensitively", () => {
+    const [blank] = validateBulkRecords(
+      [unitRow({ weight: "24.5", weight_unit: "", dimension_unit: "" })],
+      SLUGS,
+    );
+    expect(blank.ok).toBe(true);
+    expect(blank.data?.weightUnit).toBe("g");
+    expect(blank.data?.weightG).toBe(25);
+    expect(blank.data?.dimensionUnit).toBe("cm");
+    const [upper] = validateBulkRecords([unitRow({ weight_unit: "KG", weight: "2.4" })], SLUGS);
+    expect(upper.data?.weightG).toBe(2400);
+  });
+
+  it("names a bad unit in the error", () => {
+    const [r] = validateBulkRecords([unitRow({ weight_unit: "tola" })], SLUGS);
+    expect(r.ok).toBe(false);
+    expect(r.errors.find((e) => e.field === "weightUnit")?.message).toMatch(/weight_unit/);
+  });
+
+  it("still imports files from the older grams/cm template, now with decimals", () => {
+    const [r] = validateBulkRecords([row({ weight_g: "0.4", length_cm: "1.5" })], SLUGS);
+    expect(r.ok).toBe(true);
+    expect(r.data?.weightUnit).toBe("g");
+    expect(r.data?.weightG).toBe(1);
+    expect(r.data?.lengthCm).toBe(1.5);
+    expect(r.data?.dimensionUnit).toBe("cm");
+  });
+
+  it("accepts either header set as complete", () => {
+    expect(missingRequiredHeaders(Object.keys(unitRow()))).toEqual([]);
+    expect(missingRequiredHeaders(Object.keys(row()))).toEqual([]);
+    expect(missingRequiredHeaders(["title", "description", "price_inr", "hs_code"])).toEqual([
+      "weight",
+      "length",
+      "width",
+      "height",
+    ]);
+  });
+
+  it("rejects an over-weight parcel", () => {
+    const [r] = validateBulkRecords([unitRow({ weight: "80", weight_unit: "kg" })], SLUGS);
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.field === "weightValue")).toBe(true);
+  });
+});
+
 describe("bulkTemplateCsv", () => {
   it("round-trips through the parser into two valid example rows", () => {
     const { headers, records } = csvToRecords(bulkTemplateCsv());
@@ -256,5 +328,9 @@ describe("bulkTemplateCsv", () => {
     expect(rows.every((r) => r.ok)).toBe(true);
     expect(rows[0].data?.sizes).toEqual(["S", "M", "L", "XL"]);
     expect(rows[1].data?.subcategorySlug).toBe("earrings");
+    // The jewellery example shows decimals in grams and a size in mm.
+    expect(rows[1].data?.weightValue).toBe(24.5);
+    expect(rows[1].data?.dimensionUnit).toBe("mm");
+    expect(headers).toContain("weight_unit");
   });
 });

@@ -2,6 +2,7 @@ import { desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orders } from "@/lib/db/schema";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
@@ -29,6 +30,9 @@ type StatusFilter =
  * surface.
  */
 export default async function AdminOrdersPage({ searchParams }: { searchParams: SearchParams }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/orders");
   const raw = await searchParams;
   const q = typeof raw.q === "string" ? raw.q.trim() : "";
   const status = isStatusFilter(raw.status) ? raw.status : "all";

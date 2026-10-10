@@ -63,6 +63,11 @@ const INTERNAL = [
   "/tokens",
   "/_design",
   "/account",
+  // Ambassador studio (signed-in), short links (redirects) and resale pages
+  // (one person's price for a catalogue piece — canonical is the product).
+  "/ambassador/",
+  "/a/",
+  "/r/",
   "/cart",
   "/checkout",
   "/orders",

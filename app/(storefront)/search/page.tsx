@@ -1,12 +1,25 @@
+import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActiveFilterChips } from "@/components/buyer/browse/ActiveFilterChips";
+import { BrowseFilters } from "@/components/buyer/browse/BrowseFilters";
+import { FilterDrawer } from "@/components/buyer/browse/FilterDrawer";
 import { Pagination } from "@/components/buyer/category/Pagination";
 import { ProductCard } from "@/components/buyer/product/ProductCard";
-import { SearchFilters } from "@/components/buyer/search/SearchFilters";
 import { getProfile } from "@/lib/auth/session";
+import { countActiveFilters } from "@/lib/buyer/browse-query";
+import { loadOriginFacet } from "@/lib/buyer/browse-sql";
 import { totalPagesFor } from "@/lib/buyer/pagination";
 import { runSearch } from "@/lib/buyer/search";
-import { buildSearchHref, PAGE_SIZE, parseSearchQuery } from "@/lib/buyer/search-query";
+import {
+  buildSearchHref,
+  PAGE_SIZE,
+  parseSearchQuery,
+  SEARCH_SORTS,
+  type SearchSort,
+} from "@/lib/buyer/search-query";
+import { products } from "@/lib/db/schema";
+import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
@@ -38,14 +51,29 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   const raw = await searchParams;
   const query = parseSearchQuery(raw);
   const profile = await getProfile();
-  const [page, wishlistIds, displayCurrency] = await Promise.all([
+  const [page, wishlistIds, displayCurrency, origins] = await Promise.all([
     runSearch(query, PAGE_SIZE),
     getWishlistProductIds(profile?.id ?? null),
     resolveCurrency(),
+    loadOriginFacet([eq(products.status, "published")]),
   ]);
   const isAuthenticated = profile !== null;
-  const clearAllHref = buildSearchHref({ q: query.q });
+  // "Clear" keeps the words and the sort — it only loosens filters.
+  const defaultSort: SearchSort = query.q ? "relevance" : "recent";
+  const clearAllHref = buildSearchHref({
+    q: query.q,
+    sort: query.sort === defaultSort ? undefined : query.sort,
+  });
+  const hrefWith = (patch: Partial<typeof query>) =>
+    buildSearchHref({ ...query, ...patch, page: 1 });
   const totalPages = totalPagesFor(page.totalItems, PAGE_SIZE);
+  const activeCount = countActiveFilters(query);
+  // "Best match" only means something when there are words to match.
+  const sortOptions = SEARCH_SORTS.filter((s) => query.q || s !== "relevance").map((value) => ({
+    value,
+    label: searchSortLabel(value),
+    href: hrefWith({ sort: value }),
+  }));
 
   return (
     <article className="mx-auto max-w-[1280px] px-6 py-10 md:px-8 md:py-14">
@@ -61,24 +89,45 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         </p>
       </header>
 
-      <div className="grid gap-10 md:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="md:sticky md:top-6 md:self-start">
-          <SearchFilters query={query} resultCount={page.totalItems} clearAllHref={clearAllHref} />
+      <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:gap-10">
+        {/* Sticky under the 64px nav; scrolls inside itself when the panel
+            is taller than the window. */}
+        <aside className="md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:self-start md:overflow-y-auto md:pe-2">
+          <FilterDrawer
+            key={JSON.stringify(raw)}
+            label={
+              activeCount > 0
+                ? t("browse.filtersButtonActive", { count: activeCount })
+                : t("browse.filtersButton")
+            }
+          >
+            <BrowseFilters
+              action="/search"
+              hidden={query.q ? { q: query.q } : {}}
+              filters={query}
+              sort={query.sort}
+              defaultSort={defaultSort}
+              sortOptions={sortOptions}
+              resultCount={page.totalItems}
+              clearAllHref={clearAllHref}
+              displayCurrency={displayCurrency}
+              origins={origins}
+              hrefFor={(patch) => hrefWith(patch)}
+            />
+          </FilterDrawer>
         </aside>
 
-        <section>
+        <section className="min-w-0">
+          <ActiveFilterChips
+            filters={query}
+            hrefFor={(f) => hrefWith(f)}
+            clearAllHref={clearAllHref}
+          />
           {page.items.length === 0 ? (
             <EmptyResults
               query={query.q}
               clearAllHref={clearAllHref}
-              hasFilters={
-                query.giOnly ||
-                query.priceMinInr !== null ||
-                query.priceMaxInr !== null ||
-                query.tiers.length > 0 ||
-                query.shipTo !== null ||
-                query.orderMode !== null
-              }
+              hasFilters={activeCount > 0}
             />
           ) : (
             <>
@@ -107,6 +156,23 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
       </div>
     </article>
   );
+}
+
+function searchSortLabel(sort: SearchSort): string {
+  switch (sort) {
+    case "relevance":
+      return t("browse.sortRelevance");
+    case "recent":
+      return t("browse.sortRecent");
+    case "popular":
+      return t("browse.sortPopular");
+    case "price-asc":
+      return t("browse.sortPriceAsc");
+    case "price-desc":
+      return t("browse.sortPriceDesc");
+    case "ers":
+      return t("browse.sortRecommended");
+  }
 }
 
 function EmptyResults({

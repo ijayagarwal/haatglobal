@@ -21,6 +21,7 @@ import { env } from "@/lib/env";
 import { track } from "@/lib/observability/analytics";
 import { resolveClientIp } from "@/lib/security/client-ip";
 import { AUTH_RATE_LIMIT, checkRateLimit } from "@/lib/security/rate-limit";
+import { safeInternalPath } from "@/lib/security/safe-path";
 import { type AuthActionState, buyerSignupSchema, loginSchema, magicLinkSchema } from "./schemas";
 import { ensureProfile } from "./session";
 import { createSupabaseServerClient } from "./supabase-server";
@@ -212,8 +213,7 @@ export async function loginWithPassword(
     await ensureProfile(data.user);
   }
 
-  const next = (formData.get("next") as string | null) ?? "/";
-  redirect(next.startsWith("/") ? next : "/");
+  redirect(safeInternalPath(formData.get("next") as string | null));
 }
 
 // ---------------------------------------------------------------------------

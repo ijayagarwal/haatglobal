@@ -1,5 +1,6 @@
 import { and, gte, lt, sql } from "drizzle-orm";
 import { Card } from "@/components/ui/Card";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { taxLedger } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
@@ -20,6 +21,9 @@ export const metadata = { title: "Tax — GSTR-8" };
  * via a future admin action.
  */
 export default async function AdminTaxPage() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/tax");
   const now = new Date();
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));

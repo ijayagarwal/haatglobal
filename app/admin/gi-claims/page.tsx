@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { dismissGiClaim, verifyGiClaim } from "@/lib/admin/gi-actions";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
@@ -19,6 +20,9 @@ export const metadata = { title: "GI claims" };
  * storefront, and only after verification.
  */
 export default async function AdminGiClaimsPage() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/gi-claims");
   const rows = await db
     .select({
       id: products.id,

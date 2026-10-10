@@ -179,7 +179,11 @@ function StatementDocument({ input }: { input: MonthlyStatementInput }) {
             <Text>{formatInr(input.totals.grossInrMinor)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text>haat fee ({ratePct}%)</Text>
+            <Text>
+              {input.commissionBps === 0
+                ? "haat fee — none (haat's margin is added on top of your price)"
+                : `haat fee (${ratePct}%, orders sold under earlier terms)`}
+            </Text>
             <Text>− {formatInr(input.totals.commissionInrMinor)}</Text>
           </View>
           {input.totals.refundedInrMinor > 0 && (

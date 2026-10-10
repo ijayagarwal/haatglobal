@@ -14,6 +14,9 @@ export type CartLineInput = {
   productId: string;
   variantId?: string;
   qty: number;
+  /** Set when the line was added from an ambassador's resale page. The
+   *  server re-validates the link and prices the line at the link's price. */
+  resaleLinkId?: string;
 };
 
 export type CartLineView = {
@@ -30,6 +33,10 @@ export type CartLineView = {
   sellerId: string;
   sellerName: string;
   variantLabel: string | null;
+  /** Present only when the line's resale link is valid and priced. */
+  resaleLinkId?: string;
+  /** The reseller who curated this line ("Picked for you by …"). */
+  resellerName?: string | null;
   subtotalMinor: number;
   dutyMinor: number;
 };
@@ -53,7 +60,7 @@ export type CartView = {
   allDdp: boolean;
   stale: Array<{
     key: string;
-    reason: "unpublished" | "out_of_stock" | "not_found";
+    reason: "unpublished" | "out_of_stock" | "not_found" | "wholesale_only";
     title: string;
   }>;
 };

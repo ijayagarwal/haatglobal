@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { cancelOrder, forceUpdateOrderStatus } from "@/lib/admin/order-actions";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orderItems, orders, shipments } from "@/lib/db/schema";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
@@ -24,6 +25,9 @@ type Params = Promise<{ orderNumber: string }>;
  *     a transition. Forward-only enums to keep accounting clean.
  */
 export default async function AdminOrderDetailPage({ params }: { params: Params }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/orders");
   const { orderNumber } = await params;
 
   const [order] = await db

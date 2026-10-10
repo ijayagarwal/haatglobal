@@ -16,15 +16,18 @@ export function OrderItemActions({
   orderItemId,
   productSlug,
   orderNumber,
+  keyQuery = "",
   isDelivered,
 }: {
   orderItemId: string;
   productSlug: string;
   productTitle: string;
   orderNumber: string;
+  /** "?k=…" when the viewer opened the order by its access key (guests). */
+  keyQuery?: string;
   isDelivered: boolean;
 }) {
-  const issueHref = `/orders/${orderNumber}/issue/${orderItemId}`;
+  const issueHref = `/orders/${orderNumber}/issue/${orderItemId}${keyQuery}`;
   const buyAgainHref = `/products/${productSlug}`;
   const reviewHref = `/orders/${orderNumber}/review?item=${encodeURIComponent(productSlug)}`;
 

@@ -35,6 +35,7 @@ const wireItemSchema = z.object({
   displayPriceInr: z.number().optional(),
   displaySlug: z.string().optional(),
   displayVariantLabel: z.string().optional(),
+  resaleLinkId: z.string().uuid().optional(),
   sellerId: z.string().optional(),
   addedAt: z.number().optional(),
 });
@@ -73,9 +74,11 @@ async function loadServerCartLines(cartId: string): Promise<CartItem[]> {
       productId: cartItems.productId,
       variantId: cartItems.variantId,
       quantity: cartItems.quantity,
+      resaleLinkId: cartItems.resaleLinkId,
       titleEn: products.titleEn,
       slug: products.slug,
       basePriceInr: products.basePriceInr,
+      variantPriceDeltaInr: productVariants.priceDeltaInr,
       sellerId: products.sellerId,
       variantLabel: productVariants.label,
       mediaUrl: productMedia.url,
@@ -99,7 +102,11 @@ async function loadServerCartLines(cartId: string): Promise<CartItem[]> {
       sellerId: r.sellerId ?? undefined,
       displayTitle: r.titleEn ?? undefined,
       displaySlug: r.slug ?? undefined,
-      displayPriceInr: r.basePriceInr ?? undefined,
+      // Snapshot only (the drawer); /cart and checkout always reprice. Now
+      // includes the variant's price difference, which it used to drop.
+      displayPriceInr:
+        r.basePriceInr !== null ? r.basePriceInr + (r.variantPriceDeltaInr ?? 0) : undefined,
+      resaleLinkId: r.resaleLinkId ?? undefined,
       displayPhotoUrl: r.mediaUrl ?? (r.mediaPath ? productPhotoPublicUrl(r.mediaPath) : undefined),
       displayVariantLabel: r.variantLabel ?? undefined,
       addedAt: Date.now(),
@@ -116,6 +123,7 @@ async function persistCart(cartId: string, items: CartItem[]): Promise<void> {
       productId: i.productId,
       variantId: i.variantId ?? undefined,
       quantity: Math.max(1, Math.min(99, i.quantity)),
+      resaleLinkId: i.resaleLinkId ?? undefined,
     })),
   );
 }

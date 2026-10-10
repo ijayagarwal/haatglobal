@@ -6,6 +6,10 @@
  *
  * `priceDeltaInr` is the override on top of the product's base price (in
  * paise). NULL means the variant inherits the base price unchanged.
+ *
+ * Like the product, a variant carries two deltas (lib/pricing/markup.ts):
+ * `sellerPriceDeltaInr` is what the seller set (and is paid), and
+ * `priceDeltaInr` is the buyer-facing delta with haat's margin applied.
  */
 
 import { relations } from "drizzle-orm";
@@ -26,6 +30,7 @@ export const productVariants = pgTable(
     attributes: jsonb("attributes").$type<Record<string, string>>(),
 
     priceDeltaInr: bigint("price_delta_inr", { mode: "number" }),
+    sellerPriceDeltaInr: bigint("seller_price_delta_inr", { mode: "number" }),
     stock: integer("stock").notNull().default(0),
     available: boolean("available").notNull().default(true),
 

@@ -12,6 +12,7 @@ import {
   suspendSeller,
   unsuspendSeller,
 } from "@/lib/admin/seller-actions";
+import { requireAdmin } from "@/lib/auth/session";
 import { decryptField } from "@/lib/crypto";
 import { db } from "@/lib/db/client";
 import { bankAccounts, sellers, users } from "@/lib/db/schema";
@@ -34,6 +35,9 @@ type Params = Promise<{ sellerId: string }>;
  * + audit-log via recordSellerEvent.
  */
 export default async function AdminSellerDetailPage({ params }: { params: Params }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/sellers");
   const { sellerId } = await params;
 
   const [row] = await db

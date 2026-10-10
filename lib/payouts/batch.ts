@@ -1,250 +1,421 @@
 /**
- * Daily payout batch orchestrator — Plan P4.C023.
+ * Seller payouts — create, record and batch. Server-only (DB + provider).
  *
- * One pass through every seller with released-but-unpaid escrow holds:
+ * WHY THIS WAS REWRITTEN
+ * ----------------------
+ * The original daily batch could never pay anyone: it skipped every seller
+ * without a RazorpayX fund account, and nothing ever created one. It also
+ * paid the hold's whole buyer-currency amount re-converted at payout-day FX
+ * — goods, shipping, duty, tax, with no commission — so even if it had run,
+ * the amounts would have been wrong. And there was no way for an admin to
+ * record the bank transfers they were actually making by hand.
  *
- *   1. Load all released holds where payout_id IS NULL, grouped by seller.
- *   2. For each seller:
- *      a. Skip + log if razorpayxFundAccountId is missing.
- *      b. Group their holds by source currency; compute the per-
- *         currency totals + the INR-equivalent of each via current FX.
- *      c. Sum to a single INR total. Skip if the seller's total is
- *         under MIN_PAYOUT_INR_PAISE (avoids sub-rupee payouts the
- *         provider would reject anyway).
- *      d. Insert a payouts row (status='scheduled') and tag every
- *         consumed hold with payout_id in the same transaction —
- *         the cron is then safe to re-run because the WHERE clause
- *         excludes already-tagged holds.
- *      e. Call the active PayoutProvider's createPayout with the
- *         payout's id as the idempotency key.
- *      f. Update the payouts row with providerPayoutId + status.
+ * NOW
+ * ---
+ * `createSellerPayout` is the one way money leaves for a seller:
  *
- *   3. Webhook from RazorpayX flips status=paid + writes UTR when the
- *      bank settles. That path lives in /api/v1/webhooks/razorpayx.
+ *   method "manual"    — an admin transferred the money (NEFT/IMPS/UPI) and
+ *                        records it here with the bank reference (UTR). The
+ *                        payout is `paid` immediately.
+ *   method "razorpayx" — the payout is sent through RazorpayX. The seller's
+ *                        fund account is created on demand from their
+ *                        verified bank details; the RazorpayX webhook flips
+ *                        it to `paid` with the UTR.
+ *   method "mock"      — dev only; simulates the RazorpayX path.
  *
- * The function is pure-ish wrt provider — it consumes
- * `getPayoutProvider()` so mock-vs-real is purely env-driven.
+ * Amounts come from the payout ledger (lib/payouts/ledger.ts): exactly the
+ * INR each hold owes the seller, fixed at order time. Consumed holds are
+ * tagged inside the same transaction that creates the payout, guarded so a
+ * double-click, a concurrent admin, or the daily run can never pay one hold
+ * twice.
  *
- * Idempotency rules:
- *   • A held-back hold (payout_id IS NULL) is the only thing the
- *     cron picks up. After step 2d's transaction commits, the same
- *     hold can't be re-picked.
- *   • Provider createPayout uses the payouts.id as its
- *     X-Payout-Idempotency header — RazorpayX won't double-pay even
- *     if the network blips mid-call.
+ * `runPayoutBatch` (daily cron) pays every seller with a ready balance above
+ * the floor — automatically through RazorpayX when it's configured; on a
+ * deployment without RazorpayX it leaves balances for an admin to pay from
+ * the console (it never "pays" through the mock in production).
  */
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { escrowHolds, payouts, sellers } from "@/lib/db/schema";
-import { HardcodedFxProvider } from "@/lib/fx/rates";
-import type { Currency, FxRateSnapshot } from "@/lib/fx/types";
+import { auditLogs, escrowHolds, payouts, sellers } from "@/lib/db/schema";
+import type { PayoutSourceBreakdown } from "@/lib/db/schema/payouts";
+import { env } from "@/lib/env";
+import { formatCurrency } from "@/lib/i18n/format";
 import { getPayoutProvider } from "@/lib/integrations/payouts";
 import { log } from "@/lib/log";
+import { createNotification } from "@/lib/notifications/create";
 import { captureException } from "@/lib/observability/capture";
-import {
-  foreignMinorToInrMinor,
-  groupHoldsByCurrency,
-  type HoldForBatching,
-} from "@/lib/payouts/batch-pure";
+import { getSettings } from "@/lib/settings";
+import { ensureSellerFundAccount } from "./fund-account";
+import { type LedgerHold, loadLedgerHolds } from "./ledger";
 
-/**
- * Don't bother creating payouts under ₹100 — the provider's per-payout
- * fee + the per-row overhead would eat the seller's earnings. Held
- * balances under the floor accumulate to the next batch.
- */
-const MIN_PAYOUT_INR_PAISE = 100_00;
+export type PayoutMethod = "manual" | "razorpayx" | "mock";
+
+export type CreatePayoutResult =
+  | { ok: true; payoutId: string; amountInrMinor: number; holdCount: number; status: string }
+  | {
+      ok: false;
+      reason:
+        | "nothing_ready"
+        | "below_floor"
+        | "no_fund_account"
+        | "provider_rejected"
+        | "provider_error"
+        | "race"
+        | "invalid";
+      message: string;
+    };
+
+/** Methods this deployment can actually pay through. */
+export function availablePayoutMethods(): PayoutMethod[] {
+  if (env.PAYOUT_PROVIDER === "razorpayx") return ["razorpayx", "manual"];
+  // The mock rail is a dev convenience — never offered where money is real.
+  return env.NODE_ENV === "production" ? ["manual"] : ["manual", "mock"];
+}
+
+function breakdownFor(holds: LedgerHold[]): PayoutSourceBreakdown {
+  const byCurrency = new Map<string, { amountMinor: number; inrMinor: number }>();
+  for (const h of holds) {
+    const cur = byCurrency.get(h.currency) ?? { amountMinor: 0, inrMinor: 0 };
+    cur.amountMinor += h.amountMinor;
+    cur.inrMinor += h.payout.payoutInrMinor;
+    byCurrency.set(h.currency, cur);
+  }
+  return Array.from(byCurrency.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, v]) => ({
+      currency,
+      amountMinor: v.amountMinor,
+      // Effective INR per buyer-currency minor unit for this payout — the
+      // FIRC reads it. Under the seller-price model the INR is fixed at
+      // order time, so this is descriptive, not a conversion input.
+      inrPerUnit: v.amountMinor > 0 ? v.inrMinor / v.amountMinor : 0,
+      inrMinor: v.inrMinor,
+    }));
+}
+
+export async function createSellerPayout(input: {
+  sellerId: string;
+  method: PayoutMethod;
+  /** Admin making the payout; null for the scheduled run. */
+  actorId?: string | null;
+  /** Pay only these holds (must be ready and the seller's). Default: all ready. */
+  holdIds?: string[];
+  /** Required for method "manual": the bank reference of the transfer made. */
+  manual?: { utr: string; paidAt?: Date; notes?: string };
+  /** Enforce the minimum-payout floor (the scheduled run does; admins don't). */
+  enforceFloor?: boolean;
+}): Promise<CreatePayoutResult> {
+  if (!availablePayoutMethods().includes(input.method)) {
+    return { ok: false, reason: "invalid", message: `${input.method} isn't available here.` };
+  }
+  if (input.method === "manual" && !input.manual?.utr?.trim()) {
+    return {
+      ok: false,
+      reason: "invalid",
+      message: "Enter the bank reference (UTR) of the transfer you made.",
+    };
+  }
+
+  const ready = (
+    await loadLedgerHolds({
+      sellerId: input.sellerId,
+      holdIds: input.holdIds,
+      unpaidOnly: true,
+    })
+  ).filter((h) => h.stage === "ready");
+  if (ready.length === 0) {
+    return { ok: false, reason: "nothing_ready", message: "Nothing is ready to pay this seller." };
+  }
+
+  const amountInrMinor = ready.reduce((s, h) => s + h.payout.payoutInrMinor, 0);
+  if (amountInrMinor <= 0) {
+    return { ok: false, reason: "nothing_ready", message: "Ready balance is zero." };
+  }
+  if (input.enforceFloor) {
+    const { minPayoutInrMinor } = await getSettings("payouts");
+    if (amountInrMinor < minPayoutInrMinor) {
+      return {
+        ok: false,
+        reason: "below_floor",
+        message: `Below the ${formatCurrency(minPayoutInrMinor, "INR", { fromMinor: true })} payout floor.`,
+      };
+    }
+  }
+
+  // RazorpayX needs a fund account before anything is written, so a seller
+  // with unusable bank details doesn't end up with holds locked to a payout
+  // that can never be sent.
+  let fundAccountId: string | null = null;
+  if (input.method === "razorpayx" || input.method === "mock") {
+    const fa = await ensureSellerFundAccount(input.sellerId);
+    if (!fa.ok) {
+      return { ok: false, reason: "no_fund_account", message: fa.message };
+    }
+    fundAccountId = fa.fundAccountId;
+  }
+
+  const holdIds = ready.map((h) => h.id);
+  const now = new Date();
+  let payoutId: string;
+  try {
+    payoutId = await db.transaction(async (tx) => {
+      const isManual = input.method === "manual";
+      const [created] = await tx
+        .insert(payouts)
+        .values({
+          sellerId: input.sellerId,
+          amountInrMinor,
+          sourceBreakdown: breakdownFor(ready),
+          holdIds,
+          status: isManual ? "paid" : "scheduled",
+          paymentProvider: input.method,
+          utr: isManual ? (input.manual?.utr.trim() ?? null) : null,
+          settledAt: isManual ? (input.manual?.paidAt ?? now) : null,
+          submittedAt: isManual ? (input.manual?.paidAt ?? now) : null,
+          notes: input.manual?.notes?.trim() || null,
+          createdByUserId: input.actorId ?? null,
+        })
+        .returning({ id: payouts.id });
+      if (!created) throw new Error("payouts insert returned no row");
+
+      // Tag exactly the holds we priced — and only if they're still ready.
+      // A concurrent payout that got there first makes this match fewer rows
+      // and the whole transaction rolls back.
+      const tagged = await tx
+        .update(escrowHolds)
+        .set({ payoutId: created.id })
+        .where(
+          and(
+            inArray(escrowHolds.id, holdIds),
+            eq(escrowHolds.sellerId, input.sellerId),
+            eq(escrowHolds.status, "released"),
+            isNull(escrowHolds.payoutId),
+            isNull(escrowHolds.frozenAt),
+          ),
+        )
+        .returning({ id: escrowHolds.id });
+      if (tagged.length !== holdIds.length) {
+        throw new PayoutRaceError();
+      }
+
+      if (input.actorId) {
+        await tx.insert(auditLogs).values({
+          actorId: input.actorId,
+          action: isManual ? "payout.recorded_manual" : "payout.created",
+          targetType: "seller",
+          targetId: input.sellerId,
+          payload: {
+            payoutId: created.id,
+            method: input.method,
+            amountInrMinor,
+            holdCount: holdIds.length,
+            utr: input.manual?.utr ?? null,
+          },
+        });
+      }
+      return created.id;
+    });
+  } catch (err) {
+    if (err instanceof PayoutRaceError) {
+      return {
+        ok: false,
+        reason: "race",
+        message: "Some of these orders were just paid by someone else. Refresh and try again.",
+      };
+    }
+    captureException(err, { tags: { area: "payouts", phase: "create" }, extra: input });
+    return { ok: false, reason: "provider_error", message: "Couldn't record the payout." };
+  }
+
+  if (input.method === "manual") {
+    void notifySellerPaid(input.sellerId, payoutId, amountInrMinor, input.manual?.utr ?? null);
+    return { ok: true, payoutId, amountInrMinor, holdCount: holdIds.length, status: "paid" };
+  }
+
+  // Send through the provider. On rejection the payout is marked failed and
+  // its holds are released back to "ready" so it can be retried or paid by
+  // hand — never stranded on a payout that will not happen.
+  try {
+    const result = await getPayoutProvider().createPayout({
+      fundAccountId: fundAccountId as string,
+      amountInrPaise: amountInrMinor,
+      idempotencyKey: payoutId,
+      narration: `haat earnings ${now.toISOString().slice(0, 10)}`,
+    });
+    if (!result.ok) {
+      await failPayoutAndFreeHolds(payoutId, result.message);
+      return { ok: false, reason: "provider_rejected", message: result.message };
+    }
+    await db
+      .update(payouts)
+      .set({ providerPayoutId: result.providerPayoutId, status: "processing", submittedAt: now })
+      .where(eq(payouts.id, payoutId));
+    return { ok: true, payoutId, amountInrMinor, holdCount: holdIds.length, status: "processing" };
+  } catch (err) {
+    // Network failure mid-call: the provider MAY have accepted it (the
+    // idempotency key makes a retry safe), so the holds stay attached and
+    // the payout stays `scheduled` for an admin to retry.
+    captureException(err, {
+      tags: { area: "payouts", phase: "provider-create" },
+      extra: { payoutId },
+    });
+    return {
+      ok: false,
+      reason: "provider_error",
+      message:
+        "The payout provider didn't answer. It's saved as scheduled — retry it from Payouts.",
+    };
+  }
+}
+
+class PayoutRaceError extends Error {
+  constructor() {
+    super("payout race");
+    this.name = "PayoutRaceError";
+  }
+}
+
+/** Mark a payout failed and put its holds back in the ready pool. */
+export async function failPayoutAndFreeHolds(payoutId: string, reason: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(payouts)
+      .set({ status: "failed", failureReason: reason.slice(0, 500), failedAt: new Date() })
+      .where(eq(payouts.id, payoutId));
+    await tx.update(escrowHolds).set({ payoutId: null }).where(eq(escrowHolds.payoutId, payoutId));
+  });
+}
+
+/** Retry a payout stuck in `scheduled` / `failed` through the provider. */
+export async function retryPayout(payoutId: string): Promise<CreatePayoutResult> {
+  const [p] = await db.select().from(payouts).where(eq(payouts.id, payoutId)).limit(1);
+  if (!p) return { ok: false, reason: "invalid", message: "Payout not found." };
+  if (p.status !== "scheduled") {
+    return { ok: false, reason: "invalid", message: `A ${p.status} payout can't be retried.` };
+  }
+  const fa = await ensureSellerFundAccount(p.sellerId);
+  if (!fa.ok) return { ok: false, reason: "no_fund_account", message: fa.message };
+  const result = await getPayoutProvider().createPayout({
+    fundAccountId: fa.fundAccountId,
+    amountInrPaise: p.amountInrMinor,
+    idempotencyKey: p.id,
+    narration: `haat earnings ${new Date().toISOString().slice(0, 10)}`,
+  });
+  if (!result.ok) {
+    await failPayoutAndFreeHolds(p.id, result.message);
+    return { ok: false, reason: "provider_rejected", message: result.message };
+  }
+  await db
+    .update(payouts)
+    .set({
+      providerPayoutId: result.providerPayoutId,
+      status: "processing",
+      submittedAt: new Date(),
+    })
+    .where(eq(payouts.id, p.id));
+  return {
+    ok: true,
+    payoutId: p.id,
+    amountInrMinor: p.amountInrMinor,
+    holdCount: p.holdIds.length,
+    status: "processing",
+  };
+}
+
+/** Bell + body copy when money has actually left for the seller's bank. */
+export async function notifySellerPaid(
+  sellerId: string,
+  payoutId: string,
+  amountInrMinor: number,
+  utr: string | null,
+): Promise<void> {
+  try {
+    const [s] = await db
+      .select({ userId: sellers.userId })
+      .from(sellers)
+      .where(eq(sellers.id, sellerId))
+      .limit(1);
+    if (!s) return;
+    await createNotification({
+      userId: s.userId,
+      kind: "payout_sent",
+      title: `${formatCurrency(amountInrMinor, "INR", { fromMinor: true })} sent to your bank`,
+      body: utr
+        ? `Bank reference (UTR) ${utr}`
+        : "It should reach your account within a working day.",
+      href: "/seller/payouts",
+      dedupeKey: `payout:${payoutId}`,
+    });
+  } catch (err) {
+    captureException(err, { tags: { area: "payouts", phase: "notify" }, extra: { payoutId } });
+  }
+}
 
 export type BatchSummary = {
+  mode: "razorpayx" | "mock" | "manual_only";
   payoutsCreated: number;
-  sellersSkippedNoFundAccount: number;
   sellersSkippedBelowFloor: number;
+  sellersFailed: number;
+  sellersAwaitingManualPayout: number;
   totalInrPaiseScheduled: number;
 };
 
+/**
+ * Daily run. Pays every seller with a ready balance above the floor through
+ * the automated rail, when there is one. Without RazorpayX (production on the
+ * mock), it only counts who is waiting — admins pay them from the console.
+ */
 export async function runPayoutBatch(): Promise<BatchSummary> {
-  // 1. Read every (seller, hold) that's released-but-unpaid in one shot.
-  //    Joining sellers lets us cull the missing-fund-account case
-  //    without round-tripping.
-  const candidates = await db
-    .select({
-      holdId: escrowHolds.id,
-      holdAmountMinor: escrowHolds.amountMinor,
-      holdCurrency: escrowHolds.currency,
-      sellerId: escrowHolds.sellerId,
-      fundAccountId: sellers.razorpayxFundAccountId,
-    })
+  const methods = availablePayoutMethods();
+  const auto: PayoutMethod | null = methods.includes("razorpayx")
+    ? "razorpayx"
+    : methods.includes("mock")
+      ? "mock"
+      : null;
+
+  const readySellers = await db
+    .selectDistinct({ sellerId: escrowHolds.sellerId })
     .from(escrowHolds)
-    .innerJoin(sellers, eq(sellers.id, escrowHolds.sellerId))
-    .where(and(eq(escrowHolds.status, "released"), isNull(escrowHolds.payoutId)));
-
-  // Group by seller in memory — a separate DB GROUP BY would round-
-  // trip the per-hold rows anyway, and we need them for the payout
-  // row's holdIds array.
-  type Bucket = {
-    sellerId: string;
-    fundAccountId: string | null;
-    holds: HoldForBatching[];
-  };
-  const bySeller = new Map<string, Bucket>();
-  for (const row of candidates) {
-    if (!row.sellerId) continue;
-    const existing = bySeller.get(row.sellerId);
-    const hold: HoldForBatching = {
-      id: row.holdId,
-      amountMinor: row.holdAmountMinor,
-      currency: row.holdCurrency,
-    };
-    if (existing) {
-      existing.holds.push(hold);
-    } else {
-      bySeller.set(row.sellerId, {
-        sellerId: row.sellerId,
-        fundAccountId: row.fundAccountId,
-        holds: [hold],
-      });
-    }
-  }
-
-  if (bySeller.size === 0) {
-    log.info({}, "payout batch: no unpaid released holds");
-    return {
-      payoutsCreated: 0,
-      sellersSkippedNoFundAccount: 0,
-      sellersSkippedBelowFloor: 0,
-      totalInrPaiseScheduled: 0,
-    };
-  }
-
-  // Snapshot FX once at the start of the batch — every seller in this
-  // run gets the same rate, which keeps the run's FIRC PDFs internally
-  // consistent + simplifies reconciliation.
-  const fxSnapshot = await new HardcodedFxProvider().getRates();
-  const provider = getPayoutProvider();
+    .where(
+      and(
+        eq(escrowHolds.status, "released"),
+        isNull(escrowHolds.payoutId),
+        isNull(escrowHolds.frozenAt),
+        sql`${escrowHolds.sellerId} IS NOT NULL`,
+      ),
+    );
 
   const summary: BatchSummary = {
+    mode: auto ?? "manual_only",
     payoutsCreated: 0,
-    sellersSkippedNoFundAccount: 0,
     sellersSkippedBelowFloor: 0,
+    sellersFailed: 0,
+    sellersAwaitingManualPayout: 0,
     totalInrPaiseScheduled: 0,
   };
 
-  for (const bucket of bySeller.values()) {
-    if (!bucket.fundAccountId) {
-      summary.sellersSkippedNoFundAccount++;
-      log.warn(
-        { sellerId: bucket.sellerId, heldCount: bucket.holds.length },
-        "payout batch: seller has no razorpayxFundAccountId — skipped",
-      );
+  for (const { sellerId } of readySellers) {
+    if (!sellerId) continue;
+    if (!auto) {
+      summary.sellersAwaitingManualPayout++;
       continue;
     }
-
-    // 2b. Per-currency totals + INR conversion.
-    const grouped = groupHoldsByCurrency(bucket.holds);
-    const sourceBreakdown = grouped.map((g) => ({
-      currency: g.currency,
-      amountMinor: g.amountMinor,
-      // 1 INR-minor → N foreign-minor (lookup in snapshot). For the
-      // payout row we record the inverse — INR per 1 foreign-minor —
-      // because that's the rate the seller actually settles at.
-      inrPerUnit: 1 / (fxSnapshot.ratesPerInrMinor[g.currency as Currency] ?? 1),
-      inrMinor: foreignMinorToInrMinor(g.amountMinor, g.currency as Currency, fxSnapshot),
-    }));
-    const amountInrMinor = sourceBreakdown.reduce((sum, s) => sum + s.inrMinor, 0);
-
-    if (amountInrMinor < MIN_PAYOUT_INR_PAISE) {
+    const result = await createSellerPayout({ sellerId, method: auto, enforceFloor: true });
+    if (result.ok) {
+      summary.payoutsCreated++;
+      summary.totalInrPaiseScheduled += result.amountInrMinor;
+    } else if (result.reason === "below_floor") {
       summary.sellersSkippedBelowFloor++;
-      log.info(
-        { sellerId: bucket.sellerId, amountInrMinor },
-        "payout batch: seller total below floor — skipped",
+    } else {
+      summary.sellersFailed++;
+      log.warn(
+        { sellerId, reason: result.reason, message: result.message },
+        "payout batch: seller failed",
       );
-      continue;
     }
-
-    // 2d. Transactional insert + tag-holds. Keeps payout creation and
-    //     hold consumption atomic so a crash between the two never
-    //     orphans either side.
-    const allHoldIds = bucket.holds.map((h) => h.id);
-    let payoutId: string;
-    try {
-      payoutId = await db.transaction(async (tx) => {
-        const [created] = await tx
-          .insert(payouts)
-          .values({
-            sellerId: bucket.sellerId,
-            amountInrMinor,
-            sourceBreakdown,
-            holdIds: allHoldIds,
-            status: "scheduled",
-            paymentProvider: provider.name,
-          })
-          .returning({ id: payouts.id });
-        if (!created) throw new Error("payouts insert returned no row");
-        // Tag the consumed holds atomically with this payout's id so
-        // a future batch run can't pick them up again.
-        await tx
-          .update(escrowHolds)
-          .set({ payoutId: created.id })
-          .where(inArray(escrowHolds.id, allHoldIds));
-        return created.id;
-      });
-    } catch (err) {
-      captureException(err, {
-        tags: { area: "payouts", phase: "transactional-insert" },
-        extra: { sellerId: bucket.sellerId },
-      });
-      continue;
-    }
-
-    // 2e. Call provider. If this errors / returns !ok, the payouts row
-    //     stays at status='scheduled' for an ops retry. We don't
-    //     reverse the hold tagging — that would re-pick on the next
-    //     batch + risk double-paying once the provider catches up.
-    try {
-      const result = await provider.createPayout({
-        fundAccountId: bucket.fundAccountId,
-        amountInrPaise: amountInrMinor,
-        idempotencyKey: payoutId,
-        narration: `haat earnings ${new Date().toISOString().slice(0, 10)}`,
-      });
-      if (!result.ok) {
-        log.warn(
-          { payoutId, sellerId: bucket.sellerId, reason: result.reason },
-          "payout batch: provider rejected createPayout",
-        );
-        await db
-          .update(payouts)
-          .set({ status: "failed", failureReason: result.message, failedAt: new Date() })
-          .where(eq(payouts.id, payoutId));
-        continue;
-      }
-      await db
-        .update(payouts)
-        .set({
-          providerPayoutId: result.providerPayoutId,
-          status: "processing",
-          submittedAt: new Date(),
-        })
-        .where(eq(payouts.id, payoutId));
-    } catch (err) {
-      captureException(err, {
-        tags: { area: "payouts", phase: "provider-create" },
-        extra: { payoutId },
-      });
-      // Leave payout row at status='scheduled' for ops to retry.
-      continue;
-    }
-
-    summary.payoutsCreated++;
-    summary.totalInrPaiseScheduled += amountInrMinor;
   }
 
   log.info(summary, "payout batch complete");
   return summary;
-}
-
-export function _testHelpers(snapshot: FxRateSnapshot) {
-  return {
-    foreignMinorToInrMinor: (m: number, c: Currency) => foreignMinorToInrMinor(m, c, snapshot),
-  };
 }

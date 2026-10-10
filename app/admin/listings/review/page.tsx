@@ -8,6 +8,7 @@ import {
   reviewSlaLabel,
   ruleHistogram,
 } from "@/lib/admin/review-queue-stats";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
@@ -26,6 +27,9 @@ export const metadata = { title: "Review queue" };
  * Polish (filters, SLA timers, per-rule statistics) lands at P6.C002.
  */
 export default async function AdminReviewQueuePage() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/listings/review");
   const rows = await db
     .select({
       id: products.id,

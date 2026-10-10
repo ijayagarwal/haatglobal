@@ -10,7 +10,9 @@
  */
 
 export * from "./_shared";
+export * from "./ad-campaigns";
 export * from "./addresses";
+export * from "./ambassadors";
 export * from "./audit-logs";
 export * from "./b2b-profiles";
 export * from "./back-in-stock-subscriptions";
@@ -31,6 +33,7 @@ export * from "./order-items";
 export * from "./orders";
 export * from "./payment-methods";
 export * from "./payouts";
+export * from "./platform-settings";
 export * from "./product-media";
 export * from "./product-quote-requests";
 export * from "./product-variants";

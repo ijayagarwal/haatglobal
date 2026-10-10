@@ -15,13 +15,6 @@ import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 
-/**
- * The advertised shipping floor, in INR paise: "Shipping at haat starts
- * from ₹250." Marketing constant — actual per-order shipping is quoted at
- * checkout by weight + destination.
- */
-export const SHIPPING_FROM_INR_MINOR = 250_00;
-
 /** The list price exactly as every surface must show it. */
 export function formatListPrice(basePriceInrMinor: number, currency: Currency): string {
   return formatCurrency(
@@ -33,11 +26,14 @@ export function formatListPrice(basePriceInrMinor: number, currency: Currency): 
   );
 }
 
-/** The ₹250 shipping floor in the buyer's currency (e.g. "₹250", "$2.65"). */
-export function formatShippingFrom(currency: Currency): string {
-  return formatCurrency(
-    convertInrMinor(SHIPPING_FROM_INR_MINOR, currency, staticFxSnapshot()),
-    currency,
-    { fromMinor: true },
-  );
+/**
+ * A "shipping from" figure in the buyer's currency. The amount comes from
+ * the live rate card for their destination (lib/pricing/shipping-from.ts) —
+ * there is deliberately no constant here any more: the old one promised
+ * ₹250 when no international destination started below ₹700.
+ */
+export function formatShippingFrom(currency: Currency, amountInrMinor: number): string {
+  return formatCurrency(convertInrMinor(amountInrMinor, currency, staticFxSnapshot()), currency, {
+    fromMinor: true,
+  });
 }

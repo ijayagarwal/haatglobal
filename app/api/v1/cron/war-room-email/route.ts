@@ -88,3 +88,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, message: "Could not build digest." }, { status: 500 });
   }
 }
+
+// Vercel Cron calls with GET; manual runs and external schedulers use POST.
+export const GET = POST;

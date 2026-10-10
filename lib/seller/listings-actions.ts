@@ -36,10 +36,14 @@ async function loadOwned(productId: string) {
       descriptionEn: products.descriptionEn,
       hsCode: products.hsCode,
       weightG: products.weightG,
+      weightValue: products.weightValue,
+      weightUnit: products.weightUnit,
       lengthCm: products.lengthCm,
       widthCm: products.widthCm,
       heightCm: products.heightCm,
+      dimensionUnit: products.dimensionUnit,
       basePriceInr: products.basePriceInr,
+      sellerPriceInr: products.sellerPriceInr,
       categoryId: products.categoryId,
       sellerId: sellers.id,
     })
@@ -161,10 +165,15 @@ export async function duplicateProduct(formData: FormData): Promise<void> {
     descriptionEn: row.descriptionEn,
     hsCode: row.hsCode,
     weightG: row.weightG,
+    weightValue: row.weightValue,
+    weightUnit: row.weightUnit,
     lengthCm: row.lengthCm,
     widthCm: row.widthCm,
     heightCm: row.heightCm,
+    dimensionUnit: row.dimensionUnit,
+    // Both prices travel together (lib/pricing/markup.ts).
     basePriceInr: row.basePriceInr,
+    sellerPriceInr: row.sellerPriceInr,
     categoryId: row.categoryId,
   });
 

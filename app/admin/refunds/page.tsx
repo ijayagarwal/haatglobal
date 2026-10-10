@@ -8,6 +8,7 @@ import {
   refundTierHistogram,
   refundTierLabel,
 } from "@/lib/admin/refund-queue-stats";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { orders, refundRequests, sellers, users } from "@/lib/db/schema";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
@@ -28,6 +29,9 @@ export const metadata = { title: "Refund queue" };
  * three CTAs (approve / deny / split).
  */
 export default async function AdminRefundsQueue() {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/refunds");
   const rows = await db
     .select({
       id: refundRequests.id,

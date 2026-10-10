@@ -40,7 +40,10 @@ export function methodsForDestination(
 /**
  * Server-side gate: may this destination book against this provider?
  *
- * `mock` always passes — it's the dev/test rail and never moves money.
+ * `mock` passes here — it's the dev/test rail and never moves money. Whether
+ * the mock rail is acceptable AT ALL on this deployment is a separate rule
+ * (lib/checkout/verify-payment.ts → mockPaymentsAllowed), which createOrder
+ * applies before booking: on a live deployment a "mock" order is refused.
  */
 export function isMethodAllowedForDestination(
   country: string | null | undefined,

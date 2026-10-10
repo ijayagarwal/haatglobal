@@ -51,6 +51,7 @@ export function BuyActions({
   initialSaved,
   isAuthenticated,
   productSoldOut = false,
+  resaleLinkId,
 }: {
   snapshot: Snapshot;
   variants: VariantOption[];
@@ -58,6 +59,9 @@ export function BuyActions({
   isAuthenticated: boolean;
   /** No-variant product with ready stock at 0 — page computes server-side. */
   productSoldOut?: boolean;
+  /** Set on an ambassador's resale page: the line is priced at their price
+   *  (snapshot.basePriceInr already includes their margin, for the drawer). */
+  resaleLinkId?: string;
 }) {
   const add = useCart((s) => s.add);
   const remove = useCart((s) => s.remove);
@@ -88,6 +92,7 @@ export function BuyActions({
       displayPriceInr: effectivePriceInr ?? undefined,
       displaySlug: snapshot.productSlug,
       displayVariantLabel: resolved?.label ?? undefined,
+      resaleLinkId,
     });
     // GA4 add_to_cart — value in INR major units (the listing base).
     gaEvent("add_to_cart", {

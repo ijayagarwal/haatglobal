@@ -102,6 +102,7 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
       viewCount: products.viewCount,
       orderCount: products.orderCount,
       basePriceInr: products.basePriceInr,
+      sellerPriceInr: products.sellerPriceInr,
       stockQty: products.stockQty,
       madeToOrder: products.madeToOrder,
       exportReadinessScore: products.exportReadinessScore,
@@ -213,7 +214,7 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                     <Th>Stock</Th>
                     <Th>Views</Th>
                     <Th>Orders</Th>
-                    <Th>Price</Th>
+                    <Th>You receive</Th>
                     <Th>Last edited</Th>
                     <Th aria-label="actions" />
                   </tr>
@@ -266,10 +267,24 @@ export default async function SellerListingsPage({ searchParams }: { searchParam
                         </Td>
                         <Td className="text-stone font-mono">{r.viewCount}</Td>
                         <Td className="text-stone font-mono">{r.orderCount}</Td>
-                        <Td className="text-ink font-mono">
-                          {r.basePriceInr
-                            ? formatCurrency(r.basePriceInr, "INR", { fromMinor: true })
-                            : "—"}
+                        <Td className="font-mono">
+                          {/* What the seller receives first — that is their
+                              price; the buyer-facing list price beneath it. */}
+                          {r.basePriceInr ? (
+                            <>
+                              <span className="text-ink block">
+                                {formatCurrency(r.sellerPriceInr ?? r.basePriceInr, "INR", {
+                                  fromMinor: true,
+                                })}
+                              </span>
+                              <span className="text-caption text-stone block whitespace-nowrap">
+                                buyers see{" "}
+                                {formatCurrency(r.basePriceInr, "INR", { fromMinor: true })}
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
                         </Td>
                         <Td className="text-stone whitespace-nowrap">{formatDate(r.updatedAt)}</Td>
                         <Td className="min-w-[180px]">

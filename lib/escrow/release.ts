@@ -20,7 +20,8 @@
  * release function itself is thin glue over the DB call.
  */
 
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, isNull, lte } from "drizzle-orm";
+import { approveEarningsForReleasedHolds } from "@/lib/ambassadors/lifecycle";
 import { db } from "@/lib/db/client";
 import { escrowHolds } from "@/lib/db/schema";
 import { summariseTotalsByCurrency } from "@/lib/escrow/release-summary";
@@ -50,7 +51,14 @@ export async function releaseEligibleHolds(now: Date = new Date()): Promise<Rele
   const rows = await db
     .update(escrowHolds)
     .set({ status: "released", releasedAt: now })
-    .where(and(eq(escrowHolds.status, "held"), lte(escrowHolds.releaseAt, now)))
+    .where(
+      and(
+        eq(escrowHolds.status, "held"),
+        lte(escrowHolds.releaseAt, now),
+        // An admin-frozen hold (open dispute) waits until it's unfrozen.
+        isNull(escrowHolds.frozenAt),
+      ),
+    )
     .returning({
       id: escrowHolds.id,
       orderId: escrowHolds.orderId,
@@ -67,6 +75,10 @@ export async function releaseEligibleHolds(now: Date = new Date()): Promise<Rele
       },
       "escrow release pass complete",
     );
+    // Released = delivered and the buyer's window passed with no refund: the
+    // ambassador earnings on those lines are now safe to pay. Every release
+    // path goes through here, so the hook can't be forgotten by one of them.
+    await approveEarningsForReleasedHolds(rows);
   }
   return rows;
 }

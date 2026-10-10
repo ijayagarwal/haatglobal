@@ -3,6 +3,7 @@ import { SignupPromptModal } from "@/components/auth/SignupPromptModal";
 import { BuyerKindPromptGate } from "@/components/buyer/BuyerKindPromptGate";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { CartSync } from "@/components/cart/CartSync";
+import { NavratriRibbon } from "@/components/festive/NavratriRibbon";
 import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { Footer } from "@/components/shared/Footer";
@@ -10,6 +11,7 @@ import { getProfile } from "@/lib/auth/session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent/cookie";
 import { resolveNavDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo/json-ld";
 
 /**
@@ -74,13 +76,15 @@ export default async function StorefrontLayout({ children }: { children: React.R
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd()) }}
       />
+      {/* Festival line — renders only while Navratri is on (lib/festive/navratri.ts). */}
+      <NavratriRibbon />
       <BuyerNav currency={currency} country={country} sellHref={sellHref} sellLabel={sellLabel} />
       <BuyerKindPromptGate />
       <div id="main-content" className="flex-1">
         {children}
       </div>
       <Footer />
-      <CartDrawer currency={currency} />
+      <CartDrawer currency={currency} shippingFromInrMinor={await shippingFromInrMinor(country)} />
       <CartSync isAuthenticated={profile !== null} />
       {/* Anonymous visitors only — a one-time nudge to create an account. */}
       {profile === null && <SignupPromptModal />}

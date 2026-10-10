@@ -7,9 +7,10 @@
  * confirmation lives inside Stripe Elements (`stripe.confirmPayment()`
  * on the client). The single server action is:
  *
- *   createStripeIntent({ checkout, amountMinor, currency })
- *     Validates the address form server-side, then opens a Stripe
- *     PaymentIntent. Returns the intent id + clientSecret + the
+ *   createStripeIntent({ checkout, lines, discountCode, currency })
+ *     Validates the address form server-side, prices the cart server-
+ *     side, then opens a Stripe PaymentIntent for exactly that amount.
+ *     Returns the intent id + clientSecret + the
  *     publishable key. The client uses (publishableKey, clientSecret)
  *     to mount the Payment Element + call confirmPayment.
  *
@@ -24,6 +25,9 @@
  */
 
 import { z } from "zod";
+import { getProfile } from "@/lib/auth/session";
+import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { env } from "@/lib/env";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
@@ -31,9 +35,11 @@ import { getPaymentProvider } from "@/lib/integrations/payment";
 import { StripeProvider } from "@/lib/integrations/payment/stripe";
 import { captureException } from "@/lib/observability/capture";
 
+// No amount input — see razorpay-actions.ts. The server prices the lines.
 const createIntentInputSchema = z.object({
   checkout: checkoutSchema,
-  amountMinor: z.number().int().min(1).max(1_000_000_000),
+  lines: checkoutLinesSchema,
+  discountCode: z.string().trim().max(64).optional(),
   currency: z.enum(SUPPORTED_CURRENCIES),
 });
 
@@ -79,10 +85,29 @@ export async function createStripeIntent(input: unknown): Promise<CreateStripeIn
     };
   }
 
+  const profile = await getProfile();
+  const authoritative = await computeAuthoritativeTotal({
+    lines: parsed.data.lines,
+    buyerCountry: parsed.data.checkout.shipTo.country,
+    buyerCurrency: parsed.data.currency,
+    discountCode: parsed.data.discountCode ?? null,
+    userId: profile?.id ?? null,
+  });
+  if (!authoritative.ok) {
+    return { ok: false, reason: "invalid_input", message: authoritative.message };
+  }
+  if (authoritative.totalMinor < 1) {
+    return {
+      ok: false,
+      reason: "invalid_input",
+      message: "This order comes to nothing payable. Check your basket.",
+    };
+  }
+
   try {
     const intent = await provider.createIntent({
-      amountMinor: parsed.data.amountMinor,
-      currency: parsed.data.currency,
+      amountMinor: authoritative.totalMinor,
+      currency: authoritative.currency,
       statementDescriptor: "HAAT",
       metadata: {
         buyer_email: parsed.data.checkout.contact.email,
@@ -95,7 +120,7 @@ export async function createStripeIntent(input: unknown): Promise<CreateStripeIn
       clientSecret: intent.clientSecret,
       publishableKey,
       amountMinor: intent.amountMinor,
-      currency: parsed.data.currency,
+      currency: authoritative.currency,
     };
   } catch (err) {
     captureException(err, { tags: { area: "payment", action: "createStripeIntent" } });

@@ -36,6 +36,7 @@ export function MobileBuyBar({
   formattedPrice,
   hasVariants,
   soldOut = false,
+  resaleLinkId,
 }: {
   productId: string;
   sellerId: string;
@@ -47,6 +48,8 @@ export function MobileBuyBar({
   hasVariants: boolean;
   /** No-variant product with ready stock at 0 — the bar disables. */
   soldOut?: boolean;
+  /** Set on an ambassador's resale page: the line is priced at their price. */
+  resaleLinkId?: string;
 }) {
   const add = useCart((s) => s.add);
   const remove = useCart((s) => s.remove);
@@ -69,6 +72,7 @@ export function MobileBuyBar({
       displayPhotoUrl: primaryPhotoUrl ?? undefined,
       displayPriceInr: basePriceInr ?? undefined,
       displaySlug: productSlug,
+      resaleLinkId,
     });
     void addToCart({ productId, quantity: 1 }).then((result) => {
       if (!result.ok) {

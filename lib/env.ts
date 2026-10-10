@@ -93,6 +93,11 @@ const serverSchema = z
     // unauthenticated triggers (NODE_ENV=production + no header = 401).
     CRON_SECRET: z.string().optional(),
 
+    // Signs the per-order key in tracking links (lib/orders/access-key.ts).
+    // Optional — derived from SUPABASE_SERVICE_ROLE_KEY when unset. Rotating
+    // it invalidates links already emailed to guests.
+    ORDER_LINK_SECRET: z.string().min(16).optional(),
+
     // App URL
     NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
 

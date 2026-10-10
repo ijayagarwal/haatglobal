@@ -29,6 +29,9 @@ export const cartItems = pgTable(
     productId: uuid("product_id").notNull(),
     variantId: uuid("variant_id"),
     quantity: integer("quantity").notNull().default(1),
+    /** Added from an ambassador's resale page — priced at that link's price
+     *  (re-validated on every read). Plain uuid, no FK. */
+    resaleLinkId: uuid("resale_link_id"),
     ...timestamps,
   },
   (t) => [uniqueIndex("cart_items_line_idx").on(t.cartId, t.productId, t.variantId)],

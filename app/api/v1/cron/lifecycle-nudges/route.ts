@@ -105,3 +105,6 @@ export async function POST(req: NextRequest) {
   log.info({ scanned: eligible.length, sent, errored }, "lifecycle nudges cron complete");
   return NextResponse.json({ ok: true, scanned: eligible.length, sent, errored });
 }
+
+// Vercel Cron calls with GET; manual runs and external schedulers use POST.
+export const GET = POST;

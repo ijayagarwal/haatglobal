@@ -39,7 +39,14 @@ import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 import { formatShippingFrom } from "@/lib/pricing/display-price";
 
-export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
+export function CartDrawer({
+  currency = "INR",
+  shippingFromInrMinor,
+}: {
+  currency?: Currency;
+  /** First-500 g shipping to the buyer's destination, from the rate card. */
+  shippingFromInrMinor: number;
+}) {
   const drawerOpen = useCart((s) => s.drawerOpen);
   const closeDrawer = useCart((s) => s.closeDrawer);
   const items = useCart((s) => s.items);
@@ -70,8 +77,8 @@ export function CartDrawer({ currency = "INR" }: { currency?: Currency }) {
           {items.length === 0 ? (
             <p className="text-body text-stone py-6 leading-relaxed">
               Your cart is waiting to be filled. Wander the categories — shipping starts from{" "}
-              {formatShippingFrom(currency)}, and you'll see the full delivered total before you
-              pay.
+              {formatShippingFrom(currency, shippingFromInrMinor)}, and you'll see the full
+              delivered total before you pay.
             </p>
           ) : (
             <ul className="flex flex-col gap-5">

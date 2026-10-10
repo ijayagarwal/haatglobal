@@ -28,6 +28,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { AddressForm } from "@/components/buyer/checkout/AddressForm";
+import { bookOrder, checkoutLinesFrom } from "@/components/buyer/checkout/book-order";
 import { CheckoutSummary } from "@/components/buyer/checkout/CheckoutSummary";
 import type { AppliedDiscount } from "@/components/buyer/checkout/DiscountCodeField";
 import { MobileCheckoutBar } from "@/components/buyer/checkout/MobileCheckoutBar";
@@ -52,7 +53,6 @@ import {
 import type { Currency } from "@/lib/fx/types";
 import { formatCurrency } from "@/lib/i18n/format";
 import { methodsForDestination } from "@/lib/integrations/payment/routing";
-import { createOrder } from "@/lib/orders/create";
 
 // Minimal shape of the Razorpay Checkout widget surface we touch.
 // Mirrors the Razorpay docs without pulling in the official npm
@@ -234,21 +234,19 @@ export function CheckoutView({
   // clear() means the confirmation screen wins the re-render — the buyer
   // never sees the empty-cart state flash between the cart clearing and
   // the redirect to the order page landing.
-  function finalizeOrder(orderNumber: string) {
+  // trackingPath carries the order's access key, so the confirmation opens
+  // for guests too (lib/orders/access-key.ts).
+  function finalizeOrder(orderNumber: string, trackingPath: string) {
     setPlacedOrderNumber(orderNumber);
     clear();
-    router.push(`/orders/${orderNumber}`);
+    router.push(trackingPath);
   }
 
   // Re-hydrate the right-column summary on items + form-country change.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const lineInputs = items.map((i) => ({
-      productId: i.productId,
-      variantId: i.variantId,
-      qty: i.quantity,
-    }));
+    const lineInputs = checkoutLinesFrom(items);
     loadCartView({
       lines: lineInputs,
       buyerCountry: values.shipTo.country,
@@ -339,11 +337,7 @@ export function CheckoutView({
       const result = await payCheckout({
         checkout: checkoutResult.data,
         currency: view.currency,
-        lines: items.map((i) => ({
-          productId: i.productId,
-          variantId: i.variantId,
-          qty: i.quantity,
-        })),
+        lines: checkoutLinesFrom(items),
         discountCode: discount?.code,
         card: cardResult.data,
       });
@@ -355,7 +349,7 @@ export function CheckoutView({
       setLastPaymentError(null);
       // Payment authorised → finalise the order transactionally. createOrder
       // is idempotent on paymentIntentId, so a retry doesn't double-book.
-      const orderResult = await createOrder({
+      const orderResult = await bookOrder({
         paymentIntentId: result.intentId,
         paymentProvider: "mock",
         buyerCountry: checkoutResult.data.shipTo.country,
@@ -364,17 +358,13 @@ export function CheckoutView({
         buyerPhone: checkoutResult.data.contact.phone || undefined,
         shipTo: checkoutResult.data.shipTo,
         discountCode: discount?.code,
-        lines: items.map((i) => ({
-          productId: i.productId,
-          variantId: i.variantId,
-          qty: i.quantity,
-        })),
+        lines: checkoutLinesFrom(items),
       });
       if (!orderResult.ok) {
         toast.error(orderResult.message);
         return;
       }
-      finalizeOrder(orderResult.orderNumber);
+      finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
     });
   }
 
@@ -393,9 +383,12 @@ export function CheckoutView({
       toast.error("Payment isn't ready yet. Wait a moment and try again.");
       return;
     }
+    // The server prices the cart itself — we name the lines + the code,
+    // never an amount (see lib/checkout/razorpay-actions.ts).
     const created = await createRazorpayOrder({
       checkout: parsedCheckout,
-      amountMinor: view.totalMinor,
+      lines: checkoutLinesFrom(items),
+      discountCode: discount?.code,
       currency: view.currency,
     });
     if (!created.ok) {
@@ -446,7 +439,7 @@ export function CheckoutView({
       toast.error(verified.message);
       return;
     }
-    const orderResult = await createOrder({
+    const orderResult = await bookOrder({
       paymentIntentId: verified.paymentIntentId,
       paymentProvider: "razorpay",
       buyerCountry: parsedCheckout.shipTo.country,
@@ -455,17 +448,13 @@ export function CheckoutView({
       buyerPhone: parsedCheckout.contact.phone || undefined,
       shipTo: parsedCheckout.shipTo,
       discountCode: discount?.code,
-      lines: items.map((i) => ({
-        productId: i.productId,
-        variantId: i.variantId,
-        qty: i.quantity,
-      })),
+      lines: checkoutLinesFrom(items),
     });
     if (!orderResult.ok) {
       toast.error(orderResult.message);
       return;
     }
-    finalizeOrder(orderResult.orderNumber);
+    finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
   }
 
   /**
@@ -478,7 +467,7 @@ export function CheckoutView({
     if (!view) return;
     const parsed = checkoutSchema.safeParse(values);
     if (!parsed.success) return;
-    const orderResult = await createOrder({
+    const orderResult = await bookOrder({
       paymentIntentId,
       paymentProvider: "stripe",
       buyerCountry: parsed.data.shipTo.country,
@@ -486,17 +475,16 @@ export function CheckoutView({
       buyerEmail: parsed.data.contact.email,
       buyerPhone: parsed.data.contact.phone || undefined,
       shipTo: parsed.data.shipTo,
-      lines: items.map((i) => ({
-        productId: i.productId,
-        variantId: i.variantId,
-        qty: i.quantity,
-      })),
+      // The discount the buyer saw in the summary was previously dropped on
+      // this path — Stripe charged (and the order recorded) the full total.
+      discountCode: discount?.code,
+      lines: checkoutLinesFrom(items),
     });
     if (!orderResult.ok) {
       toast.error(orderResult.message);
       return;
     }
-    finalizeOrder(orderResult.orderNumber);
+    finalizeOrder(orderResult.orderNumber, orderResult.trackingPath);
   }
 
   // Resolve the Standard-option label + ETA from the summary's first bundle
@@ -655,6 +643,10 @@ export function CheckoutView({
               <StripePaymentSlot
                 view={view}
                 values={values}
+                discountCode={discount?.code}
+                payableMinor={
+                  view ? Math.max(0, view.totalMinor - (discount?.amountMinor ?? 0)) : 0
+                }
                 validate={validateAddressOnly}
                 onConfirmed={onStripeConfirmed}
               />
@@ -665,6 +657,10 @@ export function CheckoutView({
               <PayPalCheckoutSlot
                 view={view}
                 values={values}
+                discountCode={discount?.code}
+                payableMinor={
+                  view ? Math.max(0, view.totalMinor - (discount?.amountMinor ?? 0)) : 0
+                }
                 validate={validateAddressOnly}
                 publicClientId={paypalPublicClientId}
                 paypalEnv={paypalEnv}
@@ -755,6 +751,7 @@ export function CheckoutView({
         loading={loading || isPaying}
         onPay={onSubmit}
         payDisabled={count === 0}
+        discountMinor={discount?.amountMinor ?? 0}
       />
     </>
   );

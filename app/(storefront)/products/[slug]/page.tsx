@@ -1,8 +1,9 @@
-import { CaretDown } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, Star } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AmbassadorProductPanel } from "@/components/ambassadors/AmbassadorProductPanel";
 import { GITagStampPopover } from "@/components/brand/GITagStampPopover";
 import { TierBadge } from "@/components/brand/TierBadge";
 import { ArtisanCard } from "@/components/buyer/product/ArtisanCard";
@@ -13,11 +14,15 @@ import { MobileBuyBar } from "@/components/buyer/product/MobileBuyBar";
 import { PriceMiss } from "@/components/buyer/product/PriceMiss";
 import { PriceWithBreakdown } from "@/components/buyer/product/PriceWithBreakdown";
 import { ProductGallery } from "@/components/buyer/product/ProductGallery";
+import { ProductSpecs } from "@/components/buyer/product/ProductSpecs";
 import { RelatedRow } from "@/components/buyer/product/RelatedRow";
 import { ReviewSection } from "@/components/buyer/product/ReviewSection";
 import { RfqRequestButton } from "@/components/buyer/product/RfqRequestButton";
 import { ShareButton } from "@/components/buyer/product/ShareButton";
 import type { VariantOption } from "@/components/buyer/product/VariantSelector";
+import { recordAmbassadorClick } from "@/lib/ambassadors/clicks";
+import { commissionBpsFor, getAmbassadorForUser } from "@/lib/ambassadors/queries";
+import { earningsPerUnit, isValidAmbassadorCode } from "@/lib/ambassadors/rules";
 import { getProfile } from "@/lib/auth/session";
 import { findMoreFromSeller, findSimilarProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
@@ -31,10 +36,14 @@ import {
   users,
 } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
+import { formatCurrency } from "@/lib/i18n/format";
 import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { deliveryEstimateFor } from "@/lib/pricing/delivery-estimate";
 import { formatListPrice, formatShippingFrom } from "@/lib/pricing/display-price";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
+import { effectiveSellerPrice } from "@/lib/pricing/markup";
+import { shippingFromInrMinor } from "@/lib/pricing/shipping-from";
 import {
   loadPublishedReviews,
   loadReviewAggregate,
@@ -44,6 +53,7 @@ import {
 } from "@/lib/reviews/query";
 import { sellerDisplayName, sellerDisplayNameOrNull } from "@/lib/seller/display-name";
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo/json-ld";
+import { getSettings } from "@/lib/settings";
 import { siteInfo } from "@/lib/site-info";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 import { storyPublicUrl } from "@/lib/storage/story";
@@ -96,6 +106,9 @@ async function loadProduct(slug: string) {
         titleEn: products.titleEn,
         descriptionEn: products.descriptionEn,
         basePriceInr: products.basePriceInr,
+        // Server-only: used to tell a signed-in ambassador what a sale earns
+        // them. Never rendered or passed to a client component.
+        sellerPriceInr: products.sellerPriceInr,
         stockQty: products.stockQty,
         madeToOrder: products.madeToOrder,
         shipToCountryCodes: products.shipToCountryCodes,
@@ -104,6 +117,14 @@ async function loadProduct(slug: string) {
         rfqEnabled: products.rfqEnabled,
         rfqMinQty: products.rfqMinQty,
         bulkOnly: products.bulkOnly,
+        // Shown in the Details block, in the unit the seller measured in.
+        weightG: products.weightG,
+        weightValue: products.weightValue,
+        weightUnit: products.weightUnit,
+        lengthCm: products.lengthCm,
+        widthCm: products.widthCm,
+        heightCm: products.heightCm,
+        dimensionUnit: products.dimensionUnit,
       },
       sellerName: users.name,
       sellerBusinessName: sellers.businessName,
@@ -210,6 +231,29 @@ export default async function PublicProductPage({
   // a recording miss must not hold up the page render.
   void recordProductView(profile?.id, product.id);
 
+  // An ambassador link (?amb=CODE) — the proxy already set the attribution
+  // cookie; count the visit for the ambassador's stats.
+  const ambParam = typeof sp.amb === "string" ? sp.amb.trim().toUpperCase() : null;
+  if (ambParam && isValidAmbassadorCode(ambParam)) {
+    void recordAmbassadorClick({ code: ambParam, landingPath: `/products/${product.slug}` });
+  }
+  // The viewer IS an active ambassador → show what sharing this earns them.
+  const viewerAmbassador = profile ? await getAmbassadorForUser(profile.id) : null;
+  const ambassadorPanel =
+    viewerAmbassador?.status === "active" && !product.bulkOnly && product.basePriceInr !== null
+      ? await (async () => {
+          const settings = await getSettings("ambassadors");
+          if (!settings.enabled) return null;
+          return {
+            code: viewerAmbassador.code,
+            earnInr: earningsPerUnit(
+              effectiveSellerPrice(product.sellerPriceInr, product.basePriceInr) ?? 0,
+              commissionBpsFor(viewerAmbassador, settings.commissionBps),
+            ),
+          };
+        })()
+      : null;
+
   // P5.C006-008: review sort + filters from URL params. Defaults to
   // helpful-sort with no filters; chips re-link with updated params.
   const reviewSort: ReviewSort = (REVIEW_SORTS as readonly string[]).includes(
@@ -276,11 +320,30 @@ export default async function PublicProductPage({
     !product.madeToOrder &&
     product.stockQty !== null &&
     product.stockQty <= 0;
+  // Anything left to buy at all? (Structured data must not tell Google a
+  // sold-out piece is in stock.) Variants carry their own stock.
+  const purchasable =
+    product.madeToOrder ||
+    (variants.length > 0 ? variants.some((v) => v.available && v.stock > 0) : !productSoldOut);
+  // The same delivery estimate checkout quotes, from the live rate card.
+  const delivery = await deliveryEstimateFor(buyerCountry, product.madeToOrder);
+  const reviewCount = reviewAggregate?.count ?? 0;
   const displaySellerName = sellerDisplayName({
     businessName: sellerBusinessName,
     personalName: sellerName,
   });
   const shareUrl = `${siteInfo.url}/products/${product.slug}`;
+  const specsInput = {
+    weightValue: product.weightValue,
+    weightUnit: product.weightUnit,
+    weightG: product.weightG,
+    lengthCm: product.lengthCm,
+    widthCm: product.widthCm,
+    heightCm: product.heightCm,
+    dimensionUnit: product.dimensionUnit,
+    sellerCity: row.sellerCity ?? null,
+    sellerState: row.sellerState ?? null,
+  };
   const primaryPhotoUrl = photos[0]?.url ?? null;
   const workshopPortraitPath = row.sellerWorkshopPhotos?.[0]?.path ?? null;
   // Workshop photos store Supabase Storage PATHS (story/{sellerId}/...),
@@ -299,7 +362,7 @@ export default async function PublicProductPage({
   // no price render an em dash, never a formatted zero.
   const formattedListPrice =
     product.basePriceInr !== null ? formatListPrice(product.basePriceInr, buyerCurrency) : "—";
-  const shippingFrom = formatShippingFrom(buyerCurrency);
+  const shippingFrom = formatShippingFrom(buyerCurrency, await shippingFromInrMinor(buyerCountry));
 
   const trail = [
     { label: "Home", href: "/" },
@@ -331,7 +394,7 @@ export default async function PublicProductPage({
     images: photos.map((p) => p.url).slice(0, 6),
     currency: priceCurrency,
     price: priceMajor,
-    inStock: true,
+    inStock: purchasable,
     brandName: sellerDisplayNameOrNull({
       businessName: sellerBusinessName,
       personalName: sellerName,
@@ -386,6 +449,7 @@ export default async function PublicProductPage({
               </p>
             </section>
           )}
+          <ProductSpecs input={specsInput} className="mt-8 hidden md:block" />
         </div>
 
         {/*
@@ -435,9 +499,30 @@ export default async function PublicProductPage({
            * text-display on md+. Previously `text-display` everywhere
            * made the title eat half the mobile screen.
            */}
-          <h1 className="font-serif text-h2 md:text-display text-ink leading-[1.1] md:leading-[1.05] tracking-[-0.5px] md:tracking-[-1px] mb-4 md:mb-5 break-words hyphens-auto">
+          <h1
+            className={`font-serif text-h2 text-ink mb-4 break-words hyphens-auto leading-[1.1] tracking-[-0.5px] md:mb-5 ${
+              // Long titles step down a size on desktop so the price and the
+              // buy button stay above the fold on a laptop.
+              product.titleEn.length > 70
+                ? "md:text-h1 md:leading-[1.1]"
+                : "md:text-display md:leading-[1.05] md:tracking-[-1px]"
+            }`}
+          >
             {product.titleEn}
           </h1>
+
+          {reviewCount > 0 && reviewAggregate && (
+            <a
+              href="#reviews"
+              className="text-body-sm text-ink mb-4 inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+            >
+              <Star size={14} weight="fill" className="text-ink" aria-hidden />
+              <span className="tabular-nums">{reviewAggregate.avg.toFixed(1)}</span>
+              <span className="text-stone">
+                · {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
+              </span>
+            </a>
+          )}
 
           {/* Export Readiness Score is a seller-side improvement metric and
               is intentionally not shown to buyers — only the tier + GI stamp
@@ -535,7 +620,7 @@ export default async function PublicProductPage({
             </div>
           )}
 
-          <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
+          <DeliveryReturns shipToCountries={product.shipToCountryCodes} delivery={delivery} />
 
           {/* Mobile keeps the description in reading order right here; on
               desktop it moves to the full-width section below the grid so
@@ -546,10 +631,24 @@ export default async function PublicProductPage({
               {product.descriptionEn}
             </p>
           )}
+          <ProductSpecs input={specsInput} className="mt-8 md:hidden" />
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <ShareButton url={shareUrl} title={product.titleEn} />
           </div>
+
+          {ambassadorPanel && (
+            <AmbassadorProductPanel
+              productId={product.id}
+              title={product.titleEn}
+              shareUrl={`${shareUrl}?amb=${ambassadorPanel.code}`}
+              earnLabel={formatCurrency(
+                convertInrMinor(ambassadorPanel.earnInr, buyerCurrency, staticFxSnapshot()),
+                buyerCurrency,
+                { fromMinor: true },
+              )}
+            />
+          )}
         </div>
       </div>
 

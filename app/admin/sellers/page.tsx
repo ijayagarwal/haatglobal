@@ -11,6 +11,7 @@ import {
   STATUS_OPTIONS,
   TIER_OPTIONS,
 } from "@/lib/admin/seller-filters";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { sellers, users } from "@/lib/db/schema";
 import { formatDate, formatNumber } from "@/lib/i18n/format";
@@ -29,6 +30,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
  * old single mutually-exclusive chip row could not express it.
  */
 export default async function AdminSellersPage({ searchParams }: { searchParams: SearchParams }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/sellers");
   const raw = await searchParams;
   const q = typeof raw.q === "string" ? raw.q.trim() : "";
   const filters = parseSellerFilters(raw);

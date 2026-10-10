@@ -3,6 +3,7 @@ import { ListingStepper } from "@/components/seller/ListingStepper";
 import { PhotoUploader } from "@/components/seller/PhotoUploader";
 import { db } from "@/lib/db/client";
 import { productMedia } from "@/lib/db/schema";
+import { requireOwnedProduct } from "@/lib/seller/owned-product";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
 type Params = Promise<{ productId: string }>;
@@ -20,6 +21,7 @@ export const metadata = { title: "Add photos" };
  */
 export default async function PhotosStepPage({ params }: { params: Params }) {
   const { productId } = await params;
+  await requireOwnedProduct(productId, `/seller/listings/new/quick/${productId}/photos`);
 
   const rows = await db
     .select({

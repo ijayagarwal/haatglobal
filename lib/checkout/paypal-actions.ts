@@ -5,9 +5,10 @@
  *
  * Two short server actions cover the PayPal Smart Button flow:
  *
- *   1. createPayPalOrder({ checkout, amountMinor, currency })
- *      Validates the address, opens a PayPal Order via the provider,
- *      returns the order id the Smart Button needs to render.
+ *   1. createPayPalOrder({ checkout, lines, discountCode, currency })
+ *      Validates the address, prices the cart server-side, opens a PayPal
+ *      Order for exactly that amount, and returns the order id the Smart
+ *      Button needs to render.
  *
  *   2. capturePayPalOrder({ orderId })
  *      Fires after the buyer approves inside PayPal's modal. Server
@@ -21,6 +22,9 @@
  */
 
 import { z } from "zod";
+import { getProfile } from "@/lib/auth/session";
+import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
+import { checkoutLinesSchema } from "@/lib/checkout/lines";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
 import { getPaymentProvider } from "@/lib/integrations/payment";
@@ -31,9 +35,11 @@ import { captureException } from "@/lib/observability/capture";
 // createPayPalOrder
 // ---------------------------------------------------------------------------
 
+// No amount input — see razorpay-actions.ts. The server prices the lines.
 const createOrderInputSchema = z.object({
   checkout: checkoutSchema,
-  amountMinor: z.number().int().min(1).max(1_000_000_000),
+  lines: checkoutLinesSchema,
+  discountCode: z.string().trim().max(64).optional(),
   currency: z.enum(SUPPORTED_CURRENCIES),
 });
 
@@ -62,10 +68,29 @@ export async function createPayPalOrder(input: unknown): Promise<CreatePayPalOrd
       message: "PayPal isn't the active payment provider.",
     };
   }
+  const profile = await getProfile();
+  const authoritative = await computeAuthoritativeTotal({
+    lines: parsed.data.lines,
+    buyerCountry: parsed.data.checkout.shipTo.country,
+    buyerCurrency: parsed.data.currency,
+    discountCode: parsed.data.discountCode ?? null,
+    userId: profile?.id ?? null,
+  });
+  if (!authoritative.ok) {
+    return { ok: false, reason: "invalid_input", message: authoritative.message };
+  }
+  if (authoritative.totalMinor < 1) {
+    return {
+      ok: false,
+      reason: "invalid_input",
+      message: "This order comes to nothing payable. Check your basket.",
+    };
+  }
+
   try {
     const intent = await provider.createIntent({
-      amountMinor: parsed.data.amountMinor,
-      currency: parsed.data.currency,
+      amountMinor: authoritative.totalMinor,
+      currency: authoritative.currency,
       statementDescriptor: "HAAT",
       metadata: {
         buyer_email: parsed.data.checkout.contact.email,
@@ -76,7 +101,7 @@ export async function createPayPalOrder(input: unknown): Promise<CreatePayPalOrd
       ok: true,
       orderId: intent.intentId,
       amountMinor: intent.amountMinor,
-      currency: parsed.data.currency,
+      currency: authoritative.currency,
     };
   } catch (err) {
     captureException(err, { tags: { area: "payment", action: "createPayPalOrder" } });

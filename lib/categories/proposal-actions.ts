@@ -13,7 +13,7 @@
  * reaches a buyer-facing filter until an admin approves it.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
@@ -332,14 +332,4 @@ async function notifySeller(
   } catch (err) {
     captureException(err, { area: "taxonomy", action: "notify-seller" });
   }
-}
-
-/** Products still waiting on a pending proposal, for the admin queue count. */
-export async function countProductsAwaitingProposal(proposalIds: string[]): Promise<number> {
-  if (proposalIds.length === 0) return 0;
-  const rows = await db
-    .select({ id: products.id })
-    .from(products)
-    .where(inArray(products.categoryProposalId, proposalIds));
-  return rows.length;
 }

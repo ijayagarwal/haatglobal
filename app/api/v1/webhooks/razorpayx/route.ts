@@ -28,6 +28,7 @@ import { getPayoutProvider } from "@/lib/integrations/payouts";
 import { RazorpayXPayoutProvider } from "@/lib/integrations/payouts/razorpayx";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
+import { failPayoutAndFreeHolds, notifySellerPaid } from "@/lib/payouts/batch";
 import { generateFircForPayout } from "@/lib/payouts/firc";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +55,13 @@ export async function POST(req: NextRequest) {
 
   try {
     const [existing] = await db
-      .select({ id: payouts.id, status: payouts.status, holdIds: payouts.holdIds })
+      .select({
+        id: payouts.id,
+        status: payouts.status,
+        holdIds: payouts.holdIds,
+        sellerId: payouts.sellerId,
+        amountInrMinor: payouts.amountInrMinor,
+      })
       .from(payouts)
       .where(eq(payouts.providerPayoutId, event.providerPayoutId))
       .limit(1);
@@ -73,6 +80,7 @@ export async function POST(req: NextRequest) {
         .set({ status: "paid", utr: event.utr, settledAt: new Date() })
         .where(eq(payouts.id, existing.id));
       log.info({ payoutId: existing.id, utr: event.utr }, "razorpayx webhook → payout paid");
+      void notifySellerPaid(existing.sellerId, existing.id, existing.amountInrMinor, event.utr);
       // Fire-and-forget FIRC generation (P4.C074). Non-fatal — a
       // failed PDF render doesn't unwind the paid flip; the next
       // download attempt regenerates.
@@ -83,13 +91,13 @@ export async function POST(req: NextRequest) {
         });
       });
     } else if (event.type === "payout.failed" && existing.status !== "failed") {
-      await db
-        .update(payouts)
-        .set({ status: "failed", failureReason: event.message, failedAt: new Date() })
-        .where(eq(payouts.id, existing.id));
+      // Failed payouts give their holds back to the ready pool — left
+      // attached, the seller's money would sit on a payout that will never
+      // happen and no later run could pick it up.
+      await failPayoutAndFreeHolds(existing.id, event.message);
       log.info(
         { payoutId: existing.id, reason: event.reason },
-        "razorpayx webhook → payout failed",
+        "razorpayx webhook → payout failed; holds returned to ready",
       );
     } else if (event.type === "payout.reversed" && existing.status !== "reversed") {
       // Reversed: the bank bounced our payout. Flip the payout row +

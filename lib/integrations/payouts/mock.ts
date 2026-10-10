@@ -23,6 +23,8 @@ import type {
   PayoutProvider,
   PayoutWebhookEvent,
   PayoutWebhookVerification,
+  RegisterBankAccountInput,
+  RegisterBankAccountResult,
 } from "./types";
 
 const SIMULATED_LATENCY_MS = [200, 600] as const;
@@ -36,6 +38,23 @@ export class MockPayoutProvider implements PayoutProvider {
       ok: true,
       providerPayoutId: `pout_mock_${randomUUID().replace(/-/g, "").slice(0, 24)}`,
       status: "processing",
+    };
+  }
+
+  async registerBankAccount(input: RegisterBankAccountInput): Promise<RegisterBankAccountResult> {
+    await jitter();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(input.ifsc) || !/^\d{6,18}$/.test(input.accountNumber)) {
+      return {
+        ok: false,
+        reason: "invalid_bank_details",
+        message: "IFSC or account number looks wrong.",
+      };
+    }
+    const tail = randomUUID().replace(/-/g, "").slice(0, 14);
+    return {
+      ok: true,
+      contactId: input.existingContactId ?? `cont_mock_${tail}`,
+      fundAccountId: `fa_mock_${tail}`,
     };
   }
 

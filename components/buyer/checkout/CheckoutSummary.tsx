@@ -91,6 +91,9 @@ export function CheckoutSummary({
                   <p className="text-caption text-stone">
                     {l.qty} × {fmt(Math.round(l.subtotalMinor / l.qty))}
                   </p>
+                  {l.resellerName && (
+                    <p className="text-caption text-sage truncate">Picked by {l.resellerName}</p>
+                  )}
                 </div>
                 <p className="text-body-sm text-ink tabular-nums">{fmt(l.subtotalMinor)}</p>
               </li>

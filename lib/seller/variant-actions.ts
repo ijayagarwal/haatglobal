@@ -10,8 +10,11 @@
  *   attributes    = { [axisName.toLowerCase()]: axisValue }  — feeds the
  *                   buyer-side <VariantSelector /> chip axes untouched.
  *   label         = "Size: M" — what the cart line + order line shows.
- *   priceDeltaInr = rupees × 100 (paise), same unit convention as
- *                   products.basePriceInr.
+ *   sellerPriceDeltaInr = the seller's difference, rupees × 100 (paise).
+ *   priceDeltaInr       = the buyer-facing difference — the seller's
+ *                         difference with haat's margin applied, same
+ *                         relationship as products.sellerPriceInr →
+ *                         products.basePriceInr (lib/pricing/markup.ts).
  *
  * saveProductVariants is replace-all per product: rows the seller removed
  * are deleted, rows with ids are updated, new rows inserted, positions
@@ -24,6 +27,8 @@ import { z } from "zod";
 import { requireSeller } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { products, productVariants, sellers } from "@/lib/db/schema";
+import { currentMarkupBps } from "@/lib/settings";
+import { variantDeltaColumns } from "./pricing";
 
 const variantRowSchema = z.object({
   id: z.string().uuid().optional(),
@@ -87,6 +92,7 @@ export async function saveProductVariants(input: {
 
   const rows = parsed.data.variants;
   const keptIds = rows.map((r) => r.id).filter((id): id is string => Boolean(id));
+  const markupBps = await currentMarkupBps();
 
   await db.transaction(async (tx) => {
     // Remove variants the seller deleted in the editor.
@@ -105,7 +111,7 @@ export async function saveProductVariants(input: {
         sku: r.sku && r.sku.length > 0 ? r.sku : null,
         label: `${r.axisName}: ${r.axisValue}`,
         attributes: { [r.axisName.toLowerCase()]: r.axisValue },
-        priceDeltaInr: r.priceDeltaRupees === 0 ? null : r.priceDeltaRupees * 100,
+        ...(await variantDeltaColumns(r.priceDeltaRupees, markupBps)),
         stock: r.stock,
         available: r.available,
         position: i,
@@ -151,7 +157,9 @@ export async function loadVariantEditorRows(productId: string): Promise<VariantE
       axisName: firstAxis ? capitalise(firstAxis[0]) : "Option",
       axisValue: firstAxis ? firstAxis[1] : (v.label ?? ""),
       sku: v.sku ?? "",
-      priceDeltaRupees: v.priceDeltaInr ? Math.round(v.priceDeltaInr / 100) : 0,
+      // The seller edits THEIR difference; legacy rows without one carry the
+      // seller's figure in priceDeltaInr (see effectiveSellerPrice).
+      priceDeltaRupees: Math.round((v.sellerPriceDeltaInr ?? v.priceDeltaInr ?? 0) / 100),
       stock: v.stock,
       available: v.available,
     };

@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { GaPurchase } from "@/components/analytics/GaPurchase";
 import { FromTheMaker } from "@/components/buyer/orders/FromTheMaker";
 import { OrderItemActions } from "@/components/buyer/orders/OrderItemActions";
@@ -19,6 +19,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/i18n/format";
+import { resolveOrderViewer } from "@/lib/orders/access-key";
 import { sellerDisplayName } from "@/lib/seller/display-name";
 import { prettyCarrier } from "@/lib/seller/mark-packed-pure";
 import { storyPublicUrl } from "@/lib/storage/story";
@@ -37,9 +38,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 /**
  * /orders/[orderNumber] — Design System v2 §09 B-05 order tracking.
  *
- * One shareable URL covers the confirmation moment + ongoing tracking.
- * Open by order number (guest-checkout friendly). Per-user auth gating
- * + a hardened /account/orders list land in P3.C066-070.
+ * One URL covers the confirmation moment + ongoing tracking. It opens for
+ * the signed-in owner (or an admin), or with the order's access key (?k=),
+ * which checkout and every order email include — so guests get in, but a
+ * sequential order number alone reveals nothing (lib/orders/access-key.ts).
  *
  * Hero copy is status-aware:
  *   • Any shipment still in pending_pack → "Thank you, {firstName}."
@@ -54,8 +56,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  *
  * Right column: totals + escrow line + ship-to summary.
  */
-export default async function OrderTrackingPage({ params }: { params: Params }) {
-  const { orderNumber } = await params;
+export default async function OrderTrackingPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ orderNumber }, sp] = await Promise.all([params, searchParams]);
+  const key = typeof sp.k === "string" ? sp.k : null;
 
   const [order] = await db
     .select()
@@ -63,6 +72,15 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
     .where(eq(orders.orderNumber, orderNumber))
     .limit(1);
   if (!order) notFound();
+  // Signed out with no valid key → sign in and come back; signed in as
+  // someone else → the order doesn't exist for them.
+  const { viewer, signedIn } = await resolveOrderViewer(order, key);
+  if (!viewer) {
+    if (!signedIn) redirect(`/login?next=${encodeURIComponent(`/orders/${orderNumber}`)}`);
+    notFound();
+  }
+  // Links to this order's sub-pages keep the key for guests.
+  const keyQuery = viewer === "link" && key ? `?k=${encodeURIComponent(key)}` : "";
 
   const [items, shipmentRows, escrowRows] = await Promise.all([
     db
@@ -274,6 +292,7 @@ export default async function OrderTrackingPage({ params }: { params: Params }) 
                           productSlug={line.productSlug}
                           productTitle={line.titleSnapshot}
                           orderNumber={order.orderNumber}
+                          keyQuery={keyQuery}
                           isDelivered={group.shipment?.status === "delivered"}
                         />
                       )}

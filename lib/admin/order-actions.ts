@@ -19,6 +19,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { reverseEarnings } from "@/lib/ambassadors/lifecycle";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { auditLogs, orders } from "@/lib/db/schema";
@@ -79,6 +80,8 @@ export async function cancelOrder(formData: FormData): Promise<void> {
   } catch (err) {
     captureException(err, { area: "admin", action: "cancel-order", orderId: existing.id });
   }
+  // A cancelled order earns nobody a commission.
+  await reverseEarnings({ orderId: existing.id, reason: `order cancelled: ${input.reason}` });
 
   log.warn({ actorId: admin.id, orderId: existing.id }, "order cancelled by admin");
   revalidatePath(`/admin/orders/${input.orderNumber}`);

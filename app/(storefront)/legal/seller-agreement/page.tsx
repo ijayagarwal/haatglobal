@@ -51,12 +51,14 @@ export default function SellerAgreementPage() {
         you are the publisher.
       </p>
 
-      <h2>Pricing and commission</h2>
+      <h2>Pricing and marketplace margin</h2>
       <p>
-        You set your INR base price. {siteInfo.brandName} adds shipping, duties, and tax at the
-        buyer's destination so the buyer sees a single landed price. We deduct a tier-dependent
-        commission on each completed order; current rates are documented in your seller dashboard
-        and may be revised on 30 days' notice.
+        You set your price in INR — the amount you receive for each piece sold. We do not deduct a
+        commission from it. Buyers see your price plus {siteInfo.brandName}'s marketplace margin
+        (currently 25%), and shipping, duties and tax for their destination are added at checkout.
+        The margin is how {siteInfo.brandName} is paid; when it changes, your price and what you
+        receive do not. Orders placed before the margin applied settle on the commission terms in
+        force when they were placed, as shown on each order in your seller dashboard.
       </p>
 
       <h2>Payouts</h2>
@@ -99,7 +101,8 @@ export default function SellerAgreementPage() {
       <p>
         {siteInfo.brandName} acts as a marketplace, not as the seller of record. You are the seller
         for the purposes of consumer protection, product safety, and tax. Our aggregate liability to
-        you in any 12-month period is capped at the commissions you paid us during that period.
+        you in any 12-month period is capped at the marketplace margin and commissions we earned on
+        your orders during that period.
       </p>
 
       <h2>Changes to this agreement</h2>

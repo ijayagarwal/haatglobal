@@ -13,9 +13,10 @@ import { type NextRequest, NextResponse } from "next/server";
 import { ensureProfile } from "@/lib/auth/session";
 import { sendWelcomeBuyerEmail, sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
+import { safeInternalPath } from "@/lib/security/safe-path";
 
 function safeNext(raw: string | null): string {
-  return raw?.startsWith("/") ? raw : "/";
+  return safeInternalPath(raw);
 }
 
 export async function GET(request: NextRequest) {

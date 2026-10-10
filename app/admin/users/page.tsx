@@ -2,6 +2,7 @@ import { desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { formatDate } from "@/lib/i18n/format";
@@ -19,6 +20,9 @@ type FilterKey = "all" | "buyer" | "seller" | "b2b_buyer" | "admin" | "deleted";
  * admin can restore or wait for the 90d hard-delete sweep.
  */
 export default async function AdminUsersPage({ searchParams }: { searchParams: SearchParams }) {
+  // Page-level check: layouts don't re-run on client navigation, so the
+  // layout's requireAdmin alone doesn't guard this page's data.
+  await requireAdmin("/admin/users");
   const raw = await searchParams;
   const q = typeof raw.q === "string" ? raw.q.trim() : "";
   const filter = isFilterKey(raw.filter) ? raw.filter : "all";

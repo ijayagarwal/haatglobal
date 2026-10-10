@@ -14,6 +14,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { z } from "zod";
 import { getProfile, requireAdmin, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
@@ -23,6 +24,8 @@ import { log } from "@/lib/log";
 import { createNotification } from "@/lib/notifications/create";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
+import { resolveClientIp } from "@/lib/security/client-ip";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { nextStatusAfterAdminReply, nextStatusAfterUserReply } from "./ticket-lifecycle";
 
 export type CreateTicketState = {
@@ -52,6 +55,21 @@ export async function createTicket(
   form: FormData,
 ): Promise<CreateTicketState> {
   const profile = await getProfile();
+
+  // Anyone can open a ticket signed out; a per-IP budget keeps a script
+  // from flooding the support queue (signed-in buyers get more room).
+  const verdict = checkRateLimit({
+    namespace: "support-ticket",
+    key: profile?.id ?? resolveClientIp(await headers()),
+    limit: profile ? 20 : 5,
+    windowSeconds: 3600,
+  });
+  if (!verdict.ok) {
+    return {
+      ok: false,
+      message: "You've sent several messages already — we'll be in touch. Try again in an hour.",
+    };
+  }
 
   const parsed = createSchema.safeParse({
     email: form.get("email"),

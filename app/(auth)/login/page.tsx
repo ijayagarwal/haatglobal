@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { getUser } from "@/lib/auth/session";
+import { safeInternalPath } from "@/lib/security/safe-path";
 
 export const metadata = {
   title: "Sign in",
@@ -12,7 +13,8 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string; email?: string }>;
 }) {
   const { next, email } = await searchParams;
-  const safeNext = next?.startsWith("/") ? next : "/";
+  // Same-site paths only — "//evil.com" also starts with a slash.
+  const safeNext = safeInternalPath(next);
   // Already signed in → honour the intended destination, not the
   // homepage. A seller clicking "Already a seller? Sign in"
   // (/login?next=/seller) while holding a session was being bounced

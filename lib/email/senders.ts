@@ -32,6 +32,7 @@ import { WarRoomDigest } from "@/emails/WarRoomDigest";
 import { WelcomeBuyer } from "@/emails/WelcomeBuyer";
 import { WelcomeSeller } from "@/emails/WelcomeSeller";
 import { env } from "@/lib/env";
+import { orderTrackingPath } from "@/lib/orders/access-key";
 import { sendEmail } from "./send";
 
 const APP = env.NEXT_PUBLIC_APP_URL;
@@ -248,7 +249,7 @@ export function sendOrderConfirmationEmail(input: SendOrderConfirmationInput) {
       dutyFormatted: input.dutyFormatted,
       taxFormatted: input.taxFormatted,
       totalFormatted: input.totalFormatted,
-      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+      trackingUrl: `${APP}${orderTrackingPath(input.orderNumber)}`,
       shipToCity: input.shipToCity,
       shipToCountry: input.shipToCountry,
       sellerCount: input.sellerCount,
@@ -281,7 +282,7 @@ export function sendOrderShippedEmail(input: SendOrderShippedInput) {
       carrier: input.carrier,
       trackingNumber: input.trackingNumber,
       etaWindowText: input.etaWindowText,
-      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+      trackingUrl: `${APP}${orderTrackingPath(input.orderNumber)}`,
     }),
     kind: "transactional",
     template: "order-shipped",
@@ -458,7 +459,7 @@ export function sendOrderDeliveredEmail(input: SendOrderDeliveredInput) {
       orderNumber: input.orderNumber,
       sellerFirstName: input.sellerFirstName,
       reviewUrl: `${APP}/orders/${input.orderNumber}/review`,
-      trackingUrl: `${APP}/orders/${input.orderNumber}`,
+      trackingUrl: `${APP}${orderTrackingPath(input.orderNumber)}`,
       bundleUsdEquivalent: input.bundleUsdEquivalent,
     }),
     kind: "transactional",

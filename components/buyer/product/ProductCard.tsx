@@ -1,7 +1,7 @@
+import { ImageSquare, SealCheck } from "@phosphor-icons/react/dist/ssr";
 import Image from "next/image";
 import Link from "next/link";
 import { GITagStamp } from "@/components/brand/GITagStamp";
-import { TierBadge } from "@/components/brand/TierBadge";
 import { QuickAddButton } from "@/components/buyer/product/QuickAddButton";
 import { WishlistButton } from "@/components/buyer/wishlist/WishlistButton";
 import type { Product } from "@/lib/db/schema";
@@ -11,18 +11,20 @@ import { formatListPrice } from "@/lib/pricing/display-price";
 /**
  * <ProductCard /> — editorial buyer-facing card for a published listing.
  *
- * One unified bordered card: the focal photo (4:5) and the info block sit
- * inside the same paper surface, so the image, title, badges, and price
- * read as a single object rather than fragments. Inside the info block:
- * a trust-badge strip (tier + GI stamp) first, then seller line, Fraunces
- * title, and the price pinned to the bottom edge.
+ * One bordered paper card: the photo (4:5, whole product shown — seller
+ * photos aren't uniformly framed, so it is never cropped) above a fixed
+ * three-line rhythm — maker line, title (two lines at most), price. Every
+ * card in a row therefore lines up: titles start at the same height and
+ * prices sit on one baseline, however many badges a listing has.
  *
- * The card is the link. The buyer arrives at `/products/{slug}` from any
- * surface (search, category, recommendations) by clicking the photo or
- * title — there's no separate "View" CTA. The hover/focus state lifts the
- * title to madder per the Design System §07 cards spec. Two overlays float
- * on the photo: the wishlist heart (top end) and the quick-add plus
- * (bottom end) — the card is shoppable without a detour.
+ * Trust marks ride inside that rhythm instead of adding a row: a sage /
+ * indigo seal beside the maker's name for haat verified / trade sellers,
+ * and the brass GI mark beside the price (where the homepage copy says it
+ * is). Two overlays float on the photo: save (top end) and quick-add or the
+ * "Bulk only" chip (bottom).
+ *
+ * The title is the card's one link for keyboards and screen readers; the
+ * photo link duplicates it for pointers only (tabIndex -1, aria-hidden).
  */
 
 export type ProductCardItem = {
@@ -72,29 +74,32 @@ export function ProductCard({
   // the number never changes between browse and detail.
   const price =
     item.basePriceInr !== null ? formatListPrice(item.basePriceInr, displayCurrency) : null;
-
-  const showBadgeStrip = item.sellerTier !== "new" || (item.giTagCertified && item.giTagRegion);
+  const gi = item.giTagCertified && item.giTagRegion ? item.giTagRegion : null;
+  const seal =
+    item.sellerTier === "trade"
+      ? { label: "haat trade seller", tone: "text-indigo" }
+      : item.sellerTier === "verified"
+        ? { label: "haat verified seller", tone: "text-sage" }
+        : null;
 
   return (
-    <article className="group border-mist bg-paper rounded-card flex h-full flex-col overflow-hidden border">
-      {/* White tile + object-contain so the WHOLE product is shown, never
-          cropped — seller phone photos aren't uniformly framed, and cropping
-          was hiding the hero. Full product, centred, popping on white. */}
-      <div className="bg-paper border-mist relative aspect-[4/5] overflow-hidden border-b p-2">
-        <Link href={href} className="relative block h-full w-full">
+    <article className="group border-mist bg-paper rounded-card flex h-full flex-col overflow-hidden border transition-shadow duration-300 hover:shadow-[0_10px_30px_-18px_rgba(20,17,12,0.35)]">
+      <div className="bg-paper relative aspect-[4/5] overflow-hidden p-2">
+        <Link href={href} tabIndex={-1} aria-hidden className="relative block h-full w-full">
           {item.primaryPhoto ? (
             <Image
               src={item.primaryPhoto.url}
-              alt={item.primaryPhoto.alt}
+              alt=""
               fill
               priority={priority}
-              sizes="(min-width: 1024px) 33vw, 50vw"
+              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
               className="object-contain transition-transform duration-500 group-hover:scale-[1.03]"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <span className="text-stone text-caption">No photo</span>
-            </div>
+            <span className="bg-bone-d text-stone rounded-card flex h-full w-full flex-col items-center justify-center gap-2">
+              <ImageSquare size={28} weight="light" aria-hidden />
+              <span className="text-caption">Photo coming soon</span>
+            </span>
           )}
         </Link>
         <WishlistButton
@@ -105,9 +110,7 @@ export function ProductCard({
           variant="overlay"
         />
         {/* Wholesale-only listings never quick-add — a card tap goes to the
-            product page's RFQ flow. Retail listings keep the one-tap plus:
-            the heart (save) holds the top corner, this completes the pair
-            the card needs to be shoppable without a detour. */}
+            product page's RFQ flow. Retail listings keep the one-tap plus. */}
         {item.bulkOnly ? (
           <span className="bg-ink/85 text-paper text-caption absolute start-2 bottom-2 rounded-pill px-2.5 py-1 uppercase tracking-[1.5px] backdrop-blur-sm">
             Bulk only
@@ -123,30 +126,25 @@ export function ProductCard({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-3 md:p-4">
-        {/* Trust strip — tier + GI stamp only. Export Readiness Score is a
-            seller-improvement metric and is intentionally not shown to
-            buyers. */}
-        {showBadgeStrip && (
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <TierBadge tier={item.sellerTier} size="sm" />
-            {item.giTagCertified && item.giTagRegion && (
-              <GITagStamp region={item.giTagRegion} size="sm" />
-            )}
-          </div>
-        )}
-
-        <p className="text-caption text-stone mb-1 uppercase tracking-[1.5px]">
-          {item.sellerName}
-          {item.sellerLocation ? (
-            <span className="text-stone/70">
-              {" · "}
-              {item.sellerLocation}
+      <div className="border-mist flex flex-1 flex-col border-t p-3 md:p-4">
+        <p className="text-caption text-stone mb-1.5 flex min-w-0 items-center gap-1 uppercase tracking-[1.2px]">
+          <span className="truncate">
+            {item.sellerName}
+            {item.sellerLocation ? (
+              <span className="text-stone/70">
+                {" · "}
+                {item.sellerLocation}
+              </span>
+            ) : null}
+          </span>
+          {seal && (
+            <span role="img" aria-label={seal.label} title={seal.label} className="shrink-0">
+              <SealCheck size={14} weight="fill" className={seal.tone} aria-hidden />
             </span>
-          ) : null}
+          )}
         </p>
 
-        <h3 className="font-serif text-h4 text-ink leading-tight">
+        <h3 className="font-serif text-h4 text-ink line-clamp-2 leading-snug">
           <Link
             href={href}
             className="group-hover:text-madder transition-colors underline-offset-4 focus-visible:underline"
@@ -155,8 +153,15 @@ export function ProductCard({
           </Link>
         </h3>
 
-        {price && (
-          <p className="font-serif text-h4 text-ink mt-auto pt-2 tracking-[-0.5px]">{price}</p>
+        {(price || gi) && (
+          <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+            {price ? (
+              <p className="font-serif text-h4 text-ink tabular-nums tracking-[-0.3px]">{price}</p>
+            ) : (
+              <span />
+            )}
+            {gi && <GITagStamp region={gi} size="sm" compact className="shrink-0" />}
+          </div>
         )}
       </div>
     </article>

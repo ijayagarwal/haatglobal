@@ -25,6 +25,8 @@ import {
   sellers,
 } from "@/lib/db/schema";
 import { track } from "@/lib/observability/analytics";
+import { listPriceFromSellerPrice } from "@/lib/pricing/markup";
+import { currentMarkupBps } from "@/lib/settings";
 import { MAX_BULK_ROWS, validateBulkRecords } from "./bulk-listing";
 
 export type BulkCreateResult =
@@ -62,6 +64,7 @@ export async function bulkCreateListings(
   const validSlugs = new Set(slugToId.keys());
 
   const validated = validateBulkRecords(records, validSlugs);
+  const markupBps = await currentMarkupBps();
 
   const toInsert: NewProduct[] = [];
   // Sizes per insert index — variants are created after the products insert
@@ -93,13 +96,19 @@ export async function bulkCreateListings(
       titleEn: d.title,
       descriptionEn: d.description,
       hsCode: d.hsCode,
+      // Shipping grams + cm are derived in the row schema; the as-entered
+      // value and units are kept for display (lib/listing/measurements.ts).
       weightG: d.weightG,
-      // Dimension columns are integers; CSVs may carry a stray decimal.
-      lengthCm: Math.round(d.lengthCm),
-      widthCm: Math.round(d.widthCm),
-      heightCm: Math.round(d.heightCm),
-      // Stored in paise — the seller enters whole rupees in the sheet.
-      basePriceInr: d.priceInr * 100,
+      weightValue: d.weightValue,
+      weightUnit: d.weightUnit,
+      lengthCm: d.lengthCm,
+      widthCm: d.widthCm,
+      heightCm: d.heightCm,
+      dimensionUnit: d.dimensionUnit,
+      // The sheet's price is the SELLER'S price in whole rupees; the buyer's
+      // list price adds haat's margin (lib/pricing/markup.ts).
+      sellerPriceInr: d.priceInr * 100,
+      basePriceInr: listPriceFromSellerPrice(d.priceInr * 100, markupBps),
       categoryId: useSlug,
       customCategory: useSlug ? null : (d.customCategory ?? null),
       subcategorySlug: useSlug ? (d.subcategorySlug ?? null) : null,

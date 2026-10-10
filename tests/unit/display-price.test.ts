@@ -8,11 +8,8 @@
 import { describe, expect, it } from "vitest";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { formatCurrency } from "@/lib/i18n/format";
-import {
-  formatListPrice,
-  formatShippingFrom,
-  SHIPPING_FROM_INR_MINOR,
-} from "@/lib/pricing/display-price";
+import { formatListPrice, formatShippingFrom } from "@/lib/pricing/display-price";
+import { DEFAULT_SHIPPING } from "@/lib/settings/schema";
 
 describe("formatListPrice", () => {
   it("equals the product-card formula exactly (convert then format)", () => {
@@ -33,16 +30,22 @@ describe("formatListPrice", () => {
 });
 
 describe("formatShippingFrom", () => {
-  it("is ₹250 for INR buyers", () => {
-    expect(SHIPPING_FROM_INR_MINOR).toBe(250_00);
-    expect(formatShippingFrom("INR")).toBe("₹250");
-  });
-
-  it("converts the floor to the buyer's currency", () => {
-    expect(formatShippingFrom("USD")).toBe(
-      formatCurrency(convertInrMinor(250_00, "USD", staticFxSnapshot()), "USD", {
+  // The amount is the live rate card's first-500 g price to the buyer's
+  // destination — never the old fixed ₹250, which matched no destination.
+  it("formats a destination's base rate in the buyer's currency", () => {
+    const usBase = DEFAULT_SHIPPING.rates.US.baseInr * 100;
+    expect(formatShippingFrom("INR", usBase)).toBe("₹1,000");
+    expect(formatShippingFrom("USD", usBase)).toBe(
+      formatCurrency(convertInrMinor(usBase, "USD", staticFxSnapshot()), "USD", {
         fromMinor: true,
       }),
     );
+  });
+
+  it("no international destination starts below ₹700 on the launch card", () => {
+    const intl = Object.entries(DEFAULT_SHIPPING.rates)
+      .filter(([c]) => c !== "IN")
+      .map(([, t]) => t.baseInr);
+    expect(Math.min(...intl)).toBe(700);
   });
 });

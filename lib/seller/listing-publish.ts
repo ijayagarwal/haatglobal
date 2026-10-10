@@ -30,6 +30,17 @@ import { db } from "@/lib/db/client";
 import { products, productVariants, sellers } from "@/lib/db/schema";
 import { scanCounterfeit } from "@/lib/listing/counterfeit-scan";
 import { recomputeAndPersistErs } from "@/lib/listing/export-readiness-write";
+import {
+  type DimensionUnit,
+  isDimensionUnit,
+  isWeightUnit,
+  MAX_DIMENSION_CM,
+  MAX_WEIGHT_G,
+  shippingGrams,
+  toCm,
+  toGrams,
+  type WeightUnit,
+} from "@/lib/listing/measurements";
 import { scanRestrictedGoods } from "@/lib/listing/restricted-goods";
 import { track } from "@/lib/observability/analytics";
 import { pingIndexNow } from "@/lib/seo/indexnow";
@@ -42,6 +53,7 @@ import {
   type SaveListingEditsInput,
   saveListingEditsSchema,
 } from "./listing-schemas";
+import { productPriceColumns } from "./pricing";
 import { makeSlugCandidate } from "./slug";
 
 export type ListingEditState = {
@@ -69,6 +81,7 @@ async function loadOwnedProduct(productId: string) {
       restrictedGoodsFlag: products.restrictedGoodsFlag,
       currentSlug: products.slug,
       currentBasePriceInr: products.basePriceInr,
+      currentSellerPriceInr: products.sellerPriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
       categoryProposalId: products.categoryProposalId,
@@ -92,10 +105,12 @@ function readEdits(formData: FormData) {
     titleEn: str("titleEn"),
     descriptionEn: str("descriptionEn"),
     hsCode: str("hsCode"),
-    weightG: str("weightG"),
-    lengthCm: str("lengthCm"),
-    widthCm: str("widthCm"),
-    heightCm: str("heightCm"),
+    weightValue: str("weightValue"),
+    weightUnit: str("weightUnit") || "g",
+    length: str("length"),
+    width: str("width"),
+    height: str("height"),
+    dimensionUnit: str("dimensionUnit") || "cm",
     basePriceInr: str("basePriceInr"),
     categorySlug: str("categorySlug"),
     customCategory: str("customCategory"),
@@ -256,11 +271,10 @@ export async function saveListingEdits(
   const cat = await categoryColumns(parsed.data);
   if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
 
-  // basePriceInr is stored in paise (minor units) — the seller enters
-  // rupees in the form ("Price (INR)"); we convert at the boundary so
-  // the entire downstream stack (display, search, metrics) reads a
-  // single unit. The form schema enforces integer rupees so this
-  // multiplication is exact.
+  // The seller types their own price in rupees; it's stored in paise as
+  // sellerPriceInr, and the buyer's list price (with haat's margin) is
+  // derived alongside it so the two can never drift (lib/seller/pricing.ts).
+  const prices = await productPriceColumns(parsed.data.basePriceInr);
   await db
     .update(products)
     .set({
@@ -268,10 +282,13 @@ export async function saveListingEdits(
       descriptionEn: parsed.data.descriptionEn,
       hsCode: parsed.data.hsCode,
       weightG: parsed.data.weightG,
+      weightValue: parsed.data.weightValue,
+      weightUnit: parsed.data.weightUnit,
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: parsed.data.basePriceInr * 100,
+      dimensionUnit: parsed.data.dimensionUnit,
+      ...prices,
       sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),
@@ -318,6 +335,11 @@ export async function autosaveListingDraft(
   // Only autosave drafts — published/review edits keep the explicit Save.
   if (!owned || owned.status !== "draft") return { savedAt: null };
 
+  const positiveFloat = (raw: string): number | undefined => {
+    if (raw === "") return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
   const intClamp = (raw: string, max: number): number | undefined => {
     if (raw === "") return undefined;
     const n = Number.parseInt(raw, 10);
@@ -332,16 +354,34 @@ export async function autosaveListingDraft(
   if (desc) patch.descriptionEn = desc.slice(0, 2000);
   const hs = str("hsCode");
   if (/^[0-9]{1,8}$/.test(hs)) patch.hsCode = hs;
-  const w = intClamp(str("weightG"), 100_000);
-  if (w !== undefined) patch.weightG = w;
-  const l = intClamp(str("lengthCm"), 1000);
-  if (l !== undefined) patch.lengthCm = l;
-  const wd = intClamp(str("widthCm"), 1000);
-  if (wd !== undefined) patch.widthCm = wd;
-  const ht = intClamp(str("heightCm"), 1000);
-  if (ht !== undefined) patch.heightCm = ht;
+  // Weight + dimensions: decimals in the seller's unit, saved as typed and
+  // as the canonical grams / centimetres (lib/listing/measurements.ts).
+  const weightUnit = isWeightUnit(str("weightUnit")) ? (str("weightUnit") as WeightUnit) : "g";
+  const wv = positiveFloat(str("weightValue"));
+  if (wv !== undefined && toGrams(wv, weightUnit) <= MAX_WEIGHT_G) {
+    patch.weightValue = wv;
+    patch.weightUnit = weightUnit;
+    patch.weightG = shippingGrams(wv, weightUnit);
+  }
+  const dimUnit = isDimensionUnit(str("dimensionUnit"))
+    ? (str("dimensionUnit") as DimensionUnit)
+    : "cm";
+  let dimTouched = false;
+  for (const [field, column] of [
+    ["length", "lengthCm"],
+    ["width", "widthCm"],
+    ["height", "heightCm"],
+  ] as const) {
+    const v = positiveFloat(str(field));
+    if (v === undefined) continue;
+    const cm = toCm(v, dimUnit);
+    if (cm < 0.01 || cm > MAX_DIMENSION_CM) continue;
+    patch[column] = cm;
+    dimTouched = true;
+  }
+  if (dimTouched) patch.dimensionUnit = dimUnit;
   const price = intClamp(str("basePriceInr"), 10_000_000);
-  if (price !== undefined) patch.basePriceInr = price * 100;
+  if (price !== undefined && price > 0) Object.assign(patch, await productPriceColumns(price));
   const stock = intClamp(str("stockQty"), 1_000_000);
   if (stock !== undefined) patch.stockQty = stock;
   if (str("availability") === "made_to_order") patch.madeToOrder = true;
@@ -444,8 +484,9 @@ export async function publishListing(
       ? owned.currentSlug
       : await nextAvailableProductSlug(parsed.data.titleEn);
 
-  // basePriceInr stored in paise — see comment on saveListingEdits.
-  const basePriceInrPaise = parsed.data.basePriceInr * 100;
+  // Seller price + derived list price — see comment on saveListingEdits.
+  const prices = await productPriceColumns(parsed.data.basePriceInr);
+  const basePriceInrPaise = prices.basePriceInr;
 
   const cat = await categoryColumns(parsed.data);
   if (!cat.ok) return { ok: false, fieldErrors: { [cat.field]: cat.message } };
@@ -514,10 +555,13 @@ export async function publishListing(
       descriptionEn: parsed.data.descriptionEn,
       hsCode: parsed.data.hsCode,
       weightG: parsed.data.weightG,
+      weightValue: parsed.data.weightValue,
+      weightUnit: parsed.data.weightUnit,
       lengthCm: parsed.data.lengthCm,
       widthCm: parsed.data.widthCm,
       heightCm: parsed.data.heightCm,
-      basePriceInr: basePriceInrPaise,
+      dimensionUnit: parsed.data.dimensionUnit,
+      ...prices,
       sellerNote: parsed.data.sellerNote ?? null,
       ...cat.patch,
       ...giColumns(parsed.data, owned),

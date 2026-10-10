@@ -24,6 +24,7 @@ import { CartBundle } from "@/components/buyer/cart/CartBundle";
 import { CartSummary } from "@/components/buyer/cart/CartSummary";
 import { MobileCartBar } from "@/components/buyer/cart/MobileCartBar";
 import { toast } from "@/components/ui/Toaster";
+import { checkoutLinesFrom } from "@/lib/cart/lines";
 import { loadCartView } from "@/lib/cart/server-view";
 import { useCart, useCartCount } from "@/lib/cart/store";
 import type { CartView as CartViewType } from "@/lib/cart/view-types";
@@ -46,11 +47,7 @@ export function CartView({ buyerCountry, buyerCurrency }: Props) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const lineInputs = items.map((i) => ({
-      productId: i.productId,
-      variantId: i.variantId,
-      qty: i.quantity,
-    }));
+    const lineInputs = checkoutLinesFrom(items);
     loadCartView({
       lines: lineInputs,
       buyerCountry,
@@ -70,7 +67,9 @@ export function CartView({ buyerCountry, buyerCurrency }: Props) {
               ? `"${stale.title}" just sold out — removed from your cart.`
               : stale.reason === "unpublished"
                 ? `"${stale.title}" is no longer available.`
-                : `One of your saved items isn't around anymore — removed.`,
+                : stale.reason === "wholesale_only"
+                  ? `"${stale.title}" is sold wholesale only — request a bulk quote on its page.`
+                  : `One of your saved items isn't around anymore — removed.`,
           );
         }
       })
