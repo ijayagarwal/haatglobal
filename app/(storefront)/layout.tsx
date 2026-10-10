@@ -3,6 +3,7 @@ import { SignupPromptModal } from "@/components/auth/SignupPromptModal";
 import { BuyerKindPromptGate } from "@/components/buyer/BuyerKindPromptGate";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { CartSync } from "@/components/cart/CartSync";
+import { NavratriRibbon } from "@/components/festive/NavratriRibbon";
 import { BuyerNav } from "@/components/shared/BuyerNav";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { Footer } from "@/components/shared/Footer";
@@ -75,6 +76,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD payload built from typed input via lib/seo/json-ld
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd()) }}
       />
+      {/* Festival line — renders only while Navratri is on (lib/festive/navratri.ts). */}
+      <NavratriRibbon />
       <BuyerNav currency={currency} country={country} sellHref={sellHref} sellLabel={sellLabel} />
       <BuyerKindPromptGate />
       <div id="main-content" className="flex-1">

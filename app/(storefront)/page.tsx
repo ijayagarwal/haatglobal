@@ -7,9 +7,13 @@ import { ProductRow } from "@/components/buyer/home/ProductRow";
 import { RecentlyViewedStrip } from "@/components/buyer/home/RecentlyViewedStrip";
 import { RecognitionMarquee } from "@/components/buyer/home/RecognitionMarquee";
 import { WhyHaat } from "@/components/buyer/home/WhyHaat";
+import { NavratriHero } from "@/components/festive/NavratriHero";
 import { getProfile } from "@/lib/auth/session";
 import { loadHomepageData } from "@/lib/buyer/homepage";
+import { isNavratriLive, navratriNightOn } from "@/lib/festive/navratri";
+import { loadNavratriEdit } from "@/lib/festive/navratri-edit";
 import { loadHeroSlides, loadRecognitionLogos } from "@/lib/home/site-content";
+import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { siteInfo } from "@/lib/site-info";
 import { loadRecentlyViewedForHome } from "@/lib/view-history/read";
@@ -36,15 +40,33 @@ export const metadata: Metadata = {
  */
 export default async function HomePage() {
   const profile = await getProfile();
-  const [data, wishlistIds, recentlyViewed, currency, heroSlides, recognition] = await Promise.all([
-    loadHomepageData(),
-    getWishlistProductIds(profile?.id ?? null),
-    profile ? loadRecentlyViewedForHome(profile.id) : Promise.resolve([]),
-    resolveCurrency(),
-    loadHeroSlides(),
-    loadRecognitionLogos(),
-  ]);
+  // Navratri: the festive hero + edit take the top of the page until the
+  // ninth night ends; then the admin slideshow returns by itself.
+  const now = new Date();
+  const festive = isNavratriLive(now);
+  const [data, wishlistIds, recentlyViewed, currency, heroSlides, recognition, navratriShelves] =
+    await Promise.all([
+      loadHomepageData(),
+      getWishlistProductIds(profile?.id ?? null),
+      profile ? loadRecentlyViewedForHome(profile.id) : Promise.resolve([]),
+      resolveCurrency(),
+      loadHeroSlides(),
+      loadRecognitionLogos(),
+      festive ? loadNavratriEdit(8) : Promise.resolve([]),
+    ]);
   const isAuthenticated = profile !== null;
+  // One row across the shelves, taken in turns so it shows the edit's range.
+  const navratriRow = [];
+  for (let i = 0; navratriRow.length < 8 && i < 8; i++) {
+    for (const shelf of navratriShelves) {
+      const item = shelf.items[i];
+      if (item && navratriRow.length < 8) navratriRow.push(item);
+    }
+  }
+  const navratriTiles = navratriRow
+    .filter((i) => i.primaryPhoto && i.slug)
+    .slice(0, 4)
+    .map((i) => ({ href: `/products/${i.slug}`, url: i.primaryPhoto?.url ?? "", alt: i.titleEn }));
 
   return (
     <>
@@ -57,10 +79,27 @@ export default async function HomePage() {
       {/* Admin-managed slideshow when there are live slides; the original
           collection/static hero remains the fallback so the homepage is
           never blank before the first slide is added. */}
-      {heroSlides.length > 0 ? (
+      {festive ? (
+        <NavratriHero tonight={navratriNightOn(now)} tiles={navratriTiles} />
+      ) : heroSlides.length > 0 ? (
         <HeroSlideshow slides={heroSlides} />
       ) : (
         <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
+      )}
+
+      {festive && navratriRow.length > 0 && (
+        <ProductRow
+          kicker={t("navratri.rowKicker")}
+          headline={t("navratri.rowHeadline")}
+          caption={t("navratri.rowCaption")}
+          items={navratriRow}
+          wishlistIds={wishlistIds}
+          isAuthenticated={isAuthenticated}
+          ctaHref="/navratri"
+          ctaLabel={t("navratri.rowCta")}
+          priorityCount={4}
+          displayCurrency={currency}
+        />
       )}
 
       <RecentlyViewedStrip
@@ -85,7 +124,7 @@ export default async function HomePage() {
         isAuthenticated={isAuthenticated}
         ctaHref="/search"
         ctaLabel="Browse everything"
-        priorityCount={4}
+        priorityCount={festive ? 0 : 4}
         displayCurrency={currency}
       />
 
