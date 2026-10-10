@@ -235,6 +235,7 @@ function selectCards() {
       basePriceInr: products.basePriceInr,
       giTagCertified: products.giTagCertified,
       giTagRegion: products.giTagRegion,
+      bulkOnly: products.bulkOnly,
       exportReadinessScore: products.exportReadinessScore,
       sellerTier: sellers.tier,
       sellerName: users.name,
@@ -285,6 +286,7 @@ function toCardItem(
     basePriceInr: r.basePriceInr,
     giTagCertified: r.giTagCertified,
     giTagRegion: r.giTagRegion,
+    bulkOnly: r.bulkOnly,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
     sellerName: sellerDisplayName({

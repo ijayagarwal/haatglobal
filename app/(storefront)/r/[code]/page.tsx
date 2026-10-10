@@ -24,7 +24,9 @@ import {
 } from "@/lib/db/schema";
 import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { formatCurrency } from "@/lib/i18n/format";
+import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { deliveryEstimateFor } from "@/lib/pricing/delivery-estimate";
 import { sellerDisplayName } from "@/lib/seller/display-name";
 import { getSettings } from "@/lib/settings";
 import { siteInfo } from "@/lib/site-info";
@@ -230,7 +232,12 @@ export default async function ResalePage({ params }: { params: Params }) {
             />
           </div>
 
-          <DeliveryReturns shipToCountries={row.shipToCountryCodes} />
+          <DeliveryReturns
+            shipToCountries={row.shipToCountryCodes}
+            delivery={
+              await deliveryEstimateFor(await resolveSupportedDestination(), row.madeToOrder)
+            }
+          />
 
           {row.description && (
             <section className="border-mist mt-8 border-t pt-6">

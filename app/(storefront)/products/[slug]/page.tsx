@@ -1,4 +1,4 @@
-import { CaretDown } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, Star } from "@phosphor-icons/react/dist/ssr";
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -39,6 +39,7 @@ import { convertInrMinor, staticFxSnapshot } from "@/lib/fx/rates";
 import { formatCurrency } from "@/lib/i18n/format";
 import { resolveSupportedDestination } from "@/lib/preferences/country";
 import { resolveCurrency } from "@/lib/preferences/currency";
+import { deliveryEstimateFor } from "@/lib/pricing/delivery-estimate";
 import { formatListPrice, formatShippingFrom } from "@/lib/pricing/display-price";
 import { calculateLandedCost } from "@/lib/pricing/landed-cost";
 import { effectiveSellerPrice } from "@/lib/pricing/markup";
@@ -319,6 +320,14 @@ export default async function PublicProductPage({
     !product.madeToOrder &&
     product.stockQty !== null &&
     product.stockQty <= 0;
+  // Anything left to buy at all? (Structured data must not tell Google a
+  // sold-out piece is in stock.) Variants carry their own stock.
+  const purchasable =
+    product.madeToOrder ||
+    (variants.length > 0 ? variants.some((v) => v.available && v.stock > 0) : !productSoldOut);
+  // The same delivery estimate checkout quotes, from the live rate card.
+  const delivery = await deliveryEstimateFor(buyerCountry, product.madeToOrder);
+  const reviewCount = reviewAggregate?.count ?? 0;
   const displaySellerName = sellerDisplayName({
     businessName: sellerBusinessName,
     personalName: sellerName,
@@ -385,7 +394,7 @@ export default async function PublicProductPage({
     images: photos.map((p) => p.url).slice(0, 6),
     currency: priceCurrency,
     price: priceMajor,
-    inStock: true,
+    inStock: purchasable,
     brandName: sellerDisplayNameOrNull({
       businessName: sellerBusinessName,
       personalName: sellerName,
@@ -490,9 +499,30 @@ export default async function PublicProductPage({
            * text-display on md+. Previously `text-display` everywhere
            * made the title eat half the mobile screen.
            */}
-          <h1 className="font-serif text-h2 md:text-display text-ink leading-[1.1] md:leading-[1.05] tracking-[-0.5px] md:tracking-[-1px] mb-4 md:mb-5 break-words hyphens-auto">
+          <h1
+            className={`font-serif text-h2 text-ink mb-4 break-words hyphens-auto leading-[1.1] tracking-[-0.5px] md:mb-5 ${
+              // Long titles step down a size on desktop so the price and the
+              // buy button stay above the fold on a laptop.
+              product.titleEn.length > 70
+                ? "md:text-h1 md:leading-[1.1]"
+                : "md:text-display md:leading-[1.05] md:tracking-[-1px]"
+            }`}
+          >
             {product.titleEn}
           </h1>
+
+          {reviewCount > 0 && reviewAggregate && (
+            <a
+              href="#reviews"
+              className="text-body-sm text-ink mb-4 inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+            >
+              <Star size={14} weight="fill" className="text-ink" aria-hidden />
+              <span className="tabular-nums">{reviewAggregate.avg.toFixed(1)}</span>
+              <span className="text-stone">
+                · {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
+              </span>
+            </a>
+          )}
 
           {/* Export Readiness Score is a seller-side improvement metric and
               is intentionally not shown to buyers — only the tier + GI stamp
@@ -590,7 +620,7 @@ export default async function PublicProductPage({
             </div>
           )}
 
-          <DeliveryReturns shipToCountries={product.shipToCountryCodes} />
+          <DeliveryReturns shipToCountries={product.shipToCountryCodes} delivery={delivery} />
 
           {/* Mobile keeps the description in reading order right here; on
               desktop it moves to the full-width section below the grid so

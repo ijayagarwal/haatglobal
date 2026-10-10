@@ -61,6 +61,7 @@ const cardColumns = {
   basePriceInr: products.basePriceInr,
   giTagCertified: products.giTagCertified,
   giTagRegion: products.giTagRegion,
+  bulkOnly: products.bulkOnly,
   exportReadinessScore: products.exportReadinessScore,
   sellerTier: sellers.tier,
   sellerName: users.name,
@@ -112,6 +113,7 @@ export async function loadRegionProducts(states: string[], limit = 48): Promise<
     basePriceInr: r.basePriceInr,
     giTagCertified: r.giTagCertified,
     giTagRegion: r.giTagRegion,
+    bulkOnly: r.bulkOnly,
     exportReadinessScore: r.exportReadinessScore,
     sellerTier: r.sellerTier,
     sellerName: sellerDisplayName({

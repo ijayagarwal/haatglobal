@@ -2,7 +2,7 @@
 
 import { ArrowsOutSimple } from "@phosphor-icons/react";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ProductLightbox } from "@/components/buyer/product/ProductLightbox";
 
 /**
@@ -27,6 +27,11 @@ import { ProductLightbox } from "@/components/buyer/product/ProductLightbox";
  * Both layouts render the same image list; the wrong-breakpoint variant
  * is hidden by CSS so it's free to ship.
  *
+ * Photos are shown WHOLE (object-contain on paper), never cropped — the
+ * same rule as the product card: seller photos aren't uniformly framed, and
+ * cropping hid the very piece being sold. The mobile dots follow the photo
+ * in view.
+ *
  * Empty state is a tinted block with "No photo" — happens when a draft
  * is somehow published without media. The page renders honestly either
  * way.
@@ -50,6 +55,21 @@ export function ProductGallery({
   // the photo list ever shrinks under a stale index.
   const [selected, setSelected] = useState(0);
   const active = Math.min(selected, photos.length - 1);
+  // Which photo the mobile carousel is showing — drives the dots.
+  const [inView, setInView] = useState(0);
+  const railRef = useRef<HTMLDivElement>(null);
+  const frame = useRef<number | null>(null);
+  function trackScroll() {
+    if (frame.current !== null) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const rail = railRef.current;
+      const first = rail?.firstElementChild as HTMLElement | null;
+      if (!rail || !first) return;
+      const step = first.offsetWidth + 8; // slide + gap-2
+      setInView(Math.max(0, Math.min(photos.length - 1, Math.round(rail.scrollLeft / step))));
+    });
+  }
 
   function openLightbox(i: number) {
     setLightboxIndex(i);
@@ -108,7 +128,7 @@ export function ProductGallery({
             fill
             sizes="(min-width: 1280px) 620px, 52vw"
             priority
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.01]"
+            className="object-contain p-3 transition-transform duration-500 group-hover:scale-[1.01]"
           />
           <span
             aria-hidden
@@ -137,7 +157,11 @@ export function ProductGallery({
         className="relative min-w-0 md:hidden"
         aria-label={`${productTitle} — image gallery`}
       >
-        <div className="snap-x snap-mandatory -mx-6 flex w-full snap-always gap-2 overflow-x-auto px-6 pb-2">
+        <div
+          ref={railRef}
+          onScroll={trackScroll}
+          className="snap-x snap-mandatory -mx-6 flex w-full snap-always gap-2 overflow-x-auto px-6 pb-2"
+        >
           {photos.map((p, i) => (
             <button
               // biome-ignore lint/suspicious/noArrayIndexKey: same as desktop variant — small list, index is safe
@@ -153,7 +177,7 @@ export function ProductGallery({
                 fill
                 sizes="88vw"
                 priority={i === 0}
-                className="object-cover"
+                className="object-contain p-2"
               />
               {/* Tap-to-view affordance on the first photo so the buyer
                   knows the surface is interactive. Hidden after the
@@ -177,18 +201,20 @@ export function ProductGallery({
             scroll-snap, and dots are non-interactive at this level
             (tapping a photo opens the lightbox where swipe is primary). */}
         {photos.length > 1 && (
-          <div
-            className="mt-3 flex items-center justify-center gap-1.5"
-            aria-hidden
-            role="presentation"
-          >
+          <div className="mt-3 flex items-center justify-center gap-1.5">
             {photos.map((_, i) => (
               <span
                 // biome-ignore lint/suspicious/noArrayIndexKey: stable position indicator
                 key={`gdot-${i}`}
-                className="bg-mist h-1.5 w-1.5 rounded-pill"
+                aria-hidden
+                className={`h-1.5 rounded-pill transition-all duration-300 ${
+                  i === inView ? "bg-ink w-4" : "bg-mist w-1.5"
+                }`}
               />
             ))}
+            <span className="sr-only" aria-live="polite">
+              Photo {inView + 1} of {photos.length}
+            </span>
           </div>
         )}
       </section>

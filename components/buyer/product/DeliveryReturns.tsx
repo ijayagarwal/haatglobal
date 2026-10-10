@@ -8,9 +8,11 @@ import { ArrowsClockwise, Package, ShieldCheck } from "@phosphor-icons/react/dis
  * statement. No paragraphs; trust signals work when they're scannable.
  *
  * Honest copy at this stage:
- *   • Delivery — "Ships from India in 2–4 weeks." The real DDP /
- *                shipping ETA per buyer country lands with the landed-cost
- *                engine (P3.C031-040).
+ *   • Delivery — with `delivery`, the same estimate checkout quotes: ready
+ *                stock is dispatched within 3 business days (sellers are
+ *                reminded at 48h, escalated at 72h), made-to-order pieces
+ *                take 2–4 weeks to make, then the rate card's transit days
+ *                to the buyer's country. Without it, the generic line.
  *   • Returns — "30-day no-questions returns on most pieces." The full
  *                Keep-It-Refund / partial / full ladder is P4.C056-060.
  *   • Escrow — "Payment held until you confirm delivery." Real-mode
@@ -22,13 +24,41 @@ import { ArrowsClockwise, Package, ShieldCheck } from "@phosphor-icons/react/dis
  * dim line below the delivery row — so the buyer knows the seller serves
  * their country before they get to checkout.
  */
-export function DeliveryReturns({ shipToCountries }: { shipToCountries: string[] | null }) {
+export type DeliveryEstimate = {
+  madeToOrder: boolean;
+  /** Transit business days to the buyer (rate card). */
+  etaMin: number;
+  etaMax: number;
+  /** "the United States" style name for the buyer's destination. */
+  countryName: string;
+};
+
+export function DeliveryReturns({
+  shipToCountries,
+  delivery = null,
+}: {
+  shipToCountries: string[] | null;
+  delivery?: DeliveryEstimate | null;
+}) {
   return (
     <ul className="border-mist bg-paper rounded-card mt-6 flex flex-col gap-3 border p-5 text-body-sm">
       <li className="flex items-start gap-3">
         <Package size={18} weight="light" className="text-ink mt-0.5 shrink-0" aria-hidden />
         <div>
-          <p className="text-ink">Ships from India in 2–4 weeks.</p>
+          {delivery ? (
+            <>
+              <p className="text-ink">
+                {delivery.madeToOrder
+                  ? "Made for you after you order — usually 2–4 weeks before it ships."
+                  : "Ready to ship — dispatched from India within 3 business days."}
+              </p>
+              <p className="text-caption text-stone mt-1">
+                Then {delivery.etaMin}–{delivery.etaMax} business days to {delivery.countryName}.
+              </p>
+            </>
+          ) : (
+            <p className="text-ink">Ships from India in 2–4 weeks.</p>
+          )}
           {shipToCountries && shipToCountries.length > 0 && (
             <p className="text-caption text-stone mt-1">
               Serves {formatCountries(shipToCountries)}.

@@ -18,6 +18,9 @@
  *   • region — the GI region/product, e.g. "Kashmir Pashmina". When present,
  *     renders "◆ {REGION} · GI". When absent, renders "◆ GI CERTIFIED".
  *   • size — sm | md (default md)
+ *   • compact — just "◆ GI" (the region still in the accessible label and
+ *     the tooltip). For product cards, where the mark sits beside the price
+ *     and a long region name would wrap the price row.
  */
 
 import type { ComponentPropsWithoutRef } from "react";
@@ -26,10 +29,17 @@ import { cn } from "@/lib/utils";
 export type GITagStampProps = ComponentPropsWithoutRef<"span"> & {
   region?: string;
   size?: "sm" | "md";
+  compact?: boolean;
 };
 
-export function GITagStamp({ region, size = "md", className, ...rest }: GITagStampProps) {
-  const label = region ? `${region} · GI` : "GI Certified";
+export function GITagStamp({
+  region,
+  size = "md",
+  compact = false,
+  className,
+  ...rest
+}: GITagStampProps) {
+  const label = compact ? "GI" : region ? `${region} · GI` : "GI Certified";
   return (
     <span
       // brass-guard:allow — this is the ONLY sanctioned use of brass tokens
@@ -44,6 +54,7 @@ export function GITagStamp({ region, size = "md", className, ...rest }: GITagSta
       // Accessible: announce as a certification, not just decorative text
       role="img"
       aria-label={`Geographical Indication certified${region ? `: ${region}` : ""}`}
+      title={compact && region ? `${region} · GI certified` : undefined}
       {...rest}
     >
       <span aria-hidden className="text-[0.7em] leading-none">
