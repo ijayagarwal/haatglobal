@@ -15,6 +15,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { env } from "@/lib/env";
+import { installDateSerializers } from "./date-serializers";
 import * as schema from "./schema";
 
 const globalForDb = globalThis as unknown as {
@@ -33,5 +34,10 @@ if (env.NODE_ENV !== "production") {
 }
 
 export const db = drizzle(client, { schema, casing: "snake_case" });
+
+// After drizzle(): it swaps postgres.js's timestamp serializers for
+// pass-throughs, which crashes any raw sql`` holding a JS Date
+// (lib/db/date-serializers.ts). Restore Date → ISO for those.
+installDateSerializers(client);
 
 export type Database = typeof db;

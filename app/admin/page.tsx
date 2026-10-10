@@ -1,112 +1,33 @@
-import { and, desc, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
+import { loadAdminDashboard } from "@/lib/admin/dashboard";
 import { loadAdminQueueCounts } from "@/lib/admin/nav-counts";
 import { requireAdmin } from "@/lib/auth/session";
-import { db } from "@/lib/db/client";
-import { escrowHolds, orders, products, sellers, users } from "@/lib/db/schema";
-import { HardcodedFxProvider } from "@/lib/fx/rates";
-import type { Currency } from "@/lib/fx/types";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
-import { foreignMinorToInrMinor } from "@/lib/payouts/batch-pure";
 
 export const metadata = { title: "Admin · Dashboard" };
 
-const PAID = ["paid", "processing", "shipped", "delivered"] as const;
 const inr = (paise: number) => formatCurrency(paise, "INR", { fromMinor: true });
 
 /**
  * /admin — what needs doing, how the marketplace is trading, and the way to
  * every queue. Money is shown in INR (buyer-currency totals converted at the
- * reference FX sheet, so they're close, not to the paisa).
+ * reference FX sheet, so they're close, not to the paisa). The numbers come
+ * from lib/admin/dashboard.ts; this page only lays them out.
  */
 export default async function AdminDashboardPage() {
   const admin = await requireAdmin("/admin");
-  const now = Date.now();
-  const since = (days: number) => new Date(now - days * 86_400_000);
-  const fx = await new HardcodedFxProvider().getRates();
-  const toInr = (minor: number, currency: string) => {
-    try {
-      return foreignMinorToInrMinor(minor, currency as Currency, fx);
-    } catch {
-      return 0;
-    }
+  const [counts, d] = await Promise.all([loadAdminQueueCounts(), loadAdminDashboard()]);
+  const gmv = d.gmvInrMinor;
+  const ordersN = d.orders;
+  const discounts30 = d.discounts30InrMinor;
+  const m = {
+    goodsList: d.margin.goodsListInrMinor,
+    goodsSeller: d.margin.goodsSellerInrMinor,
+    commissions: d.margin.commissionsInrMinor,
   };
-
-  const [counts, orderAgg, signups, liveProducts, liveSellers, margin, recent] = await Promise.all([
-    loadAdminQueueCounts(),
-    db
-      .select({
-        currency: orders.currency,
-        d1: sql<number>`COALESCE(SUM(${orders.totalMinor}) FILTER (WHERE ${orders.placedAt} >= ${since(1)}), 0)::bigint`,
-        d7: sql<number>`COALESCE(SUM(${orders.totalMinor}) FILTER (WHERE ${orders.placedAt} >= ${since(7)}), 0)::bigint`,
-        d30: sql<number>`COALESCE(SUM(${orders.totalMinor}), 0)::bigint`,
-        n1: sql<number>`COUNT(*) FILTER (WHERE ${orders.placedAt} >= ${since(1)})::int`,
-        n7: sql<number>`COUNT(*) FILTER (WHERE ${orders.placedAt} >= ${since(7)})::int`,
-        n30: sql<number>`COUNT(*)::int`,
-        disc30: sql<number>`COALESCE(SUM(${orders.discountMinor}), 0)::bigint`,
-      })
-      .from(orders)
-      .where(and(gte(orders.placedAt, since(30)), inArray(orders.status, [...PAID])))
-      .groupBy(orders.currency),
-    db
-      .select({
-        d7: sql<number>`COUNT(*) FILTER (WHERE ${users.createdAt} >= ${since(7)})::int`,
-        d30: sql<number>`COUNT(*)::int`,
-      })
-      .from(users)
-      .where(gte(users.createdAt, since(30))),
-    db
-      .select({ n: sql<number>`COUNT(*)::int` })
-      .from(products)
-      .where(sql`${products.status} = 'published'`),
-    db
-      .select({ n: sql<number>`COUNT(*)::int` })
-      .from(sellers)
-      .where(and(isNotNull(sellers.adminApprovedAt), sql`${sellers.suspendedAt} IS NULL`)),
-    db
-      .select({
-        goodsList: sql<number>`COALESCE(SUM(${escrowHolds.goodsListInrMinor}), 0)::bigint`,
-        goodsSeller: sql<number>`COALESCE(SUM(${escrowHolds.goodsSellerInrMinor}), 0)::bigint`,
-        commissions: sql<number>`COALESCE((SELECT SUM(e.amount_inr_minor) FROM ambassador_earnings e WHERE e.kind = 'commission' AND e.status <> 'reversed' AND e.created_at >= ${since(30)}), 0)::bigint`,
-      })
-      .from(escrowHolds)
-      .where(
-        and(
-          gte(escrowHolds.heldAt, since(30)),
-          sql`${escrowHolds.pricingModel} = 'seller_price'`,
-          sql`${escrowHolds.status} <> 'refunded'`,
-        ),
-      )
-      .catch(() => [{ goodsList: 0, goodsSeller: 0, commissions: 0 }]),
-    db
-      .select({
-        orderNumber: orders.orderNumber,
-        status: orders.status,
-        totalMinor: orders.totalMinor,
-        currency: orders.currency,
-        placedAt: orders.placedAt,
-        country: sql<string>`${orders.shipTo}->>'country'`,
-      })
-      .from(orders)
-      .orderBy(desc(orders.placedAt))
-      .limit(8),
-  ]);
-
-  const sum = (pick: (r: (typeof orderAgg)[number]) => number, money = true) =>
-    orderAgg.reduce(
-      (s, r) => s + (money ? toInr(Number(pick(r)), r.currency) : Number(pick(r))),
-      0,
-    );
-  const gmv = { d1: sum((r) => r.d1), d7: sum((r) => r.d7), d30: sum((r) => r.d30) };
-  const ordersN = {
-    d1: sum((r) => r.n1, false),
-    d7: sum((r) => r.n7, false),
-    d30: sum((r) => r.n30, false),
-  };
-  const discounts30 = sum((r) => r.disc30);
-  const m = margin[0] ?? { goodsList: 0, goodsSeller: 0, commissions: 0 };
-  const grossMargin = Number(m.goodsList) - Number(m.goodsSeller);
+  const recent = d.recent;
+  const grossMargin = m.goodsList - m.goodsSeller;
 
   const queues: Array<{ label: string; n: number | null; href: string; hint: string }> = [
     {
@@ -238,15 +159,13 @@ export default async function AdminDashboardPage() {
           </Card>
           <Card>
             <p className="text-label text-stone uppercase tracking-[1.2px]">New accounts</p>
-            <p className="font-serif text-h2 tabular-nums">{signups[0]?.d30 ?? 0}</p>
-            <p className="text-caption text-stone">30 days · {signups[0]?.d7 ?? 0} in 7</p>
+            <p className="font-serif text-h2 tabular-nums">{d.signups.d30}</p>
+            <p className="text-caption text-stone">30 days · {d.signups.d7} in 7</p>
           </Card>
           <Card>
             <p className="text-label text-stone uppercase tracking-[1.2px]">Live catalogue</p>
-            <p className="font-serif text-h2 tabular-nums">{liveProducts[0]?.n ?? 0}</p>
-            <p className="text-caption text-stone">
-              pieces from {liveSellers[0]?.n ?? 0} approved sellers
-            </p>
+            <p className="font-serif text-h2 tabular-nums">{d.liveProducts}</p>
+            <p className="text-caption text-stone">pieces from {d.liveSellers} approved sellers</p>
           </Card>
         </div>
       </section>
@@ -261,13 +180,13 @@ export default async function AdminDashboardPage() {
         </p>
         <Card>
           <dl className="text-body-sm grid gap-3 sm:grid-cols-5">
-            <Metric label="Goods sold (list)" value={inr(Number(m.goodsList))} />
-            <Metric label="Paid to sellers" value={inr(Number(m.goodsSeller))} />
-            <Metric label="Ambassador commissions" value={`− ${inr(Number(m.commissions))}`} />
+            <Metric label="Goods sold (list)" value={inr(m.goodsList)} />
+            <Metric label="Paid to sellers" value={inr(m.goodsSeller)} />
+            <Metric label="Ambassador commissions" value={`− ${inr(m.commissions)}`} />
             <Metric label="Discounts given" value={`− ${inr(discounts30)}`} />
             <Metric
               label="haat keeps"
-              value={inr(grossMargin - Number(m.commissions) - discounts30)}
+              value={inr(grossMargin - m.commissions - discounts30)}
               strong
             />
           </dl>
@@ -294,7 +213,7 @@ export default async function AdminDashboardPage() {
                   >
                     <span className="font-mono">{o.orderNumber}</span>
                     <span className="text-stone">
-                      {o.status} · {o.country ?? "—"} · {formatDate(o.placedAt)}
+                      {o.status} · {o.country ?? "—"} · {o.placedAt ? formatDate(o.placedAt) : "—"}
                     </span>
                     <span className="font-mono tabular-nums">
                       {formatCurrency(o.totalMinor, o.currency, { fromMinor: true })}
