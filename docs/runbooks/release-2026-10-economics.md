@@ -1,6 +1,6 @@
-# Release runbook — economics, ambassadors, payouts, filters (Oct 2026)
+# Release runbook — economics, ambassadors, payouts, filters, haat Ads, Navratri (Oct 2026)
 
-Branch `feat/economics-ambassadors-payouts`. Migrations **0060 → 0063** must be
+Branch `feat/economics-ambassadors-payouts`. Migrations **0060 → 0064** must be
 applied to the production database **before** the new code is deployed —
 the new code reads columns those migrations add.
 
@@ -11,7 +11,9 @@ the new code reads columns those migrations add.
 | Buyers | Every listing's price becomes **seller price + 25%** (see the warning below). New filters: how you're buying (single / bulk quotes / wholesale only, minimum order), ready to ship vs made to order, made in (state), price in their own currency. Order pages need sign-in or the link from the order email. |
 | Sellers | They receive exactly the price they set — no commission deducted. Weights and sizes take decimals and units (ct, mg, mm…). Payouts run automatically every day. |
 | Ambassadors | New programme at `/ambassadors`: 15% of the seller's price per sale through their link, or resale pages at their own price. |
-| Admins | Restructured admin with settings (margin, ambassador terms, payouts, shipping rate card), payouts queue, ambassadors, system health. |
+| Admins | Restructured admin with settings (margin, ambassador terms, payouts, shipping rate card, haat Ads terms), payouts queue, ambassadors, seller-ads queue, system health. |
+| Sellers (ads) | **haat Ads** at `/seller/ads`: ask haat's ads team to run campaigns for their pieces; approve the plan, pay the budget, follow results. |
+| Everyone (festive) | **Navratri edit** until 19 Oct 23:59 IST: a ribbon above the nav, a festive homepage hero and row, and `/navratri`. It switches itself off — no clean-up needed. |
 
 > **Read before deploying — buyer prices rise 25% on existing listings.**
 > Migration 0060 treats each listing's current price as the **seller's price**
@@ -46,8 +48,9 @@ Applies, in order:
 | 0061_payout_notifications | notification kinds for payouts |
 | 0062_ambassadors_resale_refunds | ambassadors, links, clicks, earnings, payouts (+RLS); `refunded_minor` on escrow holds |
 | 0063_product_measurements | decimal dimensions, `weight_value` / `weight_unit` / `dimension_unit` (+ unit checks), backfill as grams + cm |
+| 0064_seller_ads | `ad_campaigns` (+RLS), its status/goal enums, notification kind `ad_campaign_update` |
 
-All four were run end-to-end on Postgres (PGlite) with fixtures before release.
+All five were run end-to-end on Postgres (PGlite) with fixtures before release.
 
 Check afterwards (SQL editor):
 
@@ -90,6 +93,12 @@ the Hobby plan.
 - [ ] Trigger the daily job once:
       `curl -H "Authorization: Bearer $CRON_SECRET" https://haatglobal.com/api/v1/cron/daily`
       → 200 with a JSON summary.
+- [ ] `/seller/ads` (as a seller): request a small campaign; it appears in
+      `/admin/ads` under "Needs action"; send a plan; the seller sees it and
+      can approve.
+- [ ] Before 20 Oct 00:00 IST: the Navratri ribbon, homepage hero and
+      `/navratri` show. (After that they disappear on their own and
+      `/navratri` redirects home.)
 - [ ] Apply as an ambassador with a second account, approve in
       `/admin/ambassadors`, share a link, buy through it from a third account:
       a pending earning appears.

@@ -72,6 +72,24 @@ USD 0.0106 (₹94.36) · GBP 0.00802 (₹124.62) · EUR 0.00931 (₹107.39) ·
 AED 0.03893 (₹25.69) · CAD 0.01505 (₹66.46) · AUD 0.01534 (₹65.19) ·
 SGD 0.01371 (₹72.93) — `lib/fx/rates.ts`
 
+### haat Ads (our team runs sellers' ads)
+
+Sellers request a campaign at `/seller/ads`; haat's ads team plans it, the
+seller approves the plan, pays the budget, and the team runs it (Instagram &
+Facebook, Google, Pinterest, YouTube, creators, haat's own newsletter and
+homepage) and reports spend, views, clicks, orders and sales. Admin queue:
+`/admin/ads`.
+
+| Lever | Current value | Set in |
+|---|---|---|
+| **Team fee** | **10%** of the ad spend | `/admin/settings#ads` → `ads.managementFeeBps` (1000) |
+| **haat co-investment** | **0%** — switch on (e.g. 20%) to add haat's own money on top of the seller's budget, the "we grow together" offer | `ads.coInvestBps` |
+| **Minimum budget** | ₹5,000 a month | `ads.minMonthlyBudgetInrMinor` |
+| **Payment** | Seller pays by UPI / bank transfer after approving the plan; an admin records the UTR. Ads go live when it arrives (admins can launch earlier) | `/admin/ads/[id]` |
+| **Cancelling** | Free any time before launch while unpaid; after that the team settles unspent budget (returned or rolled into the next campaign) | seller FAQ |
+
+Each campaign locks the fee and co-investment in force when it was requested.
+
 ### Shipping rate card (what checkout charges)
 
 Price per parcel = **first 500 g** + **each extra 500 g or part of it**. Edit at
@@ -121,6 +139,9 @@ Singapore 9% · Germany 19% · France 20% · **India 0** + HS-code import duties
 - **Margin level (25%)** — right for every category? Fine jewellery and gems
   may bear less; small textiles more. Per-category margins are a natural next
   step (the repricer already recomputes list prices from seller prices). _Open._
+- **haat Ads terms** — is 10% the right team fee? Would a haat co-investment
+  (say 20% on top for Founding Hundred sellers) win more sellers than it
+  costs, given haat also earns its margin on every extra sale? _Open._
 - **Shipping rate card** — the launch card is calibrated, not carrier-quoted.
   Compare against real Xindus/DHL invoices after the first 50 parcels per
   corridor and adjust at `/admin/settings/shipping`. _Open._
@@ -141,6 +162,14 @@ Singapore 9% · Germany 19% · France 20% · **India 0** + HS-code import duties
 
 > Newest first. One line per decision: date · what · why.
 
+- **2026-10-10 — Launch haat Ads.** Many sellers want ads but have no ad
+  account, no card the platforms accept and no time to learn them; haat's ads
+  team runs campaigns for them. Seller funds the budget, 10% team fee, terms
+  locked per campaign. _Decided._
+- **2026-10-10 — Navratri edit.** The storefront goes festive (ribbon,
+  homepage hero, `/navratri` with the nine nights and festive shelves) and
+  switches itself off when the ninth night ends — 20 Oct 2026, 00:00 IST.
+  Built in code; no admin images needed. _Decided._
 - **2026-10-10 — Seller price + 25% marketplace margin replaces the 8%
   commission.** Sellers set their price and receive it in full; buyers see it
   plus 25% (rounded up to the rupee). Orders placed before the switch settle at
