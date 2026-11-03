@@ -125,6 +125,28 @@ const serverSchema = z
       .default("mock"),
     EMBEDDING_PROVIDER: providerEnum.default("mock"),
 
+    // Object storage (ADR-014). "supabase" keeps files in Supabase Storage;
+    // "s3" moves them to Amazon S3 with public media behind CloudFront. The
+    // S3 values below are optional until STORAGE_PROVIDER=s3, when the
+    // `.superRefine` makes all but the keys required.
+    //   S3_PUBLIC_BUCKET  → products, site-media, story, refund-evidence
+    //   S3_PRIVATE_BUCKET → kyc, docs (read through presigned URLs only)
+    //   MEDIA_PUBLIC_BASE_URL → the CloudFront origin for public media, e.g.
+    //     https://media.haatglobal.com (no trailing slash)
+    //   S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY → an IAM user scoped to the
+    //     two buckets. Unset → the SDK's default chain (an AWS profile
+    //     locally). Not AWS_*: Vercel reserves those names.
+    STORAGE_PROVIDER: z.enum(["supabase", "s3"]).default("supabase"),
+    S3_REGION: z.string().optional(),
+    S3_PUBLIC_BUCKET: z.string().optional(),
+    S3_PRIVATE_BUCKET: z.string().optional(),
+    MEDIA_PUBLIC_BASE_URL: z
+      .string()
+      .url("MEDIA_PUBLIC_BASE_URL must be a valid URL when set")
+      .optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+
     // Razorpay International (P4.C001). All three are optional in dev with
     // PAYMENT_PROVIDER=mock — the `.superRefine` below promotes them to
     // required when PAYMENT_PROVIDER=razorpay so a misconfig fails loudly
@@ -304,6 +326,12 @@ const serverSchema = z
     // provider — sellers settle in INR via RazorpayX even when buyers
     // pay through Stripe). When PAYOUT_PROVIDER=razorpayx, the four
     // credentials below must all exist.
+    if (data.STORAGE_PROVIDER === "s3") {
+      requireKeys(
+        ["S3_REGION", "S3_PUBLIC_BUCKET", "S3_PRIVATE_BUCKET", "MEDIA_PUBLIC_BASE_URL"],
+        "STORAGE_PROVIDER=s3",
+      );
+    }
     if (data.JOBS_ENABLED && !data.REDIS_URL) {
       ctx.addIssue({
         code: "custom",

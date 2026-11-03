@@ -11,24 +11,16 @@ import "server-only";
  * winning quote can mint a signed URL on demand.
  */
 
-import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
+import { objectStore } from "@/lib/integrations/storage";
 
 const BUCKET = "docs";
 const SIGNED_URL_TTL_SECONDS = 5 * 60;
-let bucketReady = false;
 
 async function ensureDocsBucket(): Promise<void> {
-  if (bucketReady) return;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.createBucket(BUCKET, {
-    public: false,
-    fileSizeLimit: 4 * 1024 * 1024,
-    allowedMimeTypes: ["application/pdf"],
+  await objectStore().ensureBucket(BUCKET, {
+    maxBytes: 4 * 1024 * 1024,
+    allowedMime: ["application/pdf"],
   });
-  if (error && !/already exists/i.test(error.message)) {
-    throw new Error(`Could not provision docs bucket: ${error.message}`);
-  }
-  bucketReady = true;
 }
 
 export async function uploadContractPdf(
@@ -38,13 +30,13 @@ export async function uploadContractPdf(
 ): Promise<string> {
   await ensureDocsBucket();
   const objectKey = `contracts/${rfqId}/${contractId}.pdf`;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.from(BUCKET).upload(objectKey, bytes, {
-    contentType: "application/pdf",
-    upsert: true,
-  });
-  if (error) {
-    throw new Error(`Could not upload contract PDF: ${error.message}`);
+  try {
+    await objectStore().put(BUCKET, objectKey, bytes, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+  } catch (e) {
+    throw new Error(`Could not upload contract PDF: ${e instanceof Error ? e.message : "unknown"}`);
   }
   return `${BUCKET}/${objectKey}`;
 }
@@ -53,10 +45,5 @@ export async function signContractUrl(canonicalPath: string): Promise<string | n
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseStorageClient();
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(objectKey, SIGNED_URL_TTL_SECONDS);
-  if (error || !data) return null;
-  return data.signedUrl;
+  return objectStore().createDownloadUrl(BUCKET, objectKey, SIGNED_URL_TTL_SECONDS);
 }

@@ -1,8 +1,8 @@
 import "server-only";
 
 /**
- * Supabase Storage upload + signed URL minting for the three customs
- * docs. Plan P4.C053.
+ * Private-bucket upload + signed URL minting for the three customs
+ * docs (Supabase or S3, per STORAGE_PROVIDER). Plan P4.C053.
  *
  * Bucket: `docs` (private). Path layout:
  *   `orders/{orderNumber}/{filename}`
@@ -16,27 +16,32 @@ import "server-only";
  * docs — the second write replaces the first byte-for-byte.
  */
 
-import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
+import { objectStore } from "@/lib/integrations/storage";
 import type { GeneratedDoc } from "./types";
 
 const BUCKET = "docs";
 const SIGNED_URL_TTL_SECONDS = 5 * 60; // 5 minutes
-let bucketReady = false;
 
 async function ensureDocsBucket(): Promise<void> {
-  if (bucketReady) return;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.createBucket(BUCKET, {
-    public: false,
+  await objectStore().ensureBucket(BUCKET, {
     // 4 MB ceiling per doc — A4 PDFs are usually <100 KB, this is
     // headroom in case a future addendum embeds product photos.
-    fileSizeLimit: 4 * 1024 * 1024,
-    allowedMimeTypes: ["application/pdf"],
+    maxBytes: 4 * 1024 * 1024,
+    allowedMime: ["application/pdf"],
   });
-  if (error && !/already exists/i.test(error.message)) {
-    throw new Error(`Could not provision docs bucket: ${error.message}`);
+}
+
+async function putPdf(objectKey: string, doc: GeneratedDoc): Promise<void> {
+  try {
+    await objectStore().put(BUCKET, objectKey, doc.bytes, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+  } catch (e) {
+    throw new Error(
+      `Could not upload ${doc.filename}: ${e instanceof Error ? e.message : "unknown"}`,
+    );
   }
-  bucketReady = true;
 }
 
 export type UploadedDoc = {
@@ -47,14 +52,7 @@ export type UploadedDoc = {
 export async function uploadOrderDoc(orderNumber: string, doc: GeneratedDoc): Promise<UploadedDoc> {
   await ensureDocsBucket();
   const objectKey = `orders/${orderNumber}/${doc.filename}`;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.from(BUCKET).upload(objectKey, doc.bytes, {
-    contentType: "application/pdf",
-    upsert: true,
-  });
-  if (error) {
-    throw new Error(`Could not upload ${doc.filename}: ${error.message}`);
-  }
+  await putPdf(objectKey, doc);
   return {
     filename: doc.filename,
     path: `${BUCKET}/${objectKey}`,
@@ -70,12 +68,7 @@ export async function signOrderDocUrl(canonicalPath: string): Promise<string | n
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseStorageClient();
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(objectKey, SIGNED_URL_TTL_SECONDS);
-  if (error || !data) return null;
-  return data.signedUrl;
+  return objectStore().createDownloadUrl(BUCKET, objectKey, SIGNED_URL_TTL_SECONDS);
 }
 
 export const DOCS_BUCKET = BUCKET;
@@ -89,14 +82,7 @@ export const DOCS_SIGNED_URL_TTL_SECONDS = SIGNED_URL_TTL_SECONDS;
 export async function uploadSellerDoc(sellerId: string, doc: GeneratedDoc): Promise<UploadedDoc> {
   await ensureDocsBucket();
   const objectKey = `sellers/${sellerId}/${doc.filename}`;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.from(BUCKET).upload(objectKey, doc.bytes, {
-    contentType: "application/pdf",
-    upsert: true,
-  });
-  if (error) {
-    throw new Error(`Could not upload ${doc.filename}: ${error.message}`);
-  }
+  await putPdf(objectKey, doc);
   return {
     filename: doc.filename,
     path: `${BUCKET}/${objectKey}`,

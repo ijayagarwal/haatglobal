@@ -16,8 +16,7 @@ import "server-only";
  *     into the document — which neuters that vector.
  */
 
-import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
-import { env } from "@/lib/env";
+import { objectStore } from "@/lib/integrations/storage";
 
 const BUCKET = "site-media";
 
@@ -33,20 +32,11 @@ export const SITE_IMAGE_MIME = new Set([
 ]);
 export const SITE_VIDEO_MIME = new Set(["video/mp4", "video/webm"]);
 
-let bucketReady = false;
-
 async function ensureBucket(): Promise<void> {
-  if (bucketReady) return;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.createBucket(BUCKET, {
-    public: true,
-    fileSizeLimit: SITE_MEDIA_MAX_BYTES,
-    allowedMimeTypes: [...SITE_IMAGE_MIME, ...SITE_VIDEO_MIME],
+  await objectStore().ensureBucket(BUCKET, {
+    maxBytes: SITE_MEDIA_MAX_BYTES,
+    allowedMime: [...SITE_IMAGE_MIME, ...SITE_VIDEO_MIME],
   });
-  if (error && !/already exists/i.test(error.message)) {
-    throw new Error(`Could not provision site-media bucket: ${error.message}`);
-  }
-  bucketReady = true;
 }
 
 export type SiteMediaTicket = {
@@ -61,14 +51,14 @@ export type SiteMediaTicket = {
 /**
  * Mint a signed direct-upload URL for one admin asset.
  *
- * The bytes go browser → Supabase, never through a Server Action. That isn't
+ * The bytes go browser → storage, never through a Server Action. That isn't
  * a nicety: Vercel caps a serverless request body around 4.5 MB whatever
  * `serverActions.bodySizeLimit` says, so routing a hero clip through an
  * action would fail in production even though it works locally. Same
  * three-step shape the seller photo pipeline uses.
  *
  * `folder` groups assets ("hero", "recognition") so the bucket stays legible
- * in the Supabase dashboard.
+ * when browsed.
  */
 export async function createSiteMediaUploadTicket(input: {
   folder: string;
@@ -96,16 +86,21 @@ export async function createSiteMediaUploadTicket(input: {
   const safeFolder = input.folder.replace(/[^a-z0-9-]/gi, "").slice(0, 32) || "misc";
   const objectKey = `${safeFolder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
 
-  const supabase = createSupabaseStorageClient();
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectKey);
-  if (error || !data) {
-    throw new Error(`Could not mint upload URL: ${error?.message ?? "unknown"}`);
+  const store = objectStore();
+  let upload: { signedUrl: string; token: string };
+  try {
+    upload = await store.createUploadUrl(BUCKET, objectKey, {
+      contentType: input.mediaType,
+      bytes: input.bytes,
+    });
+  } catch (e) {
+    throw new Error(`Could not mint upload URL: ${e instanceof Error ? e.message : "unknown"}`);
   }
 
   return {
-    signedUrl: data.signedUrl,
-    token: data.token,
-    publicUrl: `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectKey}`,
+    signedUrl: upload.signedUrl,
+    token: upload.token,
+    publicUrl: store.publicUrl(BUCKET, objectKey),
     kind: isVideo ? "video" : "image",
   };
 }
