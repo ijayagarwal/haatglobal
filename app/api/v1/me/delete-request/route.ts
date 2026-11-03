@@ -35,7 +35,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { auditLogs, orders, sellers, users } from "@/lib/db/schema";
+import { auditLogs, authSessions, orders, sellers, users } from "@/lib/db/schema";
+import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 import { track } from "@/lib/observability/analytics";
 import { captureException } from "@/lib/observability/capture";
@@ -131,6 +132,12 @@ export async function POST(request: Request) {
   const now = new Date();
   try {
     await db.update(users).set({ deletedAt: now }).where(eq(users.id, profile.id));
+    // "Your account is signed out" — make it true under Better Auth by
+    // ending every session. Supabase mode skips it: there the auth tables
+    // live only on the AWS database (migration 0065).
+    if (env.AUTH_PROVIDER === "haat") {
+      await db.delete(authSessions).where(eq(authSessions.userId, profile.id));
+    }
     await db.insert(auditLogs).values({
       actorId: profile.id,
       action: "user.self_delete",
