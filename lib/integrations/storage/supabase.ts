@@ -11,7 +11,7 @@ import "server-only";
  */
 
 import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
-import { env } from "@/lib/env";
+import { publicObjectUrl } from "./public-url";
 import {
   type Bucket,
   type BucketPolicy,
@@ -88,7 +88,7 @@ export function createSupabaseObjectStore(): ObjectStore {
     },
 
     publicUrl(bucket: PublicBucket, key: string): string {
-      return `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${bucket}/${key}`;
+      return publicObjectUrl(bucket, key);
     },
   };
 }

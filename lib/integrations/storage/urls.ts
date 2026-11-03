@@ -12,6 +12,11 @@
 
 const PUBLIC_OBJECT_PATH = "/storage/v1/object/public/";
 
+/** Public URL of an S3 object served through the media origin (CloudFront). */
+export function s3PublicUrl(publicBaseUrl: string, bucket: string, key: string): string {
+  return `${publicBaseUrl.replace(/\/+$/, "")}/${bucket}/${key}`;
+}
+
 /** The URL prefix every public object under `origin` starts with. */
 export function supabasePublicPrefix(origin: string): string {
   return `${origin.replace(/\/+$/, "")}${PUBLIC_OBJECT_PATH}`;

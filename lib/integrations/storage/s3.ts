@@ -35,6 +35,7 @@ import {
   type StoredObject,
   type UploadTarget,
 } from "./types";
+import { s3PublicUrl } from "./urls";
 
 export type S3StoreConfig = {
   region: string;
@@ -73,9 +74,8 @@ export function s3Location(
   };
 }
 
-export function s3PublicUrl(publicBaseUrl: string, bucket: PublicBucket, key: string): string {
-  return `${publicBaseUrl.replace(/\/+$/, "")}/${bucket}/${key}`;
-}
+// Pure, so edge code can build media URLs without this SDK (public-url.ts).
+export { s3PublicUrl };
 
 export function createS3ObjectStore(
   config: S3StoreConfig,

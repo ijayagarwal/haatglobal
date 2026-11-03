@@ -22,6 +22,10 @@ import "server-only";
  */
 
 import { objectStore } from "@/lib/integrations/storage";
+import { productPhotoPublicUrl } from "./product-photo-url";
+
+// Kept importable from here; edge code imports ./product-photo-url directly.
+export { productPhotoPublicUrl };
 
 const BUCKET = "products";
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB per file (Spec §15.2)
@@ -97,14 +101,6 @@ export async function deleteProductPhoto(canonicalPath: string): Promise<void> {
   } catch (e) {
     throw new Error(`Delete failed: ${e instanceof Error ? e.message : "unknown"}`);
   }
-}
-
-/** Public URL for an `products/...` canonical path. */
-export function productPhotoPublicUrl(canonicalPath: string): string {
-  const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
-    ? canonicalPath.slice(BUCKET.length + 1)
-    : canonicalPath;
-  return objectStore().publicUrl(BUCKET, objectKey);
 }
 
 function pickExtension(fileName: string, mediaType: string): string {
