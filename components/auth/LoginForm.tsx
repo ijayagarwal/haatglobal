@@ -18,7 +18,16 @@ import type { AuthActionState } from "@/lib/auth/schemas";
 
 const initial: AuthActionState = { ok: false };
 
-export function LoginForm({ next = "/", email }: { next?: string; email?: string }) {
+export function LoginForm({
+  next = "/",
+  email,
+  notice,
+}: {
+  next?: string;
+  email?: string;
+  /** A sign-in that failed before reaching this page (Google, email link). */
+  notice?: string;
+}) {
   const [mode, setMode] = useState<"password" | "magic">("password");
   const [pwState, pwAction, pwPending] = useActionState(loginWithPassword, initial);
   const [mlState, mlAction, mlPending] = useActionState(loginWithMagicLink, initial);
@@ -27,6 +36,12 @@ export function LoginForm({ next = "/", email }: { next?: string; email?: string
     <div>
       <h1 className="font-serif text-h1 mb-2">Welcome back</h1>
       <p className="text-body text-stone mb-8">Sign in to continue to haat.</p>
+
+      {notice && (
+        <p role="alert" className="text-caption text-brick mb-6">
+          {notice}
+        </p>
+      )}
 
       <GoogleButton next={next} />
 

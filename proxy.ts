@@ -2,6 +2,9 @@
  * Root proxy — Next 16's file convention for what used to be `middleware.ts`.
  * Runs on every matched request, edge runtime.
  *
+ *  M. Maintenance window (MAINTENANCE_MODE, lib/maintenance) — checked before
+ *     anything else; when on, every matched request gets a 503 unless it is
+ *     exempt or carries the operator's bypass cookie. Off → skipped entirely.
  *  1. Refresh the Supabase auth session (token rotation) — keeps a logged-in
  *     buyer/seller signed in without forcing a re-login when the access token
  *     expires.
@@ -26,6 +29,9 @@ import {
 } from "@/lib/ambassadors/rules";
 import { updateSession } from "@/lib/auth/supabase-middleware";
 import { isLiveCategory } from "@/lib/categories/live";
+import { env } from "@/lib/env";
+import { maintenanceResponse } from "@/lib/maintenance/response";
+import { decideMaintenance, MAINTENANCE_BYPASS_COOKIE } from "@/lib/maintenance/rules";
 import {
   REFERRAL_COOKIE,
   REFERRAL_COOKIE_MAX_AGE_SECONDS,
@@ -46,6 +52,25 @@ function detectCountryFromHeaders(req: NextRequest): string | null {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  // M) Maintenance window (ADR-014 cutover). FIRST, so no page, Server Action,
+  //    webhook or cron reaches the database while it is being copied. The
+  //    matcher below covers all of them (only GET-only metadata/static routes
+  //    and the production-404 /api/dev are excluded).
+  if (env.MAINTENANCE_MODE) {
+    const decision = await decideMaintenance({
+      enabled: true,
+      bypassToken: env.MAINTENANCE_BYPASS_TOKEN,
+      method: request.method,
+      url: new URL(request.url),
+      bypassCookie: request.cookies.get(MAINTENANCE_BYPASS_COOKIE)?.value,
+    });
+    const held = maintenanceResponse(decision, {
+      secureCookie: env.NODE_ENV === "production",
+      contactEmail: env.EMAIL_REPLY_TO,
+    });
+    if (held) return held;
+  }
+
   // 0) Not-yet-live category pages aren't browsable — bounce to /c (the demand
   //    vote section). This has to live at the edge: a server-component
   //    redirect() on `/c/[slug]` renders a 200 shell on this deployment instead
@@ -60,7 +85,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   // 1) Session refresh — writes refreshed Supabase cookies onto the response.
-  const response = await updateSession(request);
+  //    AUTH_PROVIDER=haat (ADR-014): Better Auth needs no edge refresh (its
+  //    session rolls forward inside Server Actions / Route Handlers), and
+  //    there may be no Supabase project to talk to — pass straight through.
+  const response =
+    env.AUTH_PROVIDER === "haat" ? NextResponse.next({ request }) : await updateSession(request);
 
   // 2) Persist country once (skip if cookie already present).
   if (!request.cookies.get(COUNTRY_COOKIE)) {

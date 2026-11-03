@@ -14,6 +14,9 @@
 
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { authUserFromSupabase } from "@/lib/auth/auth-user";
+import { haatSignUp } from "@/lib/auth/haat";
+import { guardAuthRateLimit } from "@/lib/auth/rate-guard";
 import type { AuthActionState } from "@/lib/auth/schemas";
 import { ensureProfile, requireUser } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/auth/supabase-server";
@@ -54,6 +57,13 @@ export async function registerSeller(
   _prev: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
+  // Supabase Auth throttles sign-ups server-side; Better Auth's server API
+  // does not, so in haat mode the seller form gets the buyer form's guard.
+  if (env.AUTH_PROVIDER === "haat") {
+    const limited = await guardAuthRateLimit("auth:seller_signup");
+    if (limited) return limited;
+  }
+
   const parsed = sellerAccountSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -91,6 +101,34 @@ export async function registerSeller(
     };
   }
 
+  if (env.AUTH_PROVIDER === "haat") {
+    // intent "seller" is stamped on the auth user, so a confirmation that
+    // lands on the bare homepage still resumes onboarding (lib/auth/completion).
+    const result = await haatSignUp({
+      email,
+      password,
+      intent: "seller",
+      next: "/seller/signup/business",
+    });
+    if (result.kind === "exists") {
+      return {
+        ok: false,
+        alreadyRegistered: true,
+        message: "An account with this email already exists — sign in, then start your shop.",
+      };
+    }
+    if (result.kind === "error") return { ok: false, message: result.message };
+
+    await ensureProfile(result.user, { type: "seller", phone });
+    await ensureSellerSetup(result.user.id);
+    await sendWelcomeSellerEmail(email);
+    // No session until the email is confirmed.
+    return {
+      ok: true,
+      message: "Check your email to confirm, then continue setting up your shop.",
+    };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -105,7 +143,7 @@ export async function registerSeller(
   if (error) return { ok: false, message: error.message };
   if (!data.user) return { ok: false, message: "Could not create your account. Try again." };
 
-  await ensureProfile(data.user, { type: "seller", phone });
+  await ensureProfile(authUserFromSupabase(data.user), { type: "seller", phone });
   await ensureSellerSetup(data.user.id);
   await sendWelcomeSellerEmail(email);
 

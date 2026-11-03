@@ -63,6 +63,8 @@
     "@stripe/stripe-js": "^9.7.0",
     "@supabase/ssr": "0.10.3",
     "@supabase/supabase-js": "2.106.2",
+    "bcryptjs": "3.0.3",
+    "better-auth": "1.7.15",
     "bullmq": "^5.77.6",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

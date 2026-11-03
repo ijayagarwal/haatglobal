@@ -10,7 +10,9 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { authUserFromSupabase } from "@/lib/auth/auth-user";
 import { ensureProfile } from "@/lib/auth/session";
+import { supabasePublicConfig } from "@/lib/auth/supabase-config";
 import { sendWelcomeBuyerEmail, sendWelcomeSellerEmail } from "@/lib/email/senders";
 import { env } from "@/lib/env";
 import { safeInternalPath } from "@/lib/security/safe-path";
@@ -21,6 +23,16 @@ function safeNext(raw: string | null): string {
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
+
+  // AUTH_PROVIDER=haat (ADR-014): Supabase codes are worthless now — e.g. a
+  // confirmation email sent before the switch. Send them to sign in instead
+  // of a Supabase exchange that can only fail. Better Auth flows return
+  // through /auth/complete.
+  if (env.AUTH_PROVIDER === "haat") {
+    const next = safeNext(searchParams.get("next"));
+    return NextResponse.redirect(`${origin}/login?next=${encodeURIComponent(next)}`);
+  }
+
   const code = searchParams.get("code");
   let next = safeNext(searchParams.get("next"));
   const errorDescription = searchParams.get("error_description");
@@ -36,23 +48,20 @@ export async function GET(request: NextRequest) {
   // Build the supabase client against a placeholder response; we pick the
   // final destination after the exchange (seller intent can re-route it).
   let response = NextResponse.redirect(`${origin}${next}`);
+  const { url, anonKey } = supabasePublicConfig();
 
-  const supabase = createServerClient(
-    env.NEXT_PUBLIC_SUPABASE_URL,
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          for (const { name, value, options } of cookiesToSet) {
-            response.cookies.set(name, value, options);
-          }
-        },
+  const supabase = createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const { name, value, options } of cookiesToSet) {
+          response.cookies.set(name, value, options);
+        }
       },
     },
-  );
+  });
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
@@ -67,7 +76,7 @@ export async function GET(request: NextRequest) {
     // is true only on that first insert, so the welcome email fires once,
     // not on every subsequent login.
     const { created } = await ensureProfile(
-      data.user,
+      authUserFromSupabase(data.user),
       intent === "seller" ? { type: "seller" } : undefined,
     );
     if (created) {

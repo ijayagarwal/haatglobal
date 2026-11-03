@@ -6,20 +6,21 @@
  * testable.
  *
  * Order of trust:
- *   1. CF-Connecting-IP / Vercel x-real-ip — set by the edge to
- *      the *true* client IP, never spoofable from the public
- *      internet because the platform stamps it as the request
- *      enters.
- *   2. x-forwarded-for first segment — fallback for self-hosted
- *      deployments behind a reverse proxy.
+ *   1. x-real-ip — Vercel stamps it with the true client IP as the
+ *      request enters its edge, so the public internet cannot forge it.
+ *   2. x-forwarded-for first segment — Vercel overwrites this header
+ *      too; also the fallback for self-hosted reverse proxies.
  *   3. "unknown" — last resort so we still rate-limit (the global
  *      counter for "unknown" is the safe failure mode).
+ *
+ * CF-Connecting-IP is deliberately ignored: haatglobal.com is not behind
+ * Cloudflare, so that header comes straight from the client and would let
+ * anyone pick a fresh rate-limit bucket per request. Same rule as
+ * lib/auth/rate-guard.ts authClientIp.
  */
 
 export function resolveClientIp(headers: { get(name: string): string | null | undefined }): string {
-  const cf = headers.get("cf-connecting-ip");
-  if (cf) return cf;
-  const real = headers.get("x-real-ip");
+  const real = headers.get("x-real-ip")?.trim();
   if (real) return real;
   const fwd = headers.get("x-forwarded-for");
   if (fwd) {

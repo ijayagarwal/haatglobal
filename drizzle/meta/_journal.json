@@ -456,6 +456,13 @@
       "when": 1791625475139,
       "tag": "0064_seller_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1793726929803,
+      "tag": "0065_auth_tables",
+      "breakpoints": true
     }
   ]
 }

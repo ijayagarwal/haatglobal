@@ -14,6 +14,7 @@ export * from "./ad-campaigns";
 export * from "./addresses";
 export * from "./ambassadors";
 export * from "./audit-logs";
+export * from "./auth";
 export * from "./b2b-profiles";
 export * from "./back-in-stock-subscriptions";
 export * from "./bank-accounts";
