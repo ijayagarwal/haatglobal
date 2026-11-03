@@ -85,6 +85,27 @@ postgres.js keeps a small pool per function instance. Connection count is
 watched in CloudWatch, and RDS Proxy or PgBouncer comes in only if it is
 needed.
 
+## As built (2026-11-04)
+
+What was deployed differs from the plan above in three ways:
+
+- **India copy through AWS Backup.** RDS cannot replicate automated
+  backups from eu-west-2 to ap-south-1: `describe-source-regions` reports
+  `SupportsDBInstanceAutomatedBackupsReplication = false` for that pair.
+  Instead, a daily AWS Backup plan snapshots the database at 22:00 UTC and
+  copies each recovery point to the `haat-db-india` vault in Mumbai.
+  Copies are kept 35 days. RDS's own 14-day automated backups stay in
+  London.
+- **The private bucket uses SSE-S3**, not KMS. Both buckets block all
+  public access, and the private one is read only through presigned URLs.
+- **`haat_app` owns the database and the `public` schema** for now, as on
+  Supabase, where the app connected as the owner. This deviates from the
+  separate least-privilege runtime role planned under Connectivity. The
+  split into a migration owner and a DML-only runtime role is a
+  post-cutover follow-up.
+
+Postgres on RDS is 17.11 (production was 17.6); pgvector is 0.8.2.
+
 ## Alternatives considered
 
 - **Amazon Cognito.** It cannot import bcrypt hashes. All 148 password users
