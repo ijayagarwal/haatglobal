@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - TLS certificate for the public media domain (ADR-014). CloudFront
+  only accepts ACM certificates from us-east-1, so this stack is deployed
+  there. DNS for haatglobal.com is at Hostinger, so the DNS validation CNAME
+  is added by hand (infra/aws/README.md, step 2). The stack stays
+  CREATE_IN_PROGRESS until ACM sees that record.
+
+Parameters:
+  MediaDomainName:
+    Type: String
+    Default: media.haatglobal.com
+    AllowedPattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+    ConstraintDescription: A lowercase hostname such as media.haatglobal.com.
+    Description: Hostname CloudFront serves public media on.
+
+Resources:
+  MediaCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref MediaDomainName
+      # No HostedZoneId: the DNS is not in Route 53. CloudFormation writes the
+      # record to add into the stack events, and ACM returns it from
+      # describe-certificate (see the ValidationRecordCommand output).
+      ValidationMethod: DNS
+      Tags:
+        - Key: Name
+          Value: !Ref MediaDomainName
+
+Outputs:
+  MediaCertificateArn:
+    Description: Pass to main.yaml as MediaCertificateArn once the certificate is ISSUED.
+    Value: !Ref MediaCertificate
+  ValidationRecordCommand:
+    Description: >-
+      Prints the CNAME to add at Hostinger. Keep that record for as long as the
+      certificate is in use: ACM renews automatically only while it resolves.
+    Value: !Sub "aws acm describe-certificate --profile haat --region ${AWS::Region} --certificate-arn ${MediaCertificate} --query Certificate.DomainValidationOptions[0].ResourceRecord"

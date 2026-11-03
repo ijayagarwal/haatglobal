@@ -1,0 +1,790 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - production data layer in London (ADR-014): RDS for PostgreSQL 17
+  (Multi-AZ, TLS-only, a daily backup copy in Mumbai), S3 buckets for
+  public media and private files (both replicated to Mumbai), CloudFront for
+  public media, the IAM user the app signs S3 requests with, and a monthly
+  cost budget. Deploy media-cert.yaml (us-east-1) and replica.yaml
+  (ap-south-1) first; infra/aws/README.md has the order and commands.
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: haat
+    AllowedPattern: "^[a-z][a-z0-9-]{1,14}$"
+    ConstraintDescription: 2-15 lowercase letters, digits or hyphens, starting with a letter.
+    Description: Prefix for resource names. Must match replica.yaml.
+
+  # Public media -------------------------------------------------------------
+  MediaDomainName:
+    Type: String
+    Default: media.haatglobal.com
+    AllowedPattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+    Description: Alternate domain for the media distribution. Used only with MediaCertificateArn.
+  MediaCertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+$"
+    ConstraintDescription: Empty, or an ACM certificate ARN from us-east-1.
+    Description: >-
+      ISSUED us-east-1 certificate from media-cert.yaml. Leave empty to launch
+      on the distribution's own *.cloudfront.net name while DNS validation is
+      pending; add it later with a stack update.
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "https://haatglobal.com,https://www.haatglobal.com,https://*.vercel.app"
+    Description: >-
+      Origins whose pages PUT uploads straight to the media bucket with a
+      presigned URL. *.vercel.app covers rehearsal previews; drop it after
+      cutover.
+  ReplicaMediaBucketArn:
+    Type: String
+    AllowedPattern: "^arn:aws[a-z-]*:s3:::[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    Description: ReplicaMediaBucketArn output of replica.yaml (ap-south-1).
+  ReplicaPrivateBucketArn:
+    Type: String
+    AllowedPattern: "^arn:aws[a-z-]*:s3:::[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    Description: ReplicaPrivateBucketArn output of replica.yaml (ap-south-1).
+
+  # Database -----------------------------------------------------------------
+  DBInstanceClass:
+    Type: String
+    Default: db.t4g.small
+    AllowedPattern: "^db\\.[a-z0-9]+\\.[a-z0-9]+$"
+  DBEngineVersion:
+    Type: String
+    Default: "17.6"
+    AllowedPattern: "^17(\\.[0-9]+)?$"
+    Description: >-
+      PostgreSQL 17 minor version. Confirm RDS still offers it:
+      aws rds describe-db-engine-versions --engine postgres --region eu-west-2
+  DBMultiAZ:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+  DBDeletionProtection:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      deploy.ps1 creates the stack with this off, so a failed first create can
+      roll back cleanly, then turns it on. Set false only to tear down.
+  DBSlowQueryLog:
+    Type: String
+    Default: redacted
+    AllowedValues: ["redacted", "off"]
+    Description: >-
+      redacted logs statements slower than 1 s without their bind values
+      (session tokens and password hashes travel as parameters). off logs
+      none; deploy.ps1 picks it when RDS does not let log_parameter_max_length
+      be set.
+  DBPerformanceInsights:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Performance Insights with the free 7-day retention.
+  DBMasterUsername:
+    Type: String
+    Default: haat_admin
+    AllowedPattern: "^[a-z][a-z0-9_]{0,62}$"
+    Description: >-
+      Master user. Its password is generated and kept in Secrets Manager by
+      RDS (rotated every 7 days). The app never uses it.
+  BackupReplicaKmsKeyArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/[0-9a-f-]+$"
+    Description: >-
+      BackupReplicaKmsKeyArn output of replica.yaml. Set it to copy the
+      database to India with RDS automated-backup replication; empty turns
+      that off. Use this or IndiaBackupVaultArn, not both.
+  BackupReplicaRegion:
+    Type: String
+    Default: ap-south-1
+    Description: Region that receives the replicated automated backups (the KMS key's region).
+  IndiaBackupVaultArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:backup:[a-z0-9-]+:[0-9]{12}:backup-vault:[A-Za-z0-9_-]{2,50}$"
+    Description: >-
+      IndiaBackupVaultArn output of replica.yaml. Set it to copy the database
+      to India with a daily AWS Backup snapshot copy instead, for when RDS
+      cannot replicate backups from this region; empty turns that off.
+
+  # Cost ---------------------------------------------------------------------
+  BudgetEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    ConstraintDescription: An email address.
+    Description: Receives budget alerts.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    Description: Monthly AWS spend (before credits) that the alerts measure against.
+
+Conditions:
+  HasCustomDomain: !Not [!Equals [!Ref MediaCertificateArn, ""]]
+  ReplicateBackups: !Not [!Equals [!Ref BackupReplicaKmsKeyArn, ""]]
+  CopyBackupsToIndia: !Not [!Equals [!Ref IndiaBackupVaultArn, ""]]
+  PerformanceInsightsOn: !Equals [!Ref DBPerformanceInsights, "true"]
+  SlowQueryLogRedacted: !Equals [!Ref DBSlowQueryLog, "redacted"]
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Network. Two public subnets in two AZs: Multi-AZ needs both, and the
+  # instance must be reachable from Vercel (see DBSecurityGroup).
+  # ---------------------------------------------------------------------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      # Both are required for a publicly accessible RDS instance.
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-vpc"
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-igw"
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-public"
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-public-a"
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-public-b"
+
+  PublicSubnetARouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  # ---------------------------------------------------------------------------
+  # Database
+  # ---------------------------------------------------------------------------
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub "${NamePrefix} Postgres - two public subnets in two AZs (ADR-014)"
+      SubnetIds:
+        - !Ref PublicSubnetA
+        - !Ref PublicSubnetB
+
+  # IPv4 only: the VPC has no IPv6 CIDR, so there is no ::/0 rule.
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: >-
+        Postgres 5432 open to the internet because Vercel has no static
+        egress IPs (ADR-014). TLS is enforced by rds.force_ssl and logins
+        need long random credentials.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+          Description: Vercel functions - no static egress IPs (ADR-014)
+      Tags:
+        - Key: Name
+          Value: !Sub "${NamePrefix}-db"
+
+  DBParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: postgres17
+      Description: !Sub "${NamePrefix} Postgres 17 - TLS required, slow-query logging"
+      # log_statement stays at its default (none) so CREATE/ALTER ROLE ...
+      # PASSWORD never reaches the logs. postgres.js sends every query with
+      # bind parameters (session tokens, password hashes, PAN), and the
+      # PostgreSQL default of -1 would log their values in full with each
+      # slow statement, so they are cut to 0 bytes. Without that setting no
+      # statement is logged by duration at all.
+      Parameters: !If
+        - SlowQueryLogRedacted
+        - rds.force_ssl: "1"
+          log_min_duration_statement: "1000"
+          log_parameter_max_length: "0"
+          log_parameter_max_length_on_error: "0"
+          # Serverless functions open and close connections constantly.
+          log_connections: "0"
+          log_disconnections: "0"
+          log_lock_waits: "1"
+        - rds.force_ssl: "1"
+          log_min_duration_statement: "-1"
+          log_connections: "0"
+          log_disconnections: "0"
+          log_lock_waits: "1"
+
+  # Created ahead of RDS so the exported log has a retention period instead
+  # of the never-expire default.
+  DBLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/rds/instance/${NamePrefix}-db/postgresql"
+      RetentionInDays: 30
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    # Created last, after everything else in the stack has succeeded, so a
+    # failure elsewhere never has to roll back a database.
+    DependsOn:
+      - DefaultRoute
+      - PublicSubnetARouteTable
+      - PublicSubnetBRouteTable
+      - DBLogGroup
+      - MediaDistribution
+      - MediaBucketPolicy
+      - PrivateBucketPolicy
+      - AppStorageUser
+      - CostBudget
+    Properties:
+      DBInstanceIdentifier: !Sub "${NamePrefix}-db"
+      Engine: postgres
+      EngineVersion: !Ref DBEngineVersion
+      DBInstanceClass: !Ref DBInstanceClass
+      MultiAZ: !Ref DBMultiAZ
+      StorageType: gp3
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 100
+      StorageEncrypted: true
+      DeletionProtection: !Ref DBDeletionProtection
+      BackupRetentionPeriod: 14
+      # Deleting the instance keeps its automated backups for the rest of
+      # their 14 days, so point-in-time restore survives a teardown or a
+      # mistaken delete (the default removes them at once).
+      DeleteAutomatedBackups: false
+      # 21:30-22:00 UTC = 03:00-03:30 IST.
+      PreferredBackupWindow: "21:30-22:00"
+      # Sunday 22:30-23:30 UTC = Monday 04:00-05:00 IST, late Sunday in the UK.
+      PreferredMaintenanceWindow: "sun:22:30-sun:23:30"
+      PubliclyAccessible: true
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - !GetAtt DBSecurityGroup.GroupId
+      DBParameterGroupName: !Ref DBParameterGroup
+      DBName: haat
+      MasterUsername: !Ref DBMasterUsername
+      ManageMasterUserPassword: true
+      EnablePerformanceInsights: !Ref DBPerformanceInsights
+      PerformanceInsightsRetentionPeriod: !If [PerformanceInsightsOn, 7, !Ref "AWS::NoValue"]
+      EnableCloudwatchLogsExports:
+        - postgresql
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+      # Replicated backups keep the instance's 14-day retention. deploy.ps1
+      # never sets this on the first create: switching it on is a later
+      # update, so a failure there rolls back that update, not the database.
+      AutomaticBackupReplicationRegion: !If [ReplicateBackups, !Ref BackupReplicaRegion, !Ref "AWS::NoValue"]
+      AutomaticBackupReplicationKmsKeyId: !If [ReplicateBackups, !Ref BackupReplicaKmsKeyArn, !Ref "AWS::NoValue"]
+
+  # ---------------------------------------------------------------------------
+  # Daily database copy in India through AWS Backup, for when RDS cannot
+  # replicate automated backups from London to Mumbai. Only one of the two
+  # is switched on (deploy.ps1, indiaBackup). Snapshots are copied
+  # cross-region by RDS on AWS Backup's behalf, independently of
+  # automated-backup replication.
+  # ---------------------------------------------------------------------------
+  DatabaseBackupVault:
+    Type: AWS::Backup::BackupVault
+    Condition: CopyBackupsToIndia
+    # A vault holding recovery points cannot be deleted, so it is kept with
+    # them rather than failing a stack delete.
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BackupVaultName: !Sub "${NamePrefix}-db-london"
+
+  DatabaseBackupRole:
+    Type: AWS::IAM::Role
+    Condition: CopyBackupsToIndia
+    Properties:
+      Description: AWS Backup snapshots the haat database and copies them to ap-south-1 (ADR-014)
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: backup.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
+
+  DatabaseBackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Condition: CopyBackupsToIndia
+    Properties:
+      BackupPlan:
+        BackupPlanName: !Sub "${NamePrefix}-db-daily-india"
+        BackupPlanRule:
+          - RuleName: daily-copy-to-india
+            TargetBackupVault: !Ref DatabaseBackupVault
+            # 00:30 UTC = 06:00 IST: clear of the RDS backup window
+            # (21:30-22:00 UTC) and the maintenance window (Sun 22:30-23:30).
+            ScheduleExpression: "cron(30 0 * * ? *)"
+            StartWindowMinutes: 60
+            CompletionWindowMinutes: 240
+            Lifecycle:
+              DeleteAfterDays: 14
+            CopyActions:
+              - DestinationBackupVaultArn: !Ref IndiaBackupVaultArn
+                Lifecycle:
+                  DeleteAfterDays: 14
+
+  DatabaseBackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Condition: CopyBackupsToIndia
+    Properties:
+      BackupPlanId: !Ref DatabaseBackupPlan
+      BackupSelection:
+        SelectionName: !Sub "${NamePrefix}-db"
+        IamRoleArn: !GetAtt DatabaseBackupRole.Arn
+        Resources:
+          - !GetAtt Database.DBInstanceArn
+
+  # ---------------------------------------------------------------------------
+  # Object storage. Keys are `<logical bucket>/<key>`
+  # (lib/integrations/storage/s3.ts):
+  #   media   -> products, site-media, story, refund-evidence (via CloudFront)
+  #   private -> kyc, docs (presigned GET only)
+  # ---------------------------------------------------------------------------
+  ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: S3 replication of the haat media and private buckets to ap-south-1 (ADR-014)
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: replicate-to-mumbai
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Source ARNs are spelled out from the bucket names (not
+              # !GetAtt) because the buckets reference this role.
+              - Sid: ReadSourceConfiguration
+                Effect: Allow
+                Action:
+                  - s3:GetReplicationConfiguration
+                  - s3:ListBucket
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${NamePrefix}-media-${AWS::AccountId}-${AWS::Region}"
+                  - !Sub "arn:${AWS::Partition}:s3:::${NamePrefix}-private-${AWS::AccountId}-${AWS::Region}"
+              - Sid: ReadSourceVersions
+                Effect: Allow
+                Action:
+                  - s3:GetObjectVersionForReplication
+                  - s3:GetObjectVersionAcl
+                  - s3:GetObjectVersionTagging
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${NamePrefix}-media-${AWS::AccountId}-${AWS::Region}/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${NamePrefix}-private-${AWS::AccountId}-${AWS::Region}/*"
+              - Sid: WriteReplicas
+                Effect: Allow
+                Action:
+                  - s3:ReplicateObject
+                  - s3:ReplicateDelete
+                  - s3:ReplicateTags
+                Resource:
+                  - !Sub "${ReplicaMediaBucketArn}/*"
+                  - !Sub "${ReplicaPrivateBucketArn}/*"
+
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${NamePrefix}-media-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Private bucket: the public reads it only through CloudFront (OAC).
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Browsers PUT straight to a presigned URL and send only Content-Type
+      # (components/seller/PhotoUploader.tsx, components/admin/MediaInput.tsx).
+      CorsConfiguration:
+        CorsRules:
+          - Id: presigned-browser-uploads
+            AllowedMethods:
+              - PUT
+              - GET
+            AllowedOrigins: !Ref CorsAllowedOrigins
+            AllowedHeaders:
+              - Content-Type
+              - Content-Length
+            ExposedHeaders:
+              - ETag
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Id: media-to-mumbai
+            Status: Enabled
+            Priority: 1
+            Filter:
+              Prefix: ""
+            DeleteMarkerReplication:
+              Status: Enabled
+            Destination:
+              Bucket: !Ref ReplicaMediaBucketArn
+
+  PrivateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${NamePrefix}-private-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # No CORS: kyc and docs are written server-side and read by following
+      # a presigned GET URL.
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Id: private-to-mumbai
+            Status: Enabled
+            Priority: 1
+            Filter:
+              Prefix: ""
+            DeleteMarkerReplication:
+              Status: Enabled
+            Destination:
+              Bucket: !Ref ReplicaPrivateBucketArn
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Only this distribution may read, and only the public logical
+          # buckets (PUBLIC_BUCKETS in lib/integrations/storage/types.ts).
+          # A kyc/ or docs/ object copied here by mistake is never served.
+          # No s3:ListBucket, so a request for "/" can never return a
+          # listing of the bucket.
+          - Sid: CloudFrontReadsPublicPrefixesThroughOac
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource:
+              - !Sub "${MediaBucket.Arn}/products/*"
+              - !Sub "${MediaBucket.Arn}/site-media/*"
+              - !Sub "${MediaBucket.Arn}/story/*"
+              - !Sub "${MediaBucket.Arn}/refund-evidence/*"
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${MediaDistribution}"
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt MediaBucket.Arn
+              - !Sub "${MediaBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  PrivateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PrivateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt PrivateBucket.Arn
+              - !Sub "${PrivateBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  # ---------------------------------------------------------------------------
+  # CloudFront for public media
+  # ---------------------------------------------------------------------------
+  MediaOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-media"
+        Description: CloudFront signs every request to the haat media bucket (SigV4)
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # Uploaded files are untrusted. nosniff plus a sandboxing CSP mean an SVG
+  # or HTML file on the media domain can never run script there.
+  MediaResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-media"
+        Comment: haat media - nosniff, sandboxing CSP, HSTS
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            # Upload keys are unique per upload (lib/storage/*), so a day of
+            # browser caching never serves a stale file. An object that
+            # carries its own Cache-Control keeps it.
+            - Header: Cache-Control
+              Value: "public, max-age=86400"
+              Override: false
+
+  MediaDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "${NamePrefix} public media (ADR-014)"
+        Aliases: !If
+          - HasCustomDomain
+          - - !Ref MediaDomainName
+          - !Ref "AWS::NoValue"
+        ViewerCertificate: !If
+          - HasCustomDomain
+          - AcmCertificateArn: !Ref MediaCertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # North America, Europe, Asia (India included), Middle East, Africa.
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: media-bucket
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt MediaOriginAccessControl.Id
+            # Empty identity = no legacy OAI; access is through the OAC above.
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: media-bucket
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          # Managed policy "CachingOptimized".
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref MediaResponseHeadersPolicy
+
+  # ---------------------------------------------------------------------------
+  # The app's S3 identity (S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY in
+  # Vercel). Its access key is created with the CLI, never here, so the
+  # secret cannot end up in stack outputs or events.
+  # ---------------------------------------------------------------------------
+  AppStorageUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Sub "${NamePrefix}-app-storage"
+      Policies:
+        - PolicyName: app-storage
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # put/remove/presigned PUT and GET (lib/integrations/storage/s3.ts).
+              - Sid: ObjectReadWrite
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub "${MediaBucket.Arn}/*"
+                  - !Sub "${PrivateBucket.Arn}/*"
+              # list() under a prefix.
+              - Sid: ListBuckets
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  - !GetAtt MediaBucket.Arn
+                  - !GetAtt PrivateBucket.Arn
+
+  # ---------------------------------------------------------------------------
+  # Cost guard for the whole account. Credits are left out so the alerts show
+  # the real burn rate while credits are paying for it.
+  # ---------------------------------------------------------------------------
+  CostBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+        CostTypes:
+          IncludeCredit: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+
+Outputs:
+  DatabaseEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+  DatabasePort:
+    Value: !GetAtt Database.Endpoint.Port
+  DatabaseInstanceId:
+    Value: !Ref Database
+  DatabaseMasterSecretArn:
+    Description: Secrets Manager secret holding the master username and password (rotated by RDS).
+    Value: !GetAtt Database.MasterUserSecret.SecretArn
+  DailyIndiaBackupCopy:
+    Description: How the database reaches Mumbai every day (README, Backups in India).
+    Value: !If
+      - ReplicateBackups
+      - rds-replication
+      - !If [CopyBackupsToIndia, aws-backup, "off"]
+  DatabaseUrlTemplate:
+    Description: DATABASE_URL / DIRECT_URL shape. The haat_app password is never in this stack.
+    Value: !Sub "postgresql://haat_app:<password>@${Database.Endpoint.Address}:${Database.Endpoint.Port}/haat?sslmode=require"
+  S3Region:
+    Description: S3_REGION
+    Value: !Ref "AWS::Region"
+  MediaBucketName:
+    Description: S3_PUBLIC_BUCKET
+    Value: !Ref MediaBucket
+  PrivateBucketName:
+    Description: S3_PRIVATE_BUCKET
+    Value: !Ref PrivateBucket
+  MediaDistributionId:
+    Value: !Ref MediaDistribution
+  MediaDistributionDomainName:
+    Description: Target of the Hostinger CNAME for the media domain.
+    Value: !GetAtt MediaDistribution.DomainName
+  MediaPublicBaseUrl:
+    Description: MEDIA_PUBLIC_BASE_URL
+    Value: !If
+      - HasCustomDomain
+      - !Sub "https://${MediaDomainName}"
+      - !Sub "https://${MediaDistribution.DomainName}"
+  AppStorageUserName:
+    Description: Create its access key with the CLI (README step 8).
+    Value: !Ref AppStorageUser
