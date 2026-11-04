@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - Mumbai (ap-south-1) copies (ADR-014): replica buckets that main.yaml
+  replicates public media and private files into, the KMS key that encrypts
+  the RDS automated backups replicated from London, and the backup vault for
+  the AWS Backup route when replication is not available. Indian law wants
+  a daily backup of the books of account on servers in India; this is that
+  copy, and it doubles as disaster recovery. Deploy before main.yaml.
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: haat
+    AllowedPattern: "^[a-z][a-z0-9-]{1,14}$"
+    ConstraintDescription: 2-15 lowercase letters, digits or hyphens, starting with a letter.
+    Description: Prefix for bucket and alias names. Must match main.yaml.
+
+Resources:
+  # Replicas mirror their source: deletions arrive as delete markers, and the
+  # older versions they hide are kept for 90 days before they expire.
+  ReplicaMediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${NamePrefix}-media-replica-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  ReplicaPrivateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${NamePrefix}-private-replica-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  ReplicaMediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReplicaMediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ReplicaMediaBucket.Arn
+              - !Sub "${ReplicaMediaBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  ReplicaPrivateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReplicaPrivateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ReplicaPrivateBucket.Arn
+              - !Sub "${ReplicaPrivateBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  # RDS needs a key in the DESTINATION region to encrypt replicated automated
+  # backups of an encrypted instance. Retained if the stack is deleted: the
+  # backups it encrypts would be unreadable without it.
+  BackupReplicaKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "${NamePrefix} - encrypts RDS automated backups replicated from eu-west-2 (ADR-014)"
+      EnableKeyRotation: true
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          # Delegates to IAM: the admin principal that deploys main.yaml gets
+          # kms:CreateGrant / DescribeKey through its IAM policy, and RDS uses
+          # the grant it creates.
+          - Sid: AccountAdministersKeyThroughIam
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+
+  BackupReplicaKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub "alias/${NamePrefix}-rds-backup-replica"
+      TargetKeyId: !Ref BackupReplicaKey
+
+  # Receives the daily AWS Backup snapshot copies when main.yaml uses that
+  # route instead of RDS backup replication. An empty vault costs nothing.
+  # Copies are encrypted with the same key as the replicated backups. Kept
+  # if the stack is deleted, like the backups it holds.
+  IndiaBackupVault:
+    Type: AWS::Backup::BackupVault
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BackupVaultName: !Sub "${NamePrefix}-db-india"
+      EncryptionKeyArn: !GetAtt BackupReplicaKey.Arn
+
+Outputs:
+  ReplicaMediaBucketArn:
+    Description: Pass to main.yaml as ReplicaMediaBucketArn.
+    Value: !GetAtt ReplicaMediaBucket.Arn
+  ReplicaPrivateBucketArn:
+    Description: Pass to main.yaml as ReplicaPrivateBucketArn.
+    Value: !GetAtt ReplicaPrivateBucket.Arn
+  ReplicaMediaBucketName:
+    Value: !Ref ReplicaMediaBucket
+  ReplicaPrivateBucketName:
+    Value: !Ref ReplicaPrivateBucket
+  BackupReplicaKmsKeyArn:
+    Description: Pass to main.yaml as BackupReplicaKmsKeyArn.
+    Value: !GetAtt BackupReplicaKey.Arn
+  BackupReplicaKmsKeyAlias:
+    Value: !Ref BackupReplicaKeyAlias
+  IndiaBackupVaultArn:
+    Description: Pass to main.yaml as IndiaBackupVaultArn when RDS cannot replicate backups to Mumbai.
+    Value: !GetAtt IndiaBackupVault.BackupVaultArn

@@ -8,7 +8,7 @@ import "server-only";
  * posted through a Server Action; a workshop video is tens of megabytes and a
  * serverless request body caps out around 4.5 MB, so the bytes can never
  * travel through the action. Instead the server mints a signed upload URL,
- * the browser PUTs straight to Supabase Storage, and only the resulting path
+ * the browser PUTs straight to storage, and only the resulting path
  * comes back through an action to be recorded.
  *
  * Shares the public `story` bucket and the same
@@ -16,8 +16,7 @@ import "server-only";
  * cleanup still work as one operation across both media kinds.
  */
 
-import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
-import { env } from "@/lib/env";
+import { objectStore } from "@/lib/integrations/storage";
 
 const BUCKET = "story";
 
@@ -74,15 +73,19 @@ export async function createStoryVideoUploadTicket(input: {
   const ext = extensionFor(input.mediaType);
   const objectKey = `${input.sellerId}/video-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
 
-  const supabase = createSupabaseStorageClient();
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectKey);
-  if (error || !data) {
-    throw new Error(`Could not start the upload: ${error?.message ?? "unknown"}`);
+  let upload: { signedUrl: string; token: string };
+  try {
+    upload = await objectStore().createUploadUrl(BUCKET, objectKey, {
+      contentType: input.mediaType,
+      bytes: input.bytes,
+    });
+  } catch (e) {
+    throw new Error(`Could not start the upload: ${e instanceof Error ? e.message : "unknown"}`);
   }
 
   return {
-    signedUrl: data.signedUrl,
-    token: data.token,
+    signedUrl: upload.signedUrl,
+    token: upload.token,
     path: `${BUCKET}/${objectKey}`,
     publicUrl: storyVideoPublicUrl(`${BUCKET}/${objectKey}`),
   };
@@ -92,9 +95,11 @@ export async function deleteStoryVideo(canonicalPath: string): Promise<void> {
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.from(BUCKET).remove([objectKey]);
-  if (error) throw new Error(`Delete failed: ${error.message}`);
+  try {
+    await objectStore().remove(BUCKET, [objectKey]);
+  } catch (e) {
+    throw new Error(`Delete failed: ${e instanceof Error ? e.message : "unknown"}`);
+  }
 }
 
 /** Public URL for a canonical "story/..." video path. */
@@ -102,7 +107,7 @@ export function storyVideoPublicUrl(canonicalPath: string): string {
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  return `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectKey}`;
+  return objectStore().publicUrl(BUCKET, objectKey);
 }
 
 /**

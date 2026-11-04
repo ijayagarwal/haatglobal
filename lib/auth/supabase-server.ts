@@ -13,11 +13,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { env } from "@/lib/env";
+import { supabasePublicConfig, supabaseServiceConfig } from "./supabase-config";
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
+  const { url, anonKey } = supabasePublicConfig();
 
-  return createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+  return createServerClient(url, anonKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -42,7 +44,8 @@ export async function createSupabaseServerClient() {
  * NEVER expose to the browser. No cookie wiring; it's not user-scoped.
  */
 export function createSupabaseServiceClient() {
-  return createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const { url, serviceRoleKey } = supabaseServiceConfig();
+  return createServerClient(url, serviceRoleKey, {
     cookies: {
       getAll() {
         return [];
@@ -67,8 +70,9 @@ export function createSupabaseServiceClient() {
  * via the custom-domain CDN, so this only affects the write/mint path.
  */
 export function createSupabaseStorageClient() {
-  const url = env.SUPABASE_API_URL ?? env.NEXT_PUBLIC_SUPABASE_URL;
-  return createServerClient(url, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const service = supabaseServiceConfig();
+  const url = env.SUPABASE_API_URL ?? service.url;
+  return createServerClient(url, service.serviceRoleKey, {
     cookies: {
       getAll() {
         return [];

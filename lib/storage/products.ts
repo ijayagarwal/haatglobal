@@ -11,9 +11,9 @@ import "server-only";
  * inventory.
  *
  * Writes go through SIGNED UPLOAD URLs minted server-side: the client
- * PUTs the file straight to Supabase, never round-tripping it through
- * our Server Action body. That's how a 10-photo, 60 MB shoot stays
- * under the platform's 2 MB action ceiling.
+ * PUTs the file straight to storage (Supabase or S3, per STORAGE_PROVIDER),
+ * never round-tripping it through our Server Action body. That's how a
+ * 10-photo, 60 MB shoot stays under the platform's 2 MB action ceiling.
  *
  * Image enhancement / quality scoring (background removal, defect
  * detection) is deliberately DEFERRED per user direction — see
@@ -21,28 +21,21 @@ import "server-only";
  * MVP; photos store as the seller shot them.
  */
 
-import { createSupabaseStorageClient } from "@/lib/auth/supabase-server";
-import { env } from "@/lib/env";
+import { objectStore } from "@/lib/integrations/storage";
+import { productPhotoPublicUrl } from "./product-photo-url";
+
+// Kept importable from here; edge code imports ./product-photo-url directly.
+export { productPhotoPublicUrl };
 
 const BUCKET = "products";
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB per file (Spec §15.2)
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
-let bucketReady = false;
 
 async function ensureProductsBucket(): Promise<void> {
-  if (bucketReady) return;
-  // Use the storage client (canonical Supabase URL) for bucket ops too,
-  // so admin endpoints round-trip on the same host as signed-upload mints.
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.createBucket(BUCKET, {
-    public: true,
-    fileSizeLimit: MAX_BYTES,
-    allowedMimeTypes: Array.from(ALLOWED_MIME),
+  await objectStore().ensureBucket(BUCKET, {
+    maxBytes: MAX_BYTES,
+    allowedMime: Array.from(ALLOWED_MIME),
   });
-  if (error && !/already exists/i.test(error.message)) {
-    throw new Error(`Could not provision products bucket: ${error.message}`);
-  }
-  bucketReady = true;
 }
 
 export type UploadTicket = {
@@ -62,6 +55,8 @@ export type UploadRequest = {
   fileName: string;
   /** Caller has already validated the type / size. */
   mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** Exact upload size; S3 refuses any other length (Supabase caps per bucket). */
+  bytes?: number;
 };
 
 export async function createProductPhotoUploadTicket(req: UploadRequest): Promise<UploadTicket> {
@@ -73,13 +68,14 @@ export async function createProductPhotoUploadTicket(req: UploadRequest): Promis
 
   const ext = pickExtension(req.fileName, req.mediaType);
   const objectKey = `${req.sellerId}/${req.productId}/photo-${Date.now()}-${randomSuffix()}.${ext}`;
-  // Mint the signed URL via the canonical-hosted client so the token's
-  // hostname matches what the browser PUTs to.
-  const supabase = createSupabaseStorageClient();
-
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectKey);
-  if (error || !data) {
-    throw new Error(`Could not mint upload URL: ${error?.message ?? "unknown"}`);
+  let upload: { signedUrl: string; token: string };
+  try {
+    upload = await objectStore().createUploadUrl(BUCKET, objectKey, {
+      contentType: req.mediaType,
+      bytes: req.bytes,
+    });
+  } catch (e) {
+    throw new Error(`Could not mint upload URL: ${e instanceof Error ? e.message : "unknown"}`);
   }
 
   // The returned `path` must match the {sellerId}/{productId}/... shape
@@ -89,10 +85,10 @@ export async function createProductPhotoUploadTicket(req: UploadRequest): Promis
   // "Invalid upload path" — the bug had been latent since P6.C059
   // because seeded test data skipped this path entirely.
   return {
-    signedUrl: data.signedUrl,
+    signedUrl: upload.signedUrl,
     path: objectKey,
     publicUrl: productPhotoPublicUrl(objectKey),
-    token: data.token,
+    token: upload.token,
   };
 }
 
@@ -100,17 +96,11 @@ export async function deleteProductPhoto(canonicalPath: string): Promise<void> {
   const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
     ? canonicalPath.slice(BUCKET.length + 1)
     : canonicalPath;
-  const supabase = createSupabaseStorageClient();
-  const { error } = await supabase.storage.from(BUCKET).remove([objectKey]);
-  if (error) throw new Error(`Delete failed: ${error.message}`);
-}
-
-/** Public URL for an `products/...` canonical path. */
-export function productPhotoPublicUrl(canonicalPath: string): string {
-  const objectKey = canonicalPath.startsWith(`${BUCKET}/`)
-    ? canonicalPath.slice(BUCKET.length + 1)
-    : canonicalPath;
-  return `${env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectKey}`;
+  try {
+    await objectStore().remove(BUCKET, [objectKey]);
+  } catch (e) {
+    throw new Error(`Delete failed: ${e instanceof Error ? e.message : "unknown"}`);
+  }
 }
 
 function pickExtension(fileName: string, mediaType: string): string {

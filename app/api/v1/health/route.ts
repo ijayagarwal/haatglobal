@@ -29,6 +29,9 @@ export async function GET() {
     {
       status: healthy ? "ok" : "degraded",
       env: env.NODE_ENV,
+      // True during the cutover window: the proxy is answering 503 to
+      // everything except this route (lib/maintenance).
+      maintenance: env.MAINTENANCE_MODE,
       checks,
       timestamp: new Date().toISOString(),
     },

@@ -32,7 +32,8 @@ import "server-only";
 
 import { and, eq, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLogs, orders, users } from "@/lib/db/schema";
+import { auditLogs, authUsers, orders, users } from "@/lib/db/schema";
+import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 import { captureException } from "@/lib/observability/capture";
 import { PURGE_AFTER_DAYS } from "./purge-window";
@@ -92,6 +93,13 @@ export async function runHardPurge(now: Date = new Date()): Promise<PurgeResult>
           .where(eq(orders.userId, user.id));
 
         await tx.delete(users).where(eq(users.id, user.id));
+        // The sign-in identity goes too (cascades to sessions and accounts).
+        // Left behind, a Better Auth session would let getProfile's safety
+        // net recreate the purged profile. Supabase mode skips it: the auth
+        // tables exist only on the AWS database (migration 0065).
+        if (env.AUTH_PROVIDER === "haat") {
+          await tx.delete(authUsers).where(eq(authUsers.id, user.id));
+        }
 
         await tx.insert(auditLogs).values({
           actorId: null,

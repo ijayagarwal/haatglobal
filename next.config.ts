@@ -63,8 +63,8 @@ const nextConfig: NextConfig = {
    *
    * We do NOT use Vercel's optimizer: its quota is exhausted on this plan,
    * so every /_next/image request 402s and breaks real seller photos. The
-   * custom loader routes Supabase-hosted images through Supabase's own
-   * transformer (free of Vercel) and serves local/static assets as-is.
+   * custom loader serves every image at its source URL; photos are already
+   * downscaled in the browser before upload (lib/image/compress.ts).
    *
    * remotePatterns is retained for documentation of the hosts we read from;
    * the custom loader bypasses that validation. `formats`/`qualities` are
@@ -76,6 +76,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/**" },
       { protocol: "https", hostname: "auth.haatglobal.com", pathname: "/storage/v1/**" },
+      // S3 behind CloudFront once STORAGE_PROVIDER=s3 (ADR-014).
+      { protocol: "https", hostname: "media.haatglobal.com", pathname: "/**" },
       { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
     ],
   },

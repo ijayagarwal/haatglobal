@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { db } from "@/lib/db/client";
 import { productMedia, products, sellers, users } from "@/lib/db/schema";
 import { sellerDisplayName } from "@/lib/seller/display-name";
-import { productPhotoPublicUrl } from "@/lib/storage/products";
+import { productPhotoPublicUrl } from "@/lib/storage/product-photo-url";
 
 /**
  * Per-product OG image — Plan P6.C084.

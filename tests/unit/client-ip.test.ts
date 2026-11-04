@@ -1,10 +1,10 @@
 /**
  * Client-IP resolver — Plan P4.C085.
  *
- * Pins the priority order: cf-connecting-ip (Cloudflare-stamped,
- * highest trust) → x-real-ip (Vercel / nginx) → first segment of
- * x-forwarded-for → "unknown" (so the rate limiter still buckets
- * the request, just into the shared "unknown" key).
+ * Pins the priority order: x-real-ip (Vercel-stamped) → first segment
+ * of x-forwarded-for → "unknown" (so the rate limiter still buckets
+ * the request, just into the shared "unknown" key). cf-connecting-ip
+ * is client-controlled here and must never be trusted.
  */
 
 import { describe, expect, it } from "vitest";
@@ -19,16 +19,17 @@ function mockHeaders(map: Record<string, string>) {
 }
 
 describe("resolveClientIp", () => {
-  it("prefers cf-connecting-ip when present", () => {
+  it("ignores a client-supplied cf-connecting-ip (the site is not behind Cloudflare)", () => {
     expect(
       resolveClientIp(
         mockHeaders({
           "cf-connecting-ip": "203.0.113.42",
-          "x-real-ip": "10.0.0.1",
+          "x-real-ip": "198.51.100.9",
           "x-forwarded-for": "10.0.0.2, 1.2.3.4",
         }),
       ),
-    ).toBe("203.0.113.42");
+    ).toBe("198.51.100.9");
+    expect(resolveClientIp(mockHeaders({ "cf-connecting-ip": "203.0.113.42" }))).toBe("unknown");
   });
 
   it("falls back to x-real-ip", () => {

@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { parseMaintenanceFlag } from "./maintenance/flag";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -32,14 +33,47 @@ const aiProviderEnum = z.enum(["anthropic", "openai"]);
 const paymentProviderEnum = z.enum(["mock", "razorpay", "stripe", "paypal", "multi"]);
 const paypalEnvEnum = z.enum(["sandbox", "live"]);
 
+// A blank `KEY=` line in a .env file reads as "" — treat it as unset, so the
+// optional-unless-needed values below fail with "is required" rather than a
+// format error, and a copied .env.example boots once the switches allow it.
+const blankAsUnset = (v: unknown) => (v === "" ? undefined : v);
+
+// The three Supabase values every Supabase-backed deployment needs. Optional
+// in the schema; the superRefine requires them unless AUTH_PROVIDER=haat AND
+// STORAGE_PROVIDER=s3 — then nothing talks to Supabase (ADR-014).
+const SUPABASE_KEYS = [
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+] as const;
+
+/** True when the env needs no Supabase project at all (ADR-014). */
+export function isSupabaseFree(v: { AUTH_PROVIDER?: string; STORAGE_PROVIDER?: string }): boolean {
+  return v.AUTH_PROVIDER === "haat" && v.STORAGE_PROVIDER === "s3";
+}
+
 const serverSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 
-    // Supabase
-    NEXT_PUBLIC_SUPABASE_URL: z.string().url("NEXT_PUBLIC_SUPABASE_URL must be a valid URL"),
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1, "NEXT_PUBLIC_SUPABASE_ANON_KEY is required"),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, "SUPABASE_SERVICE_ROLE_KEY is required"),
+    // Supabase — required unless the app runs Supabase-free (see SUPABASE_KEYS).
+    NEXT_PUBLIC_SUPABASE_URL: z.preprocess(
+      blankAsUnset,
+      z.string().url("NEXT_PUBLIC_SUPABASE_URL must be a valid URL").optional(),
+    ),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: z.preprocess(blankAsUnset, z.string().optional()),
+    SUPABASE_SERVICE_ROLE_KEY: z.preprocess(blankAsUnset, z.string().optional()),
+
+    // Auth (ADR-014). "supabase" keeps Supabase Auth; "haat" runs Better Auth
+    // in-app with its auth_* tables in our own Postgres. With "haat":
+    //   BETTER_AUTH_SECRET → signs cookies and tokens; ≥32 random characters
+    //     (openssl rand -base64 48). Rotating it signs everyone out.
+    //   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET → the Google OAuth client;
+    //     its redirect URI is {NEXT_PUBLIC_APP_URL}/api/auth/callback/google.
+    AUTH_PROVIDER: z.enum(["supabase", "haat"]).default("supabase"),
+    BETTER_AUTH_SECRET: z.preprocess(blankAsUnset, z.string().optional()),
+    GOOGLE_CLIENT_ID: z.preprocess(blankAsUnset, z.string().optional()),
+    GOOGLE_CLIENT_SECRET: z.preprocess(blankAsUnset, z.string().optional()),
 
     // SUPABASE_API_URL — server-only, OPTIONAL. The canonical project URL
     // (e.g. https://abcd.supabase.co). When the public-facing URL above
@@ -124,6 +158,55 @@ const serverSchema = z
       .enum(["mock", "xindus", "dhl", "fedex", "indiapost", "multi"])
       .default("mock"),
     EMBEDDING_PROVIDER: providerEnum.default("mock"),
+
+    // Object storage (ADR-014). "supabase" keeps files in Supabase Storage;
+    // "s3" moves them to Amazon S3 with public media behind CloudFront. The
+    // S3 values below are optional until STORAGE_PROVIDER=s3, when the
+    // `.superRefine` makes all but the keys required.
+    //   S3_PUBLIC_BUCKET  → products, site-media, story, refund-evidence
+    //   S3_PRIVATE_BUCKET → kyc, docs (read through presigned URLs only)
+    //   MEDIA_PUBLIC_BASE_URL → the CloudFront origin for public media, e.g.
+    //     https://media.haatglobal.com (no trailing slash)
+    //   S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY → an IAM user scoped to the
+    //     two buckets. Unset → the SDK's default chain (an AWS profile
+    //     locally). Not AWS_*: Vercel reserves those names.
+    STORAGE_PROVIDER: z.enum(["supabase", "s3"]).default("supabase"),
+    S3_REGION: z.string().optional(),
+    S3_PUBLIC_BUCKET: z.string().optional(),
+    S3_PRIVATE_BUCKET: z.string().optional(),
+    MEDIA_PUBLIC_BASE_URL: z
+      .string()
+      .url("MEDIA_PUBLIC_BASE_URL must be a valid URL when set")
+      .optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+
+    // Maintenance window (ADR-014 cutover). See lib/maintenance/rules.ts.
+    //   MAINTENANCE_MODE → "1"/"true" makes proxy.ts answer every request
+    //     with 503: pages, Server Actions, webhooks and cron alike. Only
+    //     GET /api/v1/health still answers. Unset/"0"/"false" → off. Any
+    //     other value fails boot rather than being guessed.
+    //   MAINTENANCE_BYPASS_TOKEN → optional, ≥24 URL-safe characters
+    //     (openssl rand -hex 32). Opening any page with
+    //     ?maintenance_bypass=<token> sets a cookie that lets that browser
+    //     through. Unset → nobody gets through.
+    MAINTENANCE_MODE: z
+      .preprocess(blankAsUnset, z.string().optional())
+      .refine((v) => parseMaintenanceFlag(v) !== null, {
+        message: 'MAINTENANCE_MODE must be "1"/"true" (on) or "0"/"false" (off)',
+      })
+      .transform((v) => parseMaintenanceFlag(v) === true),
+    MAINTENANCE_BYPASS_TOKEN: z.preprocess(
+      blankAsUnset,
+      z
+        .string()
+        .min(24, "MAINTENANCE_BYPASS_TOKEN must be at least 24 characters (openssl rand -hex 32)")
+        .regex(
+          /^[A-Za-z0-9_-]+$/,
+          "MAINTENANCE_BYPASS_TOKEN must be URL-safe: letters, digits, - and _ (openssl rand -hex 32)",
+        )
+        .optional(),
+    ),
 
     // Razorpay International (P4.C001). All three are optional in dev with
     // PAYMENT_PROVIDER=mock — the `.superRefine` below promotes them to
@@ -304,6 +387,48 @@ const serverSchema = z
     // provider — sellers settle in INR via RazorpayX even when buyers
     // pay through Stripe). When PAYOUT_PROVIDER=razorpayx, the four
     // credentials below must all exist.
+    if (data.STORAGE_PROVIDER === "s3") {
+      requireKeys(
+        ["S3_REGION", "S3_PUBLIC_BUCKET", "S3_PRIVATE_BUCKET", "MEDIA_PUBLIC_BASE_URL"],
+        "STORAGE_PROVIDER=s3",
+      );
+    }
+    // Supabase stays mandatory until neither auth nor storage uses it.
+    if (!isSupabaseFree(data)) {
+      requireKeys(SUPABASE_KEYS, "AUTH_PROVIDER=supabase or STORAGE_PROVIDER=supabase");
+    }
+    if (data.AUTH_PROVIDER === "haat") {
+      requireKeys(
+        ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+        "AUTH_PROVIDER=haat",
+      );
+      // Confirmation and sign-in-link emails now go out through our own
+      // sender, not Supabase's. Without a Resend key it falls back to the
+      // file preview, which fails silently on Vercel — nobody could finish
+      // sign-up or use a magic link.
+      if (data.NODE_ENV === "production") {
+        requireKeys(["RESEND_API_KEY"], "AUTH_PROVIDER=haat in production");
+      }
+      if (data.BETTER_AUTH_SECRET && data.BETTER_AUTH_SECRET.length < 32) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BETTER_AUTH_SECRET"],
+          message: "BETTER_AUTH_SECRET must be at least 32 characters (openssl rand -base64 48)",
+        });
+      }
+    }
+    // Order links are HMAC'd with ORDER_LINK_SECRET, else a value derived from
+    // the service-role key (lib/orders/access-key.ts). Without that key the
+    // derived secret would be a guessable constant, so one must be set. (Not
+    // Supabase-free → the key is already required above.)
+    if (isSupabaseFree(data) && !data.SUPABASE_SERVICE_ROLE_KEY && !data.ORDER_LINK_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ORDER_LINK_SECRET"],
+        message:
+          "ORDER_LINK_SECRET is required when SUPABASE_SERVICE_ROLE_KEY is unset — set it to haat-order-link:<old service-role key> to keep emailed order links valid",
+      });
+    }
     if (data.JOBS_ENABLED && !data.REDIS_URL) {
       ctx.addIssue({
         code: "custom",
@@ -400,9 +525,12 @@ const serverSchema = z
     }
   });
 
+// The Supabase pair is optional here: the browser can't see AUTH_PROVIDER /
+// STORAGE_PROVIDER, and the server schema already decides whether they are
+// required (a Supabase-free build ships without them).
 const clientSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  NEXT_PUBLIC_SUPABASE_URL: z.preprocess(blankAsUnset, z.string().url().optional()),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.preprocess(blankAsUnset, z.string().min(1).optional()),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_GA_MEASUREMENT_ID: z.string().optional(),
   NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().optional(),

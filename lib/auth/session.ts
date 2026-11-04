@@ -3,8 +3,10 @@ import "server-only";
 /**
  * Session + RBAC helpers for server code.
  *
- * getUser()      → Supabase auth user or null (revalidated via getUser, not
- *                  getSession — see Supabase SSR guidance).
+ * getUser()      → the signed-in AuthUser or null, from whichever provider
+ *                  AUTH_PROVIDER selects (Supabase: revalidated via
+ *                  getUser, not getSession — see Supabase SSR guidance;
+ *                  haat: Better Auth's session, ADR-014).
  * getProfile()   → the public.users row (our app profile) or null.
  * requireUser()  → profile or redirect to /login?next=…
  * requireRole()  → profile or redirect (to login if anon, / if wrong role).
@@ -12,23 +14,27 @@ import "server-only";
  *                  user; the safety net so a profile always exists post-auth.
  */
 
-import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db/client";
 import { type User, users } from "@/lib/db/schema";
+import { env } from "@/lib/env";
 import { attachReferralFromCookie } from "@/lib/offers/referral-actions";
+import { type AuthUser, authUserFromSupabase } from "./auth-user";
+import { haatSessionUser } from "./haat";
 import { createSupabaseServerClient } from "./supabase-server";
 
+export type { AuthUser } from "./auth-user";
 export type UserType = User["type"];
 
-/** The authenticated Supabase user, or null. Revalidates the token. */
-export async function getUser(): Promise<SupabaseAuthUser | null> {
+/** The authenticated user, or null. Revalidates the token / session. */
+export async function getUser(): Promise<AuthUser | null> {
+  if (env.AUTH_PROVIDER === "haat") return haatSessionUser();
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user;
+  return user ? authUserFromSupabase(user) : null;
 }
 
 /** The app profile row for the current user, or null if not authed. */
@@ -36,7 +42,16 @@ export async function getProfile(): Promise<User | null> {
   const authUser = await getUser();
   if (!authUser) return null;
   const rows = await db.select().from(users).where(eq(users.id, authUser.id)).limit(1);
-  return rows[0] ?? null;
+  if (rows[0] || env.AUTH_PROVIDER !== "haat") return rows[0] ?? null;
+  // haat only: Better Auth sets the session cookie before redirecting to
+  // /auth/complete, so a session can exist whose completion step never ran
+  // (closed tab, failed request). Without a profile every requireUser()
+  // bounces to /login, which bounces a signed-in user straight back — so
+  // finish the job here. Idempotent; the welcome email stays with
+  // /auth/complete.
+  await ensureProfile(authUser, authUser.intent === "seller" ? { type: "seller" } : undefined);
+  const retry = await db.select().from(users).where(eq(users.id, authUser.id)).limit(1);
+  return retry[0] ?? null;
 }
 
 /** Require an authenticated profile; redirect to login (with return path) if not. */
@@ -137,12 +152,10 @@ export async function requireB2BBuyer(nextPath = "/b2b"): Promise<User> {
  * welcome email exactly once, not on every subsequent login.
  */
 export async function ensureProfile(
-  authUser: SupabaseAuthUser,
+  authUser: AuthUser,
   defaults?: { type?: UserType; name?: string; phone?: string },
 ): Promise<{ created: boolean }> {
-  const metaName =
-    (authUser.user_metadata?.name as string | undefined) ??
-    (authUser.user_metadata?.full_name as string | undefined);
+  const metaName = authUser.name;
 
   const inserted = await db
     .insert(users)

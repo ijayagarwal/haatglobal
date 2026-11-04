@@ -136,6 +136,7 @@ export async function requestProductPhotoUpload(input: {
       productId: owned.productId,
       fileName: parsed.data.fileName,
       mediaType: parsed.data.mediaType,
+      bytes: parsed.data.fileSizeBytes,
     });
     return { ok: true, ...ticket };
   } catch (e) {

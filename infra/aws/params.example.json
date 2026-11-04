@@ -1,0 +1,20 @@
+{
+  "awsProfile": "haat",
+  "namePrefix": "haat",
+  "dnsZone": "haatglobal.com",
+  "mediaDomainName": "media.haatglobal.com",
+  "useCustomDomain": true,
+  "corsAllowedOrigins": [
+    "https://haatglobal.com",
+    "https://www.haatglobal.com",
+    "https://*.vercel.app"
+  ],
+  "dbInstanceClass": "db.t4g.small",
+  "dbEngineVersion": "17.6",
+  "dbMultiAZ": true,
+  "dbDeletionProtection": true,
+  "dbPerformanceInsights": true,
+  "indiaBackup": "auto",
+  "budgetEmail": "you@example.com",
+  "monthlyBudgetUsd": 100
+}
