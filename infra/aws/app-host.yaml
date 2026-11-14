@@ -1,0 +1,236 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - the web app host in London (eu-west-2), next to RDS. Replaces Vercel
+  after the Hobby plan's CPU allowance ran out (2026-11-14). One Graviton
+  instance runs `next start` behind Caddy (automatic HTTPS from Let's
+  Encrypt) on a fixed Elastic IP. No SSH: administration and deploys go
+  through AWS Systems Manager. The app reads its environment from one Secrets
+  Manager secret at start, and reaches S3 through the instance role (no
+  static keys). Deploys: infra/aws/deploy-app.ps1.
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: haat
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The haat-main VPC (same network as the database).
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A public subnet of the haat-main VPC.
+  InstanceType:
+    Type: String
+    Default: t4g.large
+    AllowedValues: [t4g.medium, t4g.large, t4g.xlarge]
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  MediaBucketName:
+    Type: String
+  PrivateBucketName:
+    Type: String
+  AppSecretName:
+    Type: String
+    Default: haat/prod/app-env
+    Description: Secrets Manager secret holding the app environment as one JSON object.
+  SiteDomain:
+    Type: String
+    Default: haatglobal.com
+
+Resources:
+  DeployBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${NamePrefix}-deploy-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-releases
+            Status: Enabled
+            ExpirationInDays: 60
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: haat web host - HTTP/HTTPS from anywhere, no SSH (admin via SSM)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP (ACME + redirect) }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIpv6: "::/0", Description: HTTP IPv6 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: "::/0", Description: HTTPS IPv6 }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NamePrefix}-app-host"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+      Policies:
+        - PolicyName: app-runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AppObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${MediaBucketName}/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${PrivateBucketName}/*"
+              - Sid: AppBucketsList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${MediaBucketName}"
+                  - !Sub "arn:${AWS::Partition}:s3:::${PrivateBucketName}"
+              - Sid: ReadReleases
+                Effect: Allow
+                Action: [s3:GetObject, s3:ListBucket]
+                Resource:
+                  - !GetAtt DeployBucket.Arn
+                  - !Sub "${DeployBucket.Arn}/*"
+              - Sid: ReadAppEnv
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppSecretName}-*"
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref AppSecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions:
+        HttpTokens: required
+        HttpEndpoint: enabled
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 30
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: !Sub "${NamePrefix}-app" }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          # Swap so `next build` never runs out of memory.
+          if [ ! -f /swapfile ]; then
+            fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            echo '/swapfile swap swap defaults 0 0' >> /etc/fstab
+          fi
+          dnf install -y tar gzip python3
+          # Node.js 22 LTS (official build).
+          NODE_VER=v22.14.0
+          curl -fsSL https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-linux-arm64.tar.xz -o /tmp/node.tar.xz
+          tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
+          # Caddy (automatic HTTPS).
+          curl -fsSL https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_linux_arm64.tar.gz -o /tmp/caddy.tgz
+          tar -xzf /tmp/caddy.tgz -C /usr/local/bin caddy
+          useradd --system --home /var/lib/caddy --create-home --shell /usr/sbin/nologin caddy || true
+          useradd --system --home /opt/haat --create-home --shell /usr/sbin/nologin haat || true
+          mkdir -p /etc/caddy /opt/haat/releases
+          cat > /etc/caddy/Caddyfile <<'CADDY'
+          {
+            email ops@${SiteDomain}
+          }
+          www.${SiteDomain} {
+            redir https://${SiteDomain}{uri} permanent
+          }
+          ${SiteDomain} {
+            encode zstd gzip
+            reverse_proxy 127.0.0.1:3000 {
+              header_up X-Real-IP {remote_host}
+            }
+          }
+          CADDY
+          cat > /etc/systemd/system/caddy.service <<'UNIT'
+          [Unit]
+          Description=Caddy
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          User=caddy
+          Group=caddy
+          ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
+          ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile
+          AmbientCapabilities=CAP_NET_BIND_SERVICE
+          Restart=on-failure
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          # The app's environment comes from Secrets Manager into a root-only
+          # tmpfs file at start; nothing secret is written to disk.
+          cat > /opt/haat/load-env.sh <<'LOADENV'
+          #!/bin/bash
+          set -euo pipefail
+          aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${AppSecretName} \
+            --query SecretString --output text \
+            | python3 -c 'import json,sys,shlex; d=json.load(sys.stdin); print("\n".join(f"export {k}={shlex.quote(str(v))}" for k,v in d.items()))'
+          LOADENV
+          cat > /opt/haat/run.sh <<'RUN'
+          #!/bin/bash
+          set -euo pipefail
+          eval "$(/opt/haat/load-env.sh)"
+          export NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1
+          cd /opt/haat/current
+          exec /usr/local/bin/node node_modules/next/dist/bin/next start -p 3000 -H 127.0.0.1
+          RUN
+          chmod 700 /opt/haat/load-env.sh /opt/haat/run.sh
+          cat > /etc/systemd/system/haat.service <<'UNIT'
+          [Unit]
+          Description=haat web app (next start)
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          ExecStart=/opt/haat/run.sh
+          Restart=always
+          RestartSec=3
+          LimitNOFILE=65536
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now caddy
+          systemctl enable haat
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+
+Outputs:
+  ElasticIp:
+    Description: Point the haatglobal.com A record (and www) here at Hostinger.
+    Value: !Ref ElasticIp
+  InstanceId:
+    Value: !Ref Instance
+  DeployBucketName:
+    Value: !Ref DeployBucket
