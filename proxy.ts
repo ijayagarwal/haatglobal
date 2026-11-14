@@ -150,7 +150,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 export const config = {
   matcher: [
     // Match everything EXCEPT static assets, Next internals, dev preview routes,
-    // and the public icons/manifest — those don't need session refresh.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|opengraph-image|icon.svg|api/dev).*)",
+    // and the public icons/manifest — those don't need session refresh. Files
+    // with a static extension (public/ images, fonts, feeds, llms.txt) skip
+    // the proxy too: running it for every asset was pure CPU spend.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|opengraph-image|icon.svg|api/dev|[^?]*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|woff2?|ttf|txt|xml)$).*)",
   ],
 };

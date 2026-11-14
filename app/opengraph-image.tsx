@@ -2,14 +2,16 @@
  * Default OG image at /opengraph-image. Used wherever a page doesn't define
  * its own. 1200x630 — standard for Twitter, LinkedIn, Facebook, Slack.
  *
- * Rendered via ImageResponse (Edge runtime). System-fallback fonts at MVP;
+ * Rendered via ImageResponse (Node runtime, cached a day). System-fallback fonts at MVP;
  * Fraunces will be bundled in P6.C084 when we generate per-page OG cards.
  */
 
 import { ImageResponse } from "next/og";
 import { siteInfo } from "@/lib/site-info";
 
-export const runtime = "edge";
+// Node runtime + a day of caching: an edge route cannot be cached, so every
+// crawler fetch redrew the image (CPU spent per request).
+export const revalidate = 86_400;
 export const alt = "haat — India's marketplace, to the world.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";

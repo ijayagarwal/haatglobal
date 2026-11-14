@@ -12,7 +12,9 @@ import { collections } from "@/lib/db/schema";
  * if no hero image is set so an editor still gets a usable card.
  */
 
-export const runtime = "edge";
+// Node runtime + a day of caching: an edge route cannot be cached, so every
+// crawler fetch redrew the image (CPU spent per request).
+export const revalidate = 86_400;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
