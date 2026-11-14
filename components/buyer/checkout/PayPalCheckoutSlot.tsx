@@ -41,6 +41,7 @@ import { toast } from "@/components/ui/Toaster";
 import { useCart } from "@/lib/cart/store";
 import type { CartView } from "@/lib/cart/view-types";
 import { capturePayPalOrder, createPayPalOrder } from "@/lib/checkout/paypal-actions";
+import { paypalSettlementCurrency } from "@/lib/checkout/paypal-currency";
 import { type CheckoutInput, checkoutSchema } from "@/lib/checkout/schema";
 import { formatCurrency } from "@/lib/i18n/format";
 
@@ -77,13 +78,16 @@ export function PayPalCheckoutSlot({
 
   if (!view) return null;
   const totalLabel = formatCurrency(payableMinor, view.currency, { fromMinor: true });
+  // PayPal cannot take INR (abroad) or AED: those settle in USD, and the SDK,
+  // the order and the booking must all use the same currency.
+  const payCurrency = paypalSettlementCurrency(view.currency);
 
   return (
     <div className="flex flex-col gap-4">
       <PayPalScriptProvider
         options={{
           clientId: publicClientId,
-          currency: view.currency,
+          currency: payCurrency,
           // The "intent" here is the OAuth-flow intent at the SDK level
           // and must match the createIntent the server set (CAPTURE).
           intent: "capture",
@@ -110,7 +114,7 @@ export function PayPalCheckoutSlot({
               checkout: parsed.data,
               lines: checkoutLinesFrom(items),
               discountCode,
-              currency: view.currency,
+              currency: payCurrency,
             });
             if (!result.ok) {
               toast.error(result.message);
@@ -130,7 +134,7 @@ export function PayPalCheckoutSlot({
               paymentIntentId: captured.paymentIntentId,
               paymentProvider: "paypal",
               buyerCountry: parsed.data.shipTo.country,
-              buyerCurrency: view.currency,
+              buyerCurrency: payCurrency,
               buyerEmail: parsed.data.contact.email,
               buyerPhone: parsed.data.contact.phone || undefined,
               shipTo: parsed.data.shipTo,
@@ -158,6 +162,9 @@ export function PayPalCheckoutSlot({
       <p className="text-caption text-stone leading-relaxed">
         Pay {totalLabel} via PayPal — your card details never touch haat servers. Payment is held in
         escrow until you confirm delivery.
+        {payCurrency !== view.currency
+          ? ` PayPal charges this in ${payCurrency}, converted at checkout.`
+          : null}
       </p>
     </div>
   );

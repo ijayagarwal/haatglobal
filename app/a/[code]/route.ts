@@ -16,6 +16,7 @@ import {
   isValidAmbassadorCode,
   safeInternalPath,
 } from "@/lib/ambassadors/rules";
+import { appUrl } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
   const { code: raw } = await params;
   const code = decodeURIComponent(raw).trim().toUpperCase();
   const to = safeInternalPath(req.nextUrl.searchParams.get("to"));
-  const res = NextResponse.redirect(new URL(to, req.url), 307);
+  // Public origin, never req.url (localhost behind the AWS host's proxy).
+  const res = NextResponse.redirect(appUrl(to), 307);
 
   if (isValidAmbassadorCode(code)) {
     res.cookies.set(AMBASSADOR_COOKIE, encodeAttributionCookie(code), {

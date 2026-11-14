@@ -13,6 +13,7 @@
  */
 
 import { type NextRequest, NextResponse } from "next/server";
+import { appUrl } from "@/lib/app-url";
 import { planCompletion } from "@/lib/auth/completion";
 import { ensureProfile, getUser } from "@/lib/auth/session";
 import { sendWelcomeBuyerEmail, sendWelcomeSellerEmail } from "@/lib/email/senders";
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
   const error = searchParams.get("error");
   const plan = planCompletion({
     error,
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   });
 
   if (plan.kind === "redirect") {
-    return NextResponse.redirect(`${origin}${plan.to}`);
+    return NextResponse.redirect(appUrl(plan.to));
   }
 
   // First sign-in (Google, magic link) has no profile yet — create it.
@@ -52,5 +53,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(`${origin}${plan.to}`);
+  return NextResponse.redirect(appUrl(plan.to));
 }

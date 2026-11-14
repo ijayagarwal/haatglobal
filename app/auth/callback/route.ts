@@ -22,7 +22,10 @@ function safeNext(raw: string | null): string {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  // The public origin, never the request's: behind the AWS host's proxy the
+  // request origin is http://localhost:3000 (lib/app-url.ts).
+  const origin = new URL(env.NEXT_PUBLIC_APP_URL).origin;
 
   // AUTH_PROVIDER=haat (ADR-014): Supabase codes are worthless now — e.g. a
   // confirmation email sent before the switch. Send them to sign in instead

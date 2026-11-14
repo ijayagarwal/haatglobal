@@ -25,6 +25,7 @@ import { z } from "zod";
 import { getProfile } from "@/lib/auth/session";
 import { computeAuthoritativeTotal } from "@/lib/checkout/authoritative-total";
 import { checkoutLinesSchema } from "@/lib/checkout/lines";
+import { paypalSettlementCurrency } from "@/lib/checkout/paypal-currency";
 import { checkoutSchema } from "@/lib/checkout/schema";
 import { type Currency, SUPPORTED_CURRENCIES } from "@/lib/i18n/config";
 import { getPaymentProvider } from "@/lib/integrations/payment";
@@ -72,7 +73,8 @@ export async function createPayPalOrder(input: unknown): Promise<CreatePayPalOrd
   const authoritative = await computeAuthoritativeTotal({
     lines: parsed.data.lines,
     buyerCountry: parsed.data.checkout.shipTo.country,
-    buyerCurrency: parsed.data.currency,
+    // Same rule as the client: PayPal cannot settle INR (abroad) or AED.
+    buyerCurrency: paypalSettlementCurrency(parsed.data.currency),
     discountCode: parsed.data.discountCode ?? null,
     userId: profile?.id ?? null,
   });
