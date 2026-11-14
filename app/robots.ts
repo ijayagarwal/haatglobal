@@ -73,12 +73,26 @@ const INTERNAL = [
   "/orders",
 ];
 
+/**
+ * Crawl traps: infinite URL spaces that only re-sort or re-filter pages a
+ * crawler can already reach. Search results, and any URL with a query string
+ * (filters, sort, price bands, pagination, referral codes), multiply each
+ * category into endless variants, and every variant is a full server render.
+ * Bots walking them used up the hosting CPU allowance and took the site down
+ * (2026-11-14). Every canonical page stays crawlable, and the sitemap lists
+ * every product, so nothing worth indexing is lost. ("/*?" is understood by
+ * Google, Bing and the major AI crawlers; the longer rule beats allow "/".)
+ */
+const CRAWL_TRAPS = ["/search", "/*?"];
+
+const DISALLOW = [...INTERNAL, ...CRAWL_TRAPS];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: INTERNAL },
-      { userAgent: RETRIEVAL_AGENTS, allow: "/", disallow: INTERNAL },
-      { userAgent: TRAINING_AGENTS, allow: "/", disallow: INTERNAL },
+      { userAgent: "*", allow: "/", disallow: DISALLOW },
+      { userAgent: RETRIEVAL_AGENTS, allow: "/", disallow: DISALLOW },
+      { userAgent: TRAINING_AGENTS, allow: "/", disallow: DISALLOW },
     ],
     sitemap: `${siteInfo.url}/sitemap.xml`,
     host: siteInfo.url,

@@ -85,7 +85,15 @@ export function ProductCard({
   return (
     <article className="group border-mist bg-paper rounded-card flex h-full flex-col overflow-hidden border transition-shadow duration-300 hover:shadow-[0_10px_30px_-18px_rgba(20,17,12,0.35)]">
       <div className="bg-paper relative aspect-[4/5] overflow-hidden p-2">
-        <Link href={href} tabIndex={-1} aria-hidden className="relative block h-full w-full">
+        {/* prefetch off: a grid of cards would otherwise ask the server to
+            render every product page in view (each is a full server render). */}
+        <Link
+          href={href}
+          prefetch={false}
+          tabIndex={-1}
+          aria-hidden
+          className="relative block h-full w-full"
+        >
           {item.primaryPhoto ? (
             <Image
               src={item.primaryPhoto.url}
@@ -147,6 +155,7 @@ export function ProductCard({
         <h3 className="font-serif text-h4 text-ink line-clamp-2 leading-snug">
           <Link
             href={href}
+            prefetch={false}
             className="group-hover:text-madder transition-colors underline-offset-4 focus-visible:underline"
           >
             {item.titleEn}

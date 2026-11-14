@@ -44,6 +44,20 @@ describe("robots.txt AI crawler policy", () => {
     }
   });
 
+  it("keeps every agent out of the crawl traps but on the canonical pages", () => {
+    for (const rule of rules) {
+      const disallow = Array.isArray(rule.disallow)
+        ? rule.disallow
+        : rule.disallow
+          ? [rule.disallow]
+          : [];
+      for (const trap of ["/search", "/*?"]) {
+        expect(disallow, `${String(rule.userAgent)} must skip ${trap}`).toContain(trap);
+      }
+      expect(rule.allow).toBe("/");
+    }
+  });
+
   it("advertises the sitemap", () => {
     expect(result.sitemap).toMatch(/\/sitemap\.xml$/);
   });
