@@ -34,7 +34,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Usage data.</strong> Pages viewed, search queries, device + browser, IP-derived
-          country. We use this to make the marketplace work and to find bugs.
+          country. We use this to make the marketplace work and to find bugs. The country is looked
+          up on our own servers using <a href="https://db-ip.com">IP Geolocation by DB-IP</a>{" "}
+          (licensed under CC BY 4.0); your address is not sent to anyone for this.
         </li>
       </ul>
 

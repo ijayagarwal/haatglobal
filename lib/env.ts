@@ -148,6 +148,11 @@ const serverSchema = z
     //     tag GSC shows you under "HTML tag".
     //   BING_SITE_VERIFICATION → the `content` of Bing's msvalidate.01 tag.
     GOOGLE_SITE_VERIFICATION: z.string().optional(),
+
+    // GeoIP country database (DB-IP IP to Country Lite, .mmdb) for hosts
+    // without a CDN country header. Optional: missing file → no detection.
+    // Defaults to /opt/haat/geo/country.mmdb (lib/geo/ip-country.ts).
+    GEOIP_DB_PATH: z.string().optional(),
     BING_SITE_VERIFICATION: z.string().optional(),
 
     // Provider switches

@@ -77,6 +77,48 @@ if ! grep -q '^User=haat' /etc/systemd/system/haat.service; then
   sed -i 's/^\\[Service\\]/[Service]\\nUser=haat\\nGroup=haat/' /etc/systemd/system/haat.service
   systemctl daemon-reload
 fi
+# GeoIP country database (DB-IP "IP to Country Lite", CC BY 4.0, credited on
+# the privacy page) with a monthly refresh; lib/geo/ip-country.ts reads it.
+# Idempotent: installs the refresh script + timer, downloads on first run.
+install -d -o haat -g haat /opt/haat/geo
+cat > /opt/haat/update-geoip.sh <<'GEO'
+#!/bin/bash
+set -euo pipefail
+DEST=/opt/haat/geo/country.mmdb
+for m in "$(date -u +%Y-%m)" "$(date -u -d '-1 month' +%Y-%m)"; do
+  if curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-$m.mmdb.gz" -o /tmp/geo.mmdb.gz; then
+    gunzip -c /tmp/geo.mmdb.gz > /tmp/geo.mmdb
+    if [ -s /tmp/geo.mmdb ]; then
+      install -o haat -g haat -m 644 /tmp/geo.mmdb "$DEST.new" && mv -f "$DEST.new" "$DEST"
+      rm -f /tmp/geo.mmdb.gz /tmp/geo.mmdb
+      echo "geoip: installed $m"
+      exit 0
+    fi
+  fi
+done
+echo "geoip: download failed; keeping the existing file"
+exit 1
+GEO
+chmod 755 /opt/haat/update-geoip.sh
+cat > /etc/systemd/system/haat-geoip.service <<'UNIT'
+[Unit]
+Description=Refresh the haat GeoIP country database
+[Service]
+Type=oneshot
+ExecStart=/opt/haat/update-geoip.sh
+UNIT
+cat > /etc/systemd/system/haat-geoip.timer <<'UNIT'
+[Unit]
+Description=Monthly GeoIP refresh (DB-IP publishes on the 1st)
+[Timer]
+OnCalendar=*-*-03 04:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now haat-geoip.timer
+[ -s /opt/haat/geo/country.mmdb ] || /opt/haat/update-geoip.sh || echo "geoip: continuing without it"
 ln -sfn "$REL" /opt/haat/current
 systemctl restart haat
 for i in $(seq 1 60); do

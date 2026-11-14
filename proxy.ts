@@ -30,6 +30,8 @@ import {
 import { updateSession } from "@/lib/auth/supabase-middleware";
 import { isLiveCategory } from "@/lib/categories/live";
 import { env } from "@/lib/env";
+import { countryForIp, DEFAULT_GEOIP_DB_PATH } from "@/lib/geo/ip-country";
+import { countryFromHeaders } from "@/lib/geo/request-country";
 import { maintenanceResponse } from "@/lib/maintenance/response";
 import { decideMaintenance, MAINTENANCE_BYPASS_COOKIE } from "@/lib/maintenance/rules";
 import {
@@ -42,13 +44,10 @@ const COUNTRY_COOKIE = "haat_country";
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 function detectCountryFromHeaders(req: NextRequest): string | null {
-  const raw =
-    req.headers.get("x-vercel-ip-country") ??
-    req.headers.get("cf-ipcountry") ??
-    req.headers.get("x-country") ??
-    null;
-  if (!raw || raw === "XX") return null;
-  return raw.toUpperCase();
+  // CDN header when present, else the GeoIP database (lib/geo/request-country).
+  return countryFromHeaders(req.headers, (ip) =>
+    countryForIp(ip, env.GEOIP_DB_PATH ?? DEFAULT_GEOIP_DB_PATH),
+  );
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
