@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - public uptime check (deployed in us-east-1, where Route 53 health
+  check metrics live). Route 53 fetches the health endpoint over HTTPS every
+  30 seconds from several regions and expects the database to report ok; an
+  alarm emails the team when the site is down and again when it is back.
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: haat
+  SiteDomain:
+    Type: String
+    Default: haatglobal.com
+  HealthPath:
+    Type: String
+    Default: /api/v1/health
+  AlertEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${NamePrefix}-uptime-alerts"
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  SiteHealthCheck:
+    Type: AWS::Route53::HealthCheck
+    Properties:
+      HealthCheckConfig:
+        Type: HTTPS_STR_MATCH
+        FullyQualifiedDomainName: !Ref SiteDomain
+        Port: 443
+        ResourcePath: !Ref HealthPath
+        # The health JSON says {"database":"ok"} only when the app is up AND
+        # can reach RDS.
+        SearchString: '"database":"ok"'
+        RequestInterval: 30
+        FailureThreshold: 3
+        EnableSNI: true
+      HealthCheckTags:
+        - { Key: Name, Value: !Sub "${SiteDomain} health" }
+
+  SiteDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${NamePrefix}-site-down"
+      AlarmDescription: !Sub "https://${SiteDomain}${HealthPath} is failing from Route 53's checkers."
+      Namespace: AWS/Route53
+      MetricName: HealthCheckStatus
+      Dimensions:
+        - { Name: HealthCheckId, Value: !Ref SiteHealthCheck }
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+Outputs:
+  HealthCheckId:
+    Value: !Ref SiteHealthCheck

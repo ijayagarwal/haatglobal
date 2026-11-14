@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  haat - server alarms for the web app host (eu-west-2). The instance already
+  has EC2's default automatic recovery; these alarms add the reboot action for
+  a hung instance and email the team whenever AWS recovers or reboots it.
+  The public uptime check lives in uptime.yaml (us-east-1).
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: haat
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: The haat-app-host instance.
+  AlertEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Who gets the emails (confirm the subscription from AWS's email).
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${NamePrefix}-server-alerts"
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  # Hardware/host fault on AWS's side → move the instance to healthy hardware.
+  SystemCheckRecover:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${NamePrefix}-app-system-check-recover"
+      AlarmDescription: AWS host problem under the web server; EC2 recovers the instance onto healthy hardware.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref InstanceId }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: missing
+      AlarmActions:
+        - !Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover"
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  # The instance itself stopped answering (kernel hang, out of memory) → reboot.
+  InstanceCheckReboot:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${NamePrefix}-app-instance-check-reboot"
+      AlarmDescription: The web server stopped responding to EC2's instance check; it is rebooted.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref InstanceId }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: missing
+      AlarmActions:
+        - !Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:reboot"
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  # Sustained high CPU: an early warning (crawler storm, runaway page) before
+  # the site slows down. Notification only.
+  HighCpu:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${NamePrefix}-app-high-cpu"
+      AlarmDescription: Web server CPU above 80% for 15 minutes.
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref InstanceId }
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+Outputs:
+  AlertTopicArn:
+    Value: !Ref AlertTopic

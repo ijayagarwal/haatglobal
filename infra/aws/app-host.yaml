@@ -23,8 +23,11 @@ Parameters:
     Default: t4g.large
     AllowedValues: [t4g.medium, t4g.large, t4g.xlarge]
   AmiId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    # Pinned: an SSM "latest AMI" parameter re-resolves on every stack update,
+    # and a new image ID would REPLACE the running server. To move to a newer
+    # Amazon Linux, change this deliberately (it rebuilds the host).
+    Type: AWS::EC2::Image::Id
+    Default: ami-00ddbd9e7fdbc8a8e
   MediaBucketName:
     Type: String
   PrivateBucketName:
@@ -124,6 +127,7 @@ Resources:
       SubnetId: !Ref SubnetId
       SecurityGroupIds: [!Ref AppSecurityGroup]
       IamInstanceProfile: !Ref InstanceProfile
+      DisableApiTermination: true
       MetadataOptions:
         HttpTokens: required
         HttpEndpoint: enabled
