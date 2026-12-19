@@ -350,6 +350,22 @@ export const en = {
     removeFilter: "Remove filter: {label}",
     activeFilters: "Active filters",
   },
+  collections: {
+    featured: "Featured",
+    fallbackKicker: "Collection",
+    registeredOrigins: "Registered origins in this edit",
+    moreRegions: "+{count} more",
+    regions: "{count} regions",
+    oneRegion: "1 region",
+  },
+  stories: {
+    theirWork: "Their work",
+    firstPiecesComing: "The first pieces are coming",
+    workRange: "{from}–{to} of {total} pieces",
+    seeAllPieces: "See all {count} pieces",
+    seeOnePiece: "See 1 piece",
+    pageTitle: "{title} — page {page}",
+  },
   product: {
     specsTitle: "Details",
     specsWeight: "Weight",
