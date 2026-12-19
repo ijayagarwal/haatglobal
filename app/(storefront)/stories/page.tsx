@@ -1,9 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { db } from "@/lib/db/client";
-import { sellerStories, sellers } from "@/lib/db/schema";
+import { products, sellerStories, sellers } from "@/lib/db/schema";
+import { t } from "@/lib/i18n/t";
 import { siteInfo } from "@/lib/site-info";
 import { storyPublicUrl } from "@/lib/storage/story";
 
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
 export default async function StoriesIndexPage() {
   const rows = await db
     .select({
+      sellerId: sellerStories.sellerId,
       slug: sellerStories.slug,
       craft: sellerStories.craft,
       bio: sellerStories.bio,
@@ -38,6 +40,19 @@ export default async function StoriesIndexPage() {
     .innerJoin(sellers, eq(sellers.id, sellerStories.sellerId))
     .where(and(eq(sellers.storyPublished, true)))
     .orderBy(desc(sellerStories.storyUpdatedAt));
+
+  // Published-piece count per maker, so each card says how much work sits
+  // behind the story (the story page now pages through all of it).
+  const sellerIds = rows.map((r) => r.sellerId);
+  const countRows =
+    sellerIds.length === 0
+      ? []
+      : await db
+          .select({ sellerId: products.sellerId, n: sql<number>`count(*)::int` })
+          .from(products)
+          .where(and(inArray(products.sellerId, sellerIds), eq(products.status, "published")))
+          .groupBy(products.sellerId);
+  const piecesBySeller = new Map(countRows.map((c) => [c.sellerId, c.n]));
 
   return (
     <main className="mx-auto max-w-[1280px] px-6 py-12 md:px-8 md:py-16">
@@ -94,6 +109,7 @@ export default async function StoriesIndexPage() {
                 ? photoPath
                 : storyPublicUrl(photoPath)
               : null;
+            const pieceCount = piecesBySeller.get(s.sellerId) ?? 0;
             return (
               <li key={s.slug}>
                 <Link href={`/sellers/${s.slug}`} className="group block">
@@ -129,6 +145,13 @@ export default async function StoriesIndexPage() {
                   {excerpt && (
                     <p className="text-body-sm text-stone mt-1 line-clamp-2 leading-relaxed">
                       {excerpt}
+                    </p>
+                  )}
+                  {pieceCount > 0 && (
+                    <p className="text-caption text-ink mt-2 font-medium tabular-nums underline-offset-4 group-hover:underline">
+                      {pieceCount === 1
+                        ? t("stories.seeOnePiece")
+                        : t("stories.seeAllPieces", { count: pieceCount })}
                     </p>
                   )}
                 </Link>

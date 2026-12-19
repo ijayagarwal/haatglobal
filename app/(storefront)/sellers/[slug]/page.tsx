@@ -4,12 +4,15 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { StoryFreshnessDot } from "@/components/brand/StoryFreshnessDot";
 import { TierBadge } from "@/components/brand/TierBadge";
+import { Pagination } from "@/components/buyer/category/Pagination";
 import { ProductCard } from "@/components/buyer/product/ProductCard";
 import { TrustStrip } from "@/components/buyer/seller/TrustStrip";
 import { getProfile } from "@/lib/auth/session";
-import { findSellerProducts } from "@/lib/buyer/related";
+import { totalPagesFor } from "@/lib/buyer/pagination";
+import { countSellerProducts, findSellerProducts } from "@/lib/buyer/related";
 import { db } from "@/lib/db/client";
 import { sellerStories, sellers, users } from "@/lib/db/schema";
+import { t } from "@/lib/i18n/t";
 import { resolveCurrency } from "@/lib/preferences/currency";
 import { sellerDisplayName } from "@/lib/seller/display-name";
 import { SELLER_LANGUAGES } from "@/lib/seller/schemas";
@@ -21,6 +24,15 @@ import { storyVideoPublicUrl } from "@/lib/storage/story-video";
 import { getWishlistProductIds } from "@/lib/wishlist/query";
 
 type Params = Promise<{ slug: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** Pieces per page in "Their work" — same rhythm as the category grids. */
+const WORK_PAGE_SIZE = 24;
+
+function parsePage(sp: Record<string, string | string[] | undefined>): number {
+  const raw = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) : 1;
+  return Number.isFinite(raw) && raw > 1 ? raw : 1;
+}
 
 async function loadStory(slug: string) {
   const [row] = await db
@@ -37,8 +49,15 @@ async function loadStory(slug: string) {
   return row;
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}): Promise<Metadata> {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const page = parsePage(sp);
   const row = await loadStory(slug);
   if (!row?.seller.storyPublished) return { title: "Artisan story" };
   const name = sellerDisplayName({
@@ -46,10 +65,14 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     personalName: row.sellerName,
   });
   const craft = row.story.craft ? ` · ${row.story.craft}` : "";
-  const title = `${name}${craft}`;
+  // Each catalogue page self-canonicalises, same as the category grids —
+  // otherwise pieces only reachable from page 2+ are never discovered.
+  const title =
+    page > 1 ? t("stories.pageTitle", { title: `${name}${craft}`, page }) : `${name}${craft}`;
   const description =
     row.story.bio ?? "Made in India by hand. One artisan, one workshop, one honest price.";
-  const canonical = `${siteInfo.url}/sellers/${slug}`;
+  const canonical =
+    page > 1 ? `${siteInfo.url}/sellers/${slug}?page=${page}` : `${siteInfo.url}/sellers/${slug}`;
   const photo = row.story.workshopPhotos?.[0]?.path;
   const ogImage = photo && /^https?:\/\//.test(photo) ? photo : undefined;
   return {
@@ -80,8 +103,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  * the seller's content is, so a barely-written page still feels intentional
  * (TrustStrip falls back to an honest "new shop" line).
  */
-export default async function PublicSellerPage({ params }: { params: Params }) {
-  const { slug } = await params;
+export default async function PublicSellerPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const requestedPage = parsePage(sp);
   const row = await loadStory(slug);
   if (!row) notFound();
   const { story, seller, sellerName } = row;
@@ -96,13 +126,21 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
     personalName: sellerName,
   });
 
-  // Catalogue grid — every published piece by this seller, plus the
-  // viewer's wishlist state so the heart renders correctly on each card.
-  const [sellerProducts, profile, displayCurrency] = await Promise.all([
-    findSellerProducts(seller.id, 12),
+  // Catalogue grid — every published piece by this seller, paged 24 at a
+  // time (this used to stop silently at 12, so most of a prolific maker's
+  // work was unreachable from their own story). An out-of-range ?page=
+  // clamps to the last page rather than rendering an empty grid.
+  const [totalWork, profile, displayCurrency] = await Promise.all([
+    countSellerProducts(seller.id),
     getProfile(),
     resolveCurrency(),
   ]);
+  const totalPages = totalPagesFor(totalWork, WORK_PAGE_SIZE);
+  const page = Math.min(requestedPage, totalPages);
+  const sellerProducts =
+    totalWork > 0
+      ? await findSellerProducts(seller.id, WORK_PAGE_SIZE, (page - 1) * WORK_PAGE_SIZE)
+      : [];
   const wishlistIds = await getWishlistProductIds(profile?.id ?? null);
 
   const languageLabels =
@@ -284,15 +322,33 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
         </section>
       )}
 
-      {/* Catalogue — every published piece by this seller. */}
+      {/* Catalogue — every published piece by this seller, paged. The id is
+          the scroll target for the pagination links, so moving to page 2
+          lands on the grid rather than back at the hero. */}
       <section
+        id="work"
         aria-label={`Work by ${displayName}`}
-        className="mx-auto max-w-[1080px] px-6 pb-24 md:px-8"
+        className="mx-auto max-w-[1080px] scroll-mt-24 px-6 pb-24 md:px-8"
       >
         <div className="border-mist border-t pt-10">
-          <h2 className="font-serif text-h2 text-ink mb-8 leading-tight">
-            {sellerProducts.length > 0 ? "Their work" : "The first pieces are coming"}
-          </h2>
+          <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <h2 className="font-serif text-h2 text-ink leading-tight">
+              {sellerProducts.length > 0 ? t("stories.theirWork") : t("stories.firstPiecesComing")}
+            </h2>
+            {totalWork > 0 && (
+              <p className="text-body-sm text-stone tabular-nums">
+                {totalPages > 1
+                  ? t("stories.workRange", {
+                      from: (page - 1) * WORK_PAGE_SIZE + 1,
+                      to: (page - 1) * WORK_PAGE_SIZE + sellerProducts.length,
+                      total: totalWork.toLocaleString("en-US"),
+                    })
+                  : totalWork === 1
+                    ? t("browse.onePiece")
+                    : t("browse.pieces", { count: totalWork })}
+              </p>
+            )}
+          </div>
           {sellerProducts.length > 0 ? (
             <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-6 lg:grid-cols-3">
               {sellerProducts.map((item) => (
@@ -312,6 +368,14 @@ export default async function PublicSellerPage({ params }: { params: Params }) {
               their pieces the moment they land.
             </p>
           )}
+          <Pagination
+            currentPage={page}
+            totalPages={totalPages}
+            totalItems={totalWork}
+            hrefForPage={(p) =>
+              p > 1 ? `/sellers/${story.slug}?page=${p}#work` : `/sellers/${story.slug}#work`
+            }
+          />
         </div>
       </section>
     </article>

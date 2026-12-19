@@ -69,23 +69,37 @@ export async function findMoreFromSeller(
 }
 
 /**
- * Every published product from a seller, newest first — feeds the public
+ * One page of a seller's published products, newest first — feeds the public
  * artisan story page's catalogue grid (/sellers/[slug]). Same shape as
- * findMoreFromSeller minus the exclusion; capped so a prolific seller
- * doesn't turn their story page into an endless scroll (the "browse all"
- * path is /search).
+ * findMoreFromSeller minus the exclusion. The story page pages through the
+ * whole catalogue (`?page=N`), so pair this with countSellerProducts.
+ * `products.id` breaks publishedAt ties so pages never overlap or skip.
  */
-export async function findSellerProducts(sellerId: string, limit = 12): Promise<ProductCardItem[]> {
+export async function findSellerProducts(
+  sellerId: string,
+  limit = 24,
+  offset = 0,
+): Promise<ProductCardItem[]> {
   const rows = await db
     .select(selection())
     .from(products)
     .innerJoin(sellers, eq(sellers.id, products.sellerId))
     .leftJoin(users, eq(users.id, sellers.userId))
     .where(and(eq(products.sellerId, sellerId), eq(products.status, "published")))
-    .orderBy(desc(products.publishedAt))
-    .limit(limit);
+    .orderBy(desc(products.publishedAt), desc(products.id))
+    .limit(limit)
+    .offset(offset);
 
   return hydrate(rows);
+}
+
+/** How many published products a seller has — the story page's page count. */
+export async function countSellerProducts(sellerId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(products)
+    .where(and(eq(products.sellerId, sellerId), eq(products.status, "published")));
+  return row?.n ?? 0;
 }
 
 /**
