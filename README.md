@@ -23,7 +23,7 @@ A premium global e-commerce platform that enables verified Indian sellers to rea
 | Tests | Vitest (unit) + Playwright (E2E) |
 | Email | Resend + React Email (provider-abstracted; dev writes to `.email-previews/`) |
 | Auth + session | `@supabase/ssr` (getAll/setAll cookie API) refreshed in `proxy.ts` |
-| Deploy (later) | Vercel + Supabase |
+| Deploy | AWS (`infra/aws/`) + Supabase |
 
 See [`docs/adr/`](./docs/adr/) for architecture decisions with full rationale.
 
