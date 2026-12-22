@@ -20,7 +20,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { ProductCardItem } from "@/components/buyer/product/ProductCard";
 import { db } from "@/lib/db/client";
-import { productMedia, products, sellers, users } from "@/lib/db/schema";
+import { collectionProducts, productMedia, products, sellers, users } from "@/lib/db/schema";
 import { sellerDisplayName } from "@/lib/seller/display-name";
 import { productPhotoPublicUrl } from "@/lib/storage/products";
 
@@ -100,6 +100,44 @@ export async function countSellerProducts(sellerId: string): Promise<number> {
     .from(products)
     .where(and(eq(products.sellerId, sellerId), eq(products.status, "published")));
   return row?.n ?? 0;
+}
+
+/**
+ * The first `limit` published pieces of a curated collection, in curator
+ * order — the preview row under the featured edit on /collections.
+ */
+export async function findCollectionPieces(
+  collectionId: string,
+  limit = 4,
+): Promise<ProductCardItem[]> {
+  const rows = await db
+    .select(selection())
+    .from(collectionProducts)
+    .innerJoin(products, eq(products.id, collectionProducts.productId))
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(collectionProducts.collectionId, collectionId), eq(products.status, "published")))
+    .orderBy(asc(collectionProducts.position))
+    .limit(limit);
+
+  return hydrate(rows);
+}
+
+/**
+ * The first `limit` GI-certified published pieces, in the same order the
+ * GI Treasures page lists them (best export readiness first).
+ */
+export async function findGiTreasurePieces(limit = 4): Promise<ProductCardItem[]> {
+  const rows = await db
+    .select(selection())
+    .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
+    .leftJoin(users, eq(users.id, sellers.userId))
+    .where(and(eq(products.status, "published"), eq(products.giTagCertified, true)))
+    .orderBy(desc(products.exportReadinessScore), desc(products.publishedAt))
+    .limit(limit);
+
+  return hydrate(rows);
 }
 
 /**

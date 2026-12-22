@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArtisanStrip } from "@/components/buyer/home/ArtisanStrip";
 import { CategoryPortals } from "@/components/buyer/home/CategoryPortals";
+import { GangesBand } from "@/components/buyer/home/GangesBand";
 import { Hero } from "@/components/buyer/home/Hero";
 import { HeroSlideshow } from "@/components/buyer/home/HeroSlideshow";
 import { ProductRow } from "@/components/buyer/home/ProductRow";
@@ -86,6 +87,11 @@ export default async function HomePage() {
       ) : (
         <Hero featuredCollection={data.heroCollection} featuredProduct={null} />
       )}
+
+      {/* The hero's lower edge: overseas visitors who want something haat
+          doesn't list are pointed at Ganges, the team's shop-from-India
+          service. UTM-tagged so those leads are visible on Ganges. */}
+      <GangesBand />
 
       {festive && navratriRow.length > 0 && (
         <ProductRow
