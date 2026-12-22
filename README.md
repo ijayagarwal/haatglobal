@@ -60,7 +60,7 @@ Full walkthrough: [`docs/runbooks/local-dev.md`](./docs/runbooks/local-dev.md).
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` / `lint:fix` | Biome check (write) |
 | `npm run format` | Biome format (write) |
-| `npm run check` | **The pre-commit gate**: biome + tsc + brass-guard + logical-css guard |
+| `npm run check` | **The pre-commit gate**: biome + tsc + brass-guard + logical-css guard + use-server guard |
 | `npm run check:i18n` | Advisory scan of hardcoded JSX strings |
 | `npm run guard:brass` | Enforce `brass` colour usage only in `GITagStamp` |
 | `npm run guard:logical-css` | Enforce logical CSS (no `ml-*`/`mr-*`/`left-*`/`right-*`) |
